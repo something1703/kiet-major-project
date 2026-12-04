@@ -4,7 +4,7 @@
 #   mailpit  catches every email the app sends                         http://localhost:8025
 # The web app runs on the host (`make web`, http://localhost:3000) because Next.js reloads much faster there.
 # Every port is bound to 127.0.0.1, as on the server: nothing here is reachable from the network.
-# The worker is added in Phase 1 step 9.
+#   worker   background jobs: emails (into Mailpit), the nightly log anchor, cleanup, heartbeat
 name: kpp-dev
 
 services:
@@ -44,6 +44,24 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  worker:
+    build: ../server
+    command: python -m app.jobs.worker
+    environment:
+      ENVIRONMENT: development
+      APP_VERSION: dev
+      DATABASE_URL: postgresql+psycopg://kpp_app:kpp_app@db:5432/kpp_dev
+      EMAIL_BACKEND: smtp
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      LOG_ANCHOR_EMAIL: log-anchor@kiet.edu
+      ALERT_EMAILS: developers@kiet.edu
+    volumes:
+      - ../server:/app
+    depends_on:
+      api:
+        condition: service_started
 
   mailpit:
     image: axllent/mailpit:latest

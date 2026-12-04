@@ -64,6 +64,8 @@ class Settings(BaseSettings):
 
     # The daily activity-log fingerprint is emailed here (architecture §4).
     log_anchor_email: str = ""
+    # Failed background jobs are reported here (deployment §7), in addition to the log.
+    alert_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
     sentry_dsn: str = ""
 
     # Development only: sign in as any seeded person without Google.
@@ -72,7 +74,7 @@ class Settings(BaseSettings):
     # API share one hostname, so there is no CORS at all (architecture §1).
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
-    @field_validator("google_client_ids", "developer_emails", "cors_origins", mode="before")
+    @field_validator("google_client_ids", "developer_emails", "cors_origins", "alert_emails", mode="before")
     @classmethod
     def split_lists(cls, value: object) -> object:
         return _split(value)

@@ -15,7 +15,9 @@ from app import models  # registers the tables on Base.metadata
 from app.config import get_settings
 
 if context.config.config_file_name:
-    fileConfig(context.config.config_file_name)
+    # Keep the app's loggers: by default fileConfig disables every logger that already exists, which silences the app when
+    # migrations run in the same process (the tests, `alembic` called from code).
+    fileConfig(context.config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = models.Base.metadata
 

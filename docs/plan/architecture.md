@@ -138,7 +138,8 @@ change, exactly as InnoTech26 does, extended with:
 development), `DATABASE_URL_CONSOLE_RO`, `DATABASE_URL_CONSOLE_RW`,
 `SESSION_SECRET`, `GOOGLE_CLIENT_IDS`, `KIET_GOOGLE_DOMAIN=kiet.edu`, `PUBLIC_URL`, `FILES_DIR`, `MAX_UPLOAD_MB=25`,
 `EMAIL_BACKEND`, `SMTP_*`, `DEVELOPER_EMAILS` (the developer list lives here, not in the database), `GEOFENCE_DEFAULT_*`,
-`LOG_ANCHOR_EMAIL`, `SENTRY_DSN` (optional), `DEV_SIGN_IN` (development only, as in InnoTech26).
+`LOG_ANCHOR_EMAIL`, `ALERT_EMAILS` (failed jobs), `STUDENT_SESSION_DAYS` (30), `STAFF_SESSION_HOURS` (8), `SENTRY_DSN`
+(optional), `DEV_SIGN_IN` and `CORS_ORIGINS` (development only; refused elsewhere).
 
 ## 11. Observability
 

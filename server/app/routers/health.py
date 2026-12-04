@@ -1,7 +1,7 @@
 """GET /api/health: used by Docker's health check, the updater's smoke test and the uptime monitor.
 
-Phase 1 reports the database, the migration state, free disk space and the version. Backup age and job queue depth
-are added with the backup and job steps (architecture §11).
+Reports the database, the migration state, free disk space, the version and the job queue (due, failed, last worker
+heartbeat). Backup age is added with the backups (architecture §11).
 """
 
 import logging
@@ -51,6 +51,24 @@ def database_state() -> tuple[bool, frozenset[str] | None]:
         return False, None
 
 
+def jobs_state() -> dict:
+    """Queue depth, failed jobs and the worker's last heartbeat (deployment §7 alerts: failed > 0 or depth > 500)."""
+    try:
+        with get_engine().connect() as connection:
+            row = connection.execute(
+                text(
+                    "SELECT count(*) FILTER (WHERE status = 'queued' AND run_at <= now()) AS due, "
+                    "count(*) FILTER (WHERE status = 'failed') AS failed, "
+                    "extract(epoch FROM now() - max(updated_at) FILTER (WHERE kind = 'heartbeat' AND status = 'done')) AS heartbeat_age "
+                    "FROM job"
+                )
+            ).one()
+    except SQLAlchemyError:
+        return {"jobs_due": None, "jobs_failed": None, "worker_seen_seconds_ago": None}
+    age = None if row.heartbeat_age is None else round(float(row.heartbeat_age))
+    return {"jobs_due": row.due, "jobs_failed": row.failed, "worker_seen_seconds_ago": age}
+
+
 @router.get("/health")
 def health(response: Response) -> dict:
     settings = get_settings()
@@ -67,4 +85,6 @@ def health(response: Response) -> dict:
         "database": "ok" if reachable else "unreachable",
         "migrations": "at head" if migrations_ok else ("unreadable" if applied is None and reachable else "behind or unknown"),
         "disk_free_percent": round(disk.free * 100 / disk.total, 1),
+        # Reported, not part of "status": the API keeps serving while the worker restarts.
+        **(jobs_state() if reachable else {"jobs_due": None, "jobs_failed": None, "worker_seen_seconds_ago": None}),
     }

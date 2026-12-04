@@ -125,7 +125,13 @@ phone — read-only, with "Something wrong? Contact your class coordinator").
 ## Step 9 — Jobs and email
 - Worker container, `job` table processing, retries, failed-job alert.
 - `EMAIL_BACKEND=smtp|log`; templates base layout; test email command (`kpp email test <address>`).
-- Jobs in Phase 1: `email.send`, `log.anchor`, `sessions.cleanup`, `heartbeat`.
+- Jobs in Phase 1: `email.send`, `log.anchor`, `cleanup` (old rate-limit windows and finished jobs; there is no session
+  table to clean, sessions are tokens), `heartbeat`.
+- As built: `python -m app.jobs.worker`; claims with `FOR UPDATE SKIP LOCKED`; retries after 1 min, 5 min, 30 min, 2 h, then
+  `failed` and an alert email to `ALERT_EMAILS`; jobs left `running` over 15 minutes are queued again; periodic jobs carry a
+  dedupe key (heartbeat per minute, nightly jobs per IST date after 00:10). The anchor is emailed inside its job (it only
+  counts once it has left the server) and recorded in the log. `/api/health` reports jobs due, failed and the last
+  worker heartbeat. `kpp email test` = `python -m app.cli email-test <address>`.
 
 ## Step 10 — Infrastructure (in parallel from week 1)
 1. CI: `ci.yml`, `build.yml`, `promote.yml` ([deployment §5](deployment.md#5-cicd)), branch protection, `production`

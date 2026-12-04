@@ -5,6 +5,8 @@ Server commands, run inside the API image by the `kpp` tool (deployment.md §5.4
         The first super admin at install, and emergency access. Creates the person if they were not imported yet.
     python -m app.cli verify-log
         Recomputes the activity-log chain and checks the anchors. Exit code 0 only when everything matches.
+    python -m app.cli email-test someone@kiet.edu
+        Sends one email now through the configured backend.
 
 Both write as the system actor; admin-add is in the activity log like any other change.
 """
@@ -74,6 +76,18 @@ def verify_log() -> int:
     return 1
 
 
+def email_test(address: str) -> int:
+    """Sends one email straight away through the configured backend (`kpp email test <address>`, Phase 1 step 9)."""
+    from . import emails
+    from .config import get_settings
+
+    settings = get_settings()
+    text, html = emails.layout("Test email from KIET Projects", [f"Sent by `kpp email test` with EMAIL_BACKEND={settings.email_backend}."])
+    emails.send(emails.Email(to=address, subject="KIET Projects test email", text=text, html=html))
+    print(f"Sent to {address} ({settings.email_backend} backend).")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -82,9 +96,13 @@ def main(argv: list[str] | None = None) -> int:
     add.add_argument("--role", required=True, choices=ROLES)
     add.add_argument("--name")
     commands.add_parser("verify-log", help="check the activity log's hash chain and anchors")
+    test = commands.add_parser("email-test", help="send a test email now")
+    test.add_argument("address")
     args = parser.parse_args(argv)
     if args.command == "admin-add":
         return admin_add(args.email, args.role, args.name)
+    if args.command == "email-test":
+        return email_test(args.address)
     return verify_log()
 
 
