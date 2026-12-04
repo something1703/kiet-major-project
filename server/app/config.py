@@ -1,0 +1,101 @@
+"""Application settings, read from environment variables (or a .env file in development).
+
+The list of variables is in docs/plan/architecture.md §10. Policy numbers (marks, bands, penalties, team sizes) are not
+settings here: they live in the database and are edited by a super admin.
+"""
+
+from functools import lru_cache
+from typing import Annotated, Literal
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+
+def _split(value: object) -> object:
+    """Accepts "a,b" so comma-separated environment variables work."""
+    if isinstance(value, str):
+        return [item.strip() for item in value.split(",") if item.strip()]
+    return value
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    environment: Literal["development", "staging", "production"] = "production"
+    # Set by the image build (the release version or commit); shown by /api/health and checked by the updater.
+    app_version: str = "dev"
+
+    # The API and worker connect as kpp_app. The developer console uses its own two roles (Phase 5).
+    database_url: str = "postgresql+psycopg://kpp_app:kpp_app@localhost:5432/kpp_dev"
+    database_url_console_ro: str = ""
+    database_url_console_rw: str = ""
+
+    # Signs our own session tokens (HS256). At least 32 random characters; changing it signs everyone out.
+    session_secret: str = ""
+    # Google OAuth client IDs whose ID tokens are accepted at sign-in.
+    google_client_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    # ID tokens must carry this "hd" claim, which proves the account belongs to KIET's Google Workspace.
+    kiet_google_domain: str = "kiet.edu"
+    public_url: str = "https://projects.kiet.edu"
+
+    # Uploaded files, stored by content hash (architecture §6).
+    files_dir: str = "/srv/kpp/files"
+    max_upload_mb: int = 25
+
+    # "log" writes emails to the log instead of sending them (development and staging).
+    email_backend: Literal["smtp", "log"] = "log"
+    email_sender: str = "KIET Projects <no-reply@kiet.edu>"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+
+    # Developers reach the developer console. This list lives here, never in the database.
+    developer_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
+    # Used for a room without its own geofence (open question C15: one campus geofence, radius 500 m).
+    geofence_default_lat: float | None = None
+    geofence_default_lng: float | None = None
+    geofence_default_radius_m: int = 500
+
+    # The daily activity-log fingerprint is emailed here (architecture §4).
+    log_anchor_email: str = ""
+    sentry_dsn: str = ""
+
+    # Development only: sign in as any seeded person without Google.
+    dev_sign_in: bool = False
+
+    @field_validator("google_client_ids", "developer_emails", mode="before")
+    @classmethod
+    def split_lists(cls, value: object) -> object:
+        return _split(value)
+
+    @field_validator("developer_emails")
+    @classmethod
+    def lower_emails(cls, value: list[str]) -> list[str]:
+        return [email.lower() for email in value]
+
+    @model_validator(mode="after")
+    def check_safe(self) -> "Settings":
+        deployed = self.environment in ("staging", "production")
+        if self.dev_sign_in and self.environment != "development":
+            raise ValueError("DEV_SIGN_IN is only allowed when ENVIRONMENT=development.")
+        if deployed:
+            if len(self.session_secret) < 32:
+                raise ValueError("SESSION_SECRET must be at least 32 characters outside development.")
+            if not self.google_client_ids:
+                raise ValueError("GOOGLE_CLIENT_IDS is required outside development.")
+        if self.environment == "production" and "email_backend" not in self.model_fields_set:
+            # A forgotten EMAIL_BACKEND would silently turn every email into a log line.
+            raise ValueError('EMAIL_BACKEND must be set explicitly in production ("smtp", or "log" until SMTP is ready).')
+        if self.email_backend == "smtp" and not self.smtp_host:
+            raise ValueError("SMTP_HOST is required when EMAIL_BACKEND=smtp.")
+        if not self.session_secret and not deployed:
+            # Development and tests only: a fixed secret so tokens survive restarts.
+            self.session_secret = "development-only-session-secret-not-for-production"
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

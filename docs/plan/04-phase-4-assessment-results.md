@@ -1,0 +1,133 @@
+# Phase 4 · Assessment and results
+
+**Goal:** every assessment in both policies runs in the portal: Major Sem 5, Sem 6, Sem 7 (Phase I) and Sem 8
+(Phase II, outcome-based); Mini CA1 and CA2. Rooms, panels and slots are planned; judges and mentors mark each student
+per criterion with remarks; a geocam photo proves the presentation; rejections are recorded; marks are locked and
+published; students see their marks with reasons; penalties apply. Nothing is ever filled in for a missing mark.
+
+**Estimate:** 4 weeks.
+**Blocked by:** C2 (per-student for every criterion), C5 (students see per-judge or averaged), C6 (mentor editing
+judges' marks), C9 (Sem 8 outcome rules), C10 (missing bands / criterion split), C12 (external examiners), C15 (geocam
+who/where). Defaults in [policy-rules](policy-rules.md) let the work start.
+
+---
+
+## Step 1 — Rubric and phase settings
+- Migration `0004_assessment`: `phase_template`, `component`, `criterion`, `band`, `outcome_rule`, `room`, `geofence`,
+  `panel`, `panel_judge`, `panel_slot`, `attendance`, `mark`, `mark_revision`, `assessor_remark`, `assessor_sheet`,
+  `outcome`, `geo_snapshot`, `published_result` (`phase` exists since `0003_mentoring`); trigger for `mark.value` range; trigger blocking marks unless the phase is `open` (super admin path
+  passes a session flag with a logged reason).
+- Seed phase templates from [policy-rules](policy-rules.md): `major_s5` (30 + 20), `major_s6` (30 + 20), `major_s7`
+  (100 + 50), `major_s8` (report 20, presentation 20, outcome 60), `mini_ca1` (5 × 15), `mini_ca2` (20, 10, 10, 5, 5, 25),
+  bands for Mini, outcome rules for Sem 8.
+- Super admin settings UI: create a phase for a programme run from a template; edit criteria, max marks, bands;
+  aggregation (average/median/sum-scaled); a check that components add up to the phase total; **locked once any mark
+  exists** (changing a rubric after marking needs a new version and a reason).
+
+## Step 2 — Rooms, panels, slots, judges
+- Rooms (building, name, capacity, geofence) — import or form.
+- Panels per phase: room, judges (KIET faculty via role; external examiners via invite), chair.
+- Slots: teams in order with times; "auto-fill" splits teams of a department/section across panels evenly (reuse the
+  InnoTech26 `split_evenly` idea), never mixing programmes in one slot list unless chosen.
+- Conflicts flagged: a judge in two rooms at the same time; a judge who is the team's supervisor (excluded from that
+  team's panel marks by default, setting); a student with two presentations at the same time (Mini and Major).
+- Notifications: slot set/changed → team and judges; "scoring opens tomorrow" → judges.
+- External examiner invite (if C12 says yes): email with one-time link → set password → access to assigned teams in that
+  phase only, expiring at phase close (reuse InnoTech26 sealed-password approach for printed logins if needed).
+
+## Step 3 — Phase state machine
+```
+draft ──open──► open ──close──► closed ──publish──► published
+  ▲               │ ▲              │                   │
+  └──(super admin, reason)─────────┴──reopen (reason)──┘ (republish = new version)
+```
+- Open: judges and mentors can mark; students see "Presentation on <date>, Room …".
+- Close: marking stops; incomplete marks listed; super admin can still edit with a reason.
+- Publish: snapshot into `published_result` (frozen breakdown per student) → students notified.
+- Freeze for releases is switched on automatically while any phase is `open` (setting; lifting it needs a reason).
+
+## Step 4 — Judge and mentor marking
+- Judge home: today's panels, teams in slot order, status chips, progress "7 of 12 teams submitted".
+- Team scoring screen ([ui-ux §5.3](ui-ux.md#53-judge-scoring-phone-or-tablet)): attendance per student (three-state),
+  `RubricSheet` (criteria × students, "apply to all members", band hints, running totals), team remark required, optional
+  per-student remark, photo status, **Submit team**.
+- Mentor marking: supervisor component for their teams in the same `RubricSheet`, with access to the progress sheet and
+  submissions side by side.
+- Saving: each cell `PUT /api/marks` (criterion, student, value) → upsert with optimistic version; unsaved values kept in
+  `localStorage`; conflict (another tab) shows both values.
+- After **Submit team**, edits need a reason (`mark_revision` history + log).
+- Absent student: no marks entered, shown as "Absent" (never zero unless the rubric says so; client decides) — marks are
+  not invented.
+- Offline/paper fallback: printable judging sheet per panel (copy the InnoTech26 `judging-sheets.ts` layout, adapted to
+  per-student columns) and a coordinator screen to key in paper marks on behalf of a judge, recorded as "entered by X for
+  judge Y" with a reason.
+
+API: `GET /api/judge/panels`, `GET /api/judge/teams/{id}?phase=`, `PUT /api/marks`, `PUT /api/remarks`,
+`PUT /api/attendance`, `POST /api/sheets/{phase}/{team}/submit`, `POST /api/marks/{id}/revise` (reason).
+
+## Step 5 — Geocam
+- `CameraCapture` ([ui-ux §5.4](ui-ux.md#54-geocam-capture)): `getUserMedia({ video: { facingMode: "environment" } })`,
+  capture to canvas → JPEG (max 1600 px, quality 0.8); `navigator.geolocation.getCurrentPosition` with
+  `enableHighAccuracy`, 15 s timeout; client time sent.
+- Server (`POST /api/snapshots`): stores the original; records server time, lat/lng, accuracy, distance to the room's
+  geofence (haversine), `inside`, flags (`outside_fence`, `low_accuracy` > 100 m, `no_location`, `clock_skew` > 5 min);
+  job `snapshot.stamp` creates the stamped copy with Pillow (bar at the bottom: team code, room, phase, IST time,
+  coordinates ± accuracy, taker), EXIF stripped.
+- Required per team per phase (setting); "Submit team" warns if missing. Coordinators see a gallery per panel with
+  flags; flags never block marks, they are for review.
+- Who takes it: judge by default; student-team capture behind a setting (C15).
+
+## Step 6 — Rejection at assessment
+- A judge/mentor/coordinator can reject a team's phase attempt (e.g. no working demo, plagiarism suspected) with a
+  required remark → `rejection` (target `phase`) → every member notified and bannered; result shows "Rejected — remark".
+- Re-presentation: coordinator can schedule a new slot (marks from the new attempt replace; old marks kept in history).
+
+## Step 7 — Results
+- Calculation in `app/policy/marks.py` ([policy-rules §4](policy-rules.md#4-how-marks-are-calculated-apppolicymarkspy)):
+  per criterion aggregation across assessors, components, phase totals, Phase I total minus penalties, Phase II with
+  outcome capped at 60. Pure functions, tested against hand-made cases from both policies.
+- Marking progress dashboard (coordinator/super admin): per phase, panel, judge — complete / partial / missing; one
+  click to the gaps; export.
+- Publish review screen ([ui-ux §5.8](ui-ux.md#58-super-admin-phase-control)): counts, incomplete students (resolve or
+  confirm "publish as incomplete" — shown to them as "awaiting marks"), sample student view, type the phase name.
+- Student results ([ui-ux §5.9](ui-ux.md#59-results-student)): per phase total, each component and criterion, assessor
+  role and time, remarks, penalties, "how calculated"; per-judge vs averaged per C5. Downloadable result PDF.
+- Staff results: per team / section / department tables, sort and filter, Excel export (one row per student, columns
+  per criterion), PDF score sheets.
+- Republish after corrections: new `published_result` version; students see "updated on <date>" and the change is
+  logged with reason.
+
+## Step 8 — Semester 8 outcomes (Phase II)
+- Team claims outcomes: kind, status, title, venue/patent number/URL, evidence file.
+- Mentor/coordinator verifies (or returns with remark); outcome marks from `outcome_rule`, or assessor judgement 0–60
+  for product/start-up with a remark.
+- Highest single outcome counts (cap 60) per C9; others listed for KPIs.
+- Report 20 and presentation 20 marked like other components; external examiner component if C12.
+
+## Step 9 — Mini specifics
+- CA1 by MSE-1 and CA2 near MSE-2 as phases with the exact rubrics; committee members as assessors; live demo required
+  (checkbox "working demo shown" on the sheet — if unticked, a remark is required).
+- Source code link and report must be submitted before CA2 marking opens for that team (warning, setting to enforce).
+
+---
+
+## Tests
+- Marks maths: every policy table reproduced; average/median; absent students; incomplete; penalties 5/10/15; Sem 8 cap
+  and multi-outcome rule; rounding to 2 decimals consistently.
+- Gates: no marks outside open phase; judge outside panel → 403; students cannot see unpublished marks via any endpoint
+  (fuzz every student-visible endpoint).
+- Concurrency: two judges on the same team; one judge in two tabs; 300 judges saving at once (Phase 5 load test).
+- Geocam: flags computed correctly; stamped image produced; EXIF removed; large/invalid images rejected.
+- Publish: snapshot stable after later edits; republish versioning; notifications once.
+- Playwright: full assessment day — coordinator sets panels → phase open → judge marks on a phone with photo → submits →
+  mentor marks → close → publish → student sees marks and remarks.
+
+## Phase 4 acceptance checklist
+- [ ] All six phase templates exist and add up to the policy totals; Mini bands shown to assessors.
+- [ ] Rooms, panels, slots planned with conflict checks; judges and externals notified.
+- [ ] A mock assessment day on staging with real coordinators: 3 panels, 30 teams, phone marking, photos, a rejection,
+      a paper-sheet entry, close, publish.
+- [ ] Students see published marks with component, remark, assessor role and time; never before publishing.
+- [ ] Penalties and Sem 8 outcomes computed per the rules; every number reproducible ("how calculated").
+- [ ] Every mark change after submit has a reason in the log.
+- [ ] Freeze on during the open phase; released to production through staging.

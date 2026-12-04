@@ -1,0 +1,107 @@
+# Phase 5 · Dashboards, developer console, hardening, launch
+
+**Goal:** the University can see the KPIs the policy asks for; the technical team has a safe developer console; the
+system is proven under load, secure, accessible and documented; people are trained; it goes live for everyone and is
+handed over cleanly.
+
+**Estimate:** 3 weeks, then 2 weeks of hypercare after go-live.
+**Blocked by:** C17 (retention), C18 (go-live batches and date), I7 (account ownership for handover).
+
+---
+
+## Step 1 — KPI dashboards and reports
+- Nightly job `kpi.snapshot` writes `kpi_snapshot` rows per department and batch (so trends exist and dashboards are
+  fast).
+- KPI tiles ([policy-rules §1.11](policy-rules.md#111-kpis-12)): projects in bank, repeated projects, interdisciplinary
+  % vs 30%, progress sheets, defined outcomes, SDG mapped, assessment compliance, final documentation; plus counts of
+  industry-sponsored projects, industry mentors, publications, IPR, prototypes/products, technology transfer, start-ups.
+- Each tile: number, target, status (icon + word), trend line; click → the list of teams behind it (e.g. the teams
+  without a progress review in 2 weeks).
+- Views: University (super admin), department (department admin), section (class coordinator).
+- Reports (PDF + Excel): department project report per semester; University annual review pack (§13): bank quality,
+  allocation, duplication, interdisciplinary participation, industry engagement, progress, assessment effectiveness,
+  outcomes, feedback summary.
+- SDG chart (projects per SDG), outcomes by kind, interdisciplinary by department — charts follow the dataviz rules
+  (one axis, fixed category colours, labels, table view).
+
+## Step 2 — Feedback (policy §13)
+- Feedback form for students, mentors, judges, coordinators (rating 1–5, what worked, what to improve), opened at the end
+  of each phase; industry feedback by link for invited externals.
+- Super admin feedback page with filters and export (pattern from InnoTech26 `FeedbackView`).
+
+## Step 3 — Developer console (`devconsole/`, `projects-dev.kiet.edu`)
+Access: Cloudflare Access (developer emails) **and** `DEVELOPER_EMAILS` in config **and** KIET Google sign-in. Session
+expires after 1 hour.
+
+| Tool | Behaviour |
+|---|---|
+| SQL (read) | runs as `kpp_console_ro` in a read-only transaction, `statement_timeout 10s`, 5,000-row cap, results grid, export CSV/Excel, history, saved snippets; queries logged in `devconsole_query` |
+| Data fix (write) | runs as `kpp_console_rw`; reason required; the statement runs in a transaction, the console shows affected row count and up to 50 changed rows (via `RETURNING *` or a before/after select), then **Commit** or **Cancel**; on commit one `audit_log` entry with the SQL, reason, row count; `audit_log` cannot be touched (grants + trigger); statements touching `audit_log`, `role_assignment` for super admins, or DDL are refused by a parser check |
+| View as | read-only session as any person (banner, all writes refused), start/end logged |
+| Jobs | queue depth, failed jobs with errors, retry/cancel (logged) |
+| Flags | feature flags on/off with note (logged) |
+| Health | versions (prod/staging), colours, container health, disk, DB size per table, last backups, restore-drill result, tunnel state, token expiry |
+| Releases | release history from the log, current/previous, freeze state (read only; actions stay on `kpp` and GitHub) |
+| Log verification | runs the hash-chain verify, shows anchors and any mismatch |
+
+## Step 4 — Performance and load
+- k6 scripts: (a) 2,000 students opening results within 10 minutes of publish; (b) 300 judges saving a mark every 10 s
+  for 30 minutes; (c) 500 uploads of 10 MB over an hour; (d) admin lists of 10,000 people.
+- Run on staging on the lab server (same hardware). Targets: p95 < 500 ms, no errors, CPU < 70%, memory within limits.
+- Fixes as needed: indexes (check `pg_stat_statements`), query shapes, Cloudflare caching for static assets, worker
+  count, Postgres settings.
+
+## Step 5 — Security review
+- Checklist based on OWASP ASVS level 2: authentication (Google `hd`, session expiry, refresh, logout), access control
+  (matrix tests + fuzzing student endpoints for other teams' IDs), input validation, file uploads (type by magic bytes,
+  size, no execution, downloads with `nosniff` and attachment disposition), SQL (ORM only; console isolated), secrets,
+  logging (no tokens or phone numbers in app logs), rate limits, error messages.
+- Headers via Caddy: HSTS, CSP (self + Google Identity Services), `X-Frame-Options DENY`, `Referrer-Policy`,
+  `Permissions-Policy` (camera and geolocation only on the scoring/capture pages).
+- Dependency audit (`pip-audit`, `npm audit`), Dependabot weekly PRs, container image scanning in CI (Trivy).
+- Optional malware scan of uploads (ClamAV container) if the client wants it.
+- Server: SSH keys only, ufw check, nothing listening publicly (`ss -tulpn` review), automatic security updates verified.
+- Privacy (DPDP): consent text approved by KIET, contact-view logging, data retention per C17, export/delete process for a
+  person's data on request (with academic-record exceptions per KIET).
+
+## Step 6 — Accessibility and UX polish
+- axe checks in Playwright on every page (no serious violations), manual keyboard and screen-reader pass (NVDA/VoiceOver)
+  on student home, team, results, judge scoring.
+- Test on low-end Android phones on campus Wi-Fi; fix layout and speed issues.
+- Dark mode for the staff area if time allows. Help pages per role (short, with screenshots) at `/help`.
+
+## Step 7 — Disaster-recovery rehearsal
+- On a spare machine: fresh Ubuntu → `bootstrap.sh` → `kpp restore-prod --from <latest off-site>` on a test tunnel →
+  verify counts, sign-in, results. Time it; target ≈ 2 hours. Record it for the handover.
+
+## Step 8 — Training and rollout
+- Training sessions (on staging with realistic fake data): super admins and department admins (settings, imports,
+  allocation, phases, publishing); coordinators and class coordinators; mentors (proposal review, progress sheet, notes,
+  marking); judges (10-minute phone scoring walkthrough + printed one-pager); students (2-minute video + help page).
+- Pilot: one department and one batch for the first real cycle (per C18), daily check-ins with coordinators.
+- Full rollout: remaining departments imported; announcement email from KIET.
+- Hypercare (2 weeks): daily review of errors, slow queries, support requests; fixes through the normal release path.
+
+## Step 9 — Handover
+- Repository, GHCR packages, Cloudflare account and tunnel, Google OAuth client, SMTP, off-site store — all KIET-owned
+  with the development team as members (I7).
+- `docs/runbook/` final: install, update, rollback, freeze, backup/restore, rebuild, rotate secrets, add a department,
+  start a new academic year, archive a graduated batch.
+- Secrets in KIET's password manager; bot token expiry recorded; recorded DR rehearsal; list of scheduled jobs and
+  timers; support contacts.
+- New academic year procedure: create term, import new batch, create programme runs, phases from templates.
+- Archive procedure (per C17): graduated batches read-only; exports to PDF/Excel for KIET records.
+
+---
+
+## Phase 5 acceptance checklist
+- [ ] KPI dashboards at University, department and section level match hand-counted samples.
+- [ ] Annual review pack generated from real data.
+- [ ] Developer console: read queries work and are logged; write mode needs a reason, previews, commits with a log entry;
+      any attempt to change `audit_log` fails; `kpp verify-log` clean.
+- [ ] Load targets met on the lab server.
+- [ ] Security checklist complete, no high findings open; headers in place; scans clean.
+- [ ] Accessibility: no serious axe violations; manual pass done.
+- [ ] DR rehearsal done within target, recorded.
+- [ ] Training delivered; pilot cycle completed; go-live announced.
+- [ ] Handover list signed off by KIET.

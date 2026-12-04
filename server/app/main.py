@@ -1,0 +1,57 @@
+"""FastAPI application: `uvicorn app.main:app`.
+
+Caddy serves the web app at / and proxies /api/* here, so every route carries the /api prefix and there is no CORS.
+"""
+
+import logging
+
+from fastapi import FastAPI, Request, Response
+
+from . import request_context
+from .config import get_settings
+from .errors import register_error_handlers
+from .routers import health
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    production = settings.environment == "production"
+
+    app = FastAPI(
+        title="KIET Project Portal API",
+        version=settings.app_version,
+        # Interactive docs and the OpenAPI schema only outside production (the web app's typed client is generated from it).
+        docs_url=None if production else "/api/docs",
+        redoc_url=None,
+        openapi_url=None if production else "/api/openapi.json",
+    )
+    register_error_handlers(app)
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next) -> Response:
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.middleware("http")
+    async def request_context_middleware(request: Request, call_next) -> Response:
+        # Outermost (added last): the activity log reads these for every entry written while handling the request.
+        rid = request_context.new_request_id(request)
+        tokens = (request_context.request_id.set(rid), request_context.client_ip.set(request_context.ip_of(request)))
+        try:
+            response = await call_next(request)
+        finally:
+            request_context.request_id.reset(tokens[0])
+            request_context.client_ip.reset(tokens[1])
+        response.headers["X-Request-Id"] = rid
+        return response
+
+    app.include_router(health.router)
+    return app
+
+
+app = create_app()

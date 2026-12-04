@@ -1,0 +1,129 @@
+# Phase 2 · Project Bank, teams, allocation, change requests
+
+**Goal:** departments run the start of the project cycle in the portal. The Project Bank is filled and reviewed,
+Mini committees publish their problem pools, teams are formed and allocated with mentors, students see their team with
+contacts, and any change after allocation goes through the four-step approval with automatic penalties. Notifications
+(in-app and email) start here.
+
+**Estimate:** 3 weeks.
+**Blocked by:** C1 (Mini and Major both), C3 (Major team size), C7 (penalty base and member changes), C8 (competent
+authority), C11 (Mini → Major extension), C12 (external mentors), C16 (data source).
+
+---
+
+## Step 1 — Programme runs and settings
+- Settings screens (super admin): Programme runs per batch (Mini/Major, team min/max/preferred, penalty switches),
+  Penalty rules (seeded 5/10/15), Committees (Mini: department, domain, members).
+- Migration `0002_programmes_bank_teams`: `penalty_rule`, `bank_entry`, `bank_tag`, `similarity_override`, `team`,
+  `team_member`, `team_mentor`, `bank_preference`, `change_request`, `change_request_step`, `penalty`, `notification`.
+  (`programme_run` and `committee` already exist from `0001_foundation`.)
+
+## Step 2 — Project Bank
+API:
+| Method | Path | Does |
+|---|---|---|
+| GET | `/api/bank` | list with filters (programme, department, status, source, category, domain, SDG, tag, interdisciplinary, free text) |
+| POST | `/api/bank` | create draft (faculty, coordinator, admin; student for student-proposed) |
+| PATCH | `/api/bank/{id}` | edit draft / returned entry |
+| POST | `/api/bank/{id}/submit` | to review; runs similarity check |
+| POST | `/api/bank/{id}/review` | approve / return / reject with remark (department reviewer; Mini student topics → Dean approval step) |
+| POST | `/api/bank/{id}/retire` | no longer offered (kept for history and repeat checks) |
+| GET | `/api/bank/similar?title=` | trigram matches across all entries and team titles of earlier batches |
+| POST | `/api/imports/bank/preview` + commit | bulk import (TBI/CRPC lists, existing department lists) |
+
+Rules:
+- All 14 policy fields; required: title, department, source, category, problem statement, domain, expected outcome,
+  SDGs or "Not applicable".
+- Outside sources (TBI, CRPC, alumni, consultancy) start in `in_review` and must be technically reviewed by the
+  department (§6).
+- Similarity ≥ 0.6 shows the matches; submitting anyway needs a reason → `similarity_override`.
+- `max_teams` per entry (default 1).
+
+Screens: Bank list (cards on phone, table on desktop), entry page, create/edit form in sections, review queue for
+reviewers, similarity panel, import wizard. Students see approved entries of their programme as a catalogue (if the
+department lets teams state preferences).
+
+## Step 3 — Mini: committees, problem pool, student topics
+- Committee pages: members, domains, their pool (bank entries with `programme = mini`, `committee`).
+- Student topic proposal (Mini): a team or student submits a topic before the deadline (setting: "before Semester 5
+  end-semester exams"); goes to the committee, then **Dean approval** step; outcome notified.
+- Committee members see their teams later as "mentor" in every mentor screen.
+
+## Step 4 — Teams and formation
+- Teams are created by admins/coordinators (form or **import teams sheet**: roll numbers per team, title, bank code,
+  mentor email). Students cannot create or change teams.
+- Checks: each student in one active team per programme; size within limits; Mini team of 3 requires
+  `size_exception_reason`; members from the same admission year. Students from other departments may join (the
+  interdepartmental type of §6.7): the team belongs to its **owning department** (`team.department`, whose run, phases,
+  team code and KPI credit it uses).
+- Team code format: `MJ<yy>-<DEPT>-<nnn>` / `MN<yy>-<DEPT>-<nnn>`.
+- Interdisciplinary: type derived automatically for multi-department teams; claimed for co-supervisor/adoption types;
+  confirmed by the coordinator with a remark.
+
+API: `GET/POST /api/teams`, `GET/PATCH /api/teams/{id}` (admin), `POST /api/teams/{id}/members` (admin, reason after
+allocation), `POST /api/teams/{id}/mentors`, `POST /api/teams/{id}/interdisciplinary/confirm`.
+
+## Step 5 — Allocation
+- Allocation board ([ui-ux §5.6](ui-ux.md#56-department-admin-allocation-board)): assign approved bank entries to teams;
+  capacity, similarity, size and department checks inline.
+- Optional preferences: teams rank up to N entries (`bank_preference`); "suggest allocation" proposes a matching by rank
+  then first-come, the coordinator confirms (nothing is applied automatically).
+- Bulk allocation import (team code → bank code → supervisor email).
+- On allocation: team status `active`, notification to members and mentor, log entry.
+- Mentor assignment: supervisor required for Major; co-supervisor optional (contribution text for the interdisciplinary
+  rule); Mini teams map to a committee.
+
+## Step 6 — Team page v1 and contacts
+- Student "My team": project, code, status, members and mentor `ContactCard`s (email, phone, tap to call/mail), bank
+  entry details, interdisciplinary and SDG badges, room (empty until Phase 4).
+- Staff team page: same plus admin actions (edit, members, mentors, allocation, change history).
+- Contact views logged (`contact_viewed`, once per viewer per team per day).
+- Class coordinator "My section" grid v1: students × (Mini team, Major team, mentor, status).
+
+## Step 7 — Change requests and penalties
+Student flow ([ui-ux §5.7](ui-ux.md#57-change-request-student-and-approvers)):
+| Method | Path | Does |
+|---|---|---|
+| POST | `/api/teams/{id}/change-requests` | student of the team: kind (`project`·`title`·`members`·`mentor`), new values, reason ≥ 30 characters |
+| POST | `/api/change-requests/{id}/withdraw` | requester, while pending |
+| POST | `/api/change-requests/{id}/steps/{n}` | approver of step n: recommend/approve/reject + remark |
+| POST | `/api/change-requests/{id}/apply` | admin after final approval: applies the change in one transaction |
+| POST | `/api/penalties/{id}/waive` | super admin / competent authority, reason |
+
+Rules:
+- Steps (Major, §7.3): 1 student justification (the request itself) → 2 supervisor recommendation → 3 project
+  coordinator/HOD recommendation → 4 competent authority approval. Mini: committee → coordinator (setting).
+- Penalty computed at final approval from the semester of the batch at that date and `penalty_rule`; shown to the student
+  **before** they submit and to every approver.
+- Penalty created only if the switch for that kind is on; exemption possible at step 4 with a reason.
+- Apply = the actual change (new title, new bank entry, member swap, mentor swap) + `penalty` row + log entries + team
+  timeline entry + notifications to all members (old and new) and mentors.
+- Admins can also change teams directly (no request) with a reason, recorded as "admin-initiated". Policy §7.3 penalises
+  only changes **requested by students**, so a direct change carries no penalty unless the admin marks it as made at the
+  students' request (then the same rule applies when the switch is on). Default until C22 is answered.
+
+## Step 8 — Notifications (foundation)
+- `notification` table, bell with unread count, list page, mark read; email via the job queue.
+- Phase 2 events: allocated, team changed, change request needs your decision / decided, bank entry reviewed, topic
+  approved/returned.
+- Admin daily digest (one email per day with pending decisions) instead of an email per item.
+
+---
+
+## Tests
+- Bank: required fields, similarity warning and override, outside-source review gate, retire.
+- Teams: one team per programme per student (DB constraint), size limits, Mini size exception.
+- Allocation: capacity, conflicts, notifications created in the same transaction.
+- Change requests: full four-step path; reject at each step; withdraw; penalty per semester; switch off → no penalty;
+  exemption; apply is atomic (failure leaves nothing half-done); member swap respects one-team rule.
+- Permissions for every new action (matrix).
+- Playwright: coordinator creates bank entry → reviewer approves → allocation → student sees team and contacts →
+  student requests title change → four approvals → applied → penalty line visible to the team.
+
+## Phase 2 acceptance checklist
+- [ ] A department fills its bank (form and import), reviews outside-source entries, and sees similarity warnings.
+- [ ] Mini committees and pools exist; a student topic goes through committee and Dean approval.
+- [ ] Teams are imported and allocated; every student sees their team, mentor and contacts on a phone.
+- [ ] A change request runs end to end with the right penalty (and none when switched off).
+- [ ] Notifications arrive in-app and by email (digest for admins).
+- [ ] All changes appear in the activity log with reasons; matrix tests pass; released to production through staging.

@@ -1,0 +1,30 @@
+# Secrets and data: never commit
+.env
+.env.*
+!.env.example
+*.dump
+*.sql.gz
+secrets/
+backups/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+
+# Tools
+.DS_Store
+coverage/
+playwright-report/
+test-results/
+
+# Test runs
+server/tests/.files/

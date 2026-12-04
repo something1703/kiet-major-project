@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+/* Design tokens: docs/plan/ui-ux.md §2.1. Status colours are only for status, always with an icon and a word. */
+@theme {
+  --color-navy-900: #0f2e4d;
+  --color-navy-700: #1d4a75;
+  --color-accent-500: #e8711c;
+  --color-ink: #1f2937;
+  --color-muted: #5b6472;
+  --color-line: #d9dee5;
+  --color-surface: #f3f6f9;
+  --color-good: #2f8f55;
+  --color-warning: #b7791f;
+  --color-serious: #c2410c;
+  --color-critical: #b91c1c;
+
+  --radius-card: 12px;
+  --radius-input: 8px;
+
+  --font-sans: var(--font-inter);
+}
+
+html {
+  color-scheme: light;
+  /* Space for the scrollbar is always kept, so pages do not shift sideways when they become long enough to scroll. */
+  scrollbar-gutter: stable;
+}
+
+body {
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+/* Every mark and count lines up (ui-ux §2.2). */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Focus ring always visible for keyboard users: 2 px orange with an offset (ui-ux §8). */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-accent-500);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

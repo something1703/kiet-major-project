@@ -1,0 +1,27 @@
+[project]
+name = "kpp-server"
+version = "0.1.0"
+description = "KIET Major & Mini Project Portal API"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 140
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["S101", "S105", "S106", "RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+# The test settings must be in the environment before the app is imported.
+"tests/conftest.py" = ["E402", "S608"]
+# Tests build SQL from their own constants and ids (no input), including the deliberate tampering tests.
+"tests/*.py" = ["S608"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "conftest"]

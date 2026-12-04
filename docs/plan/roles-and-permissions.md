@@ -1,0 +1,92 @@
+# Roles and permissions
+
+`✔` allowed · `S` within the role's scope only · `own` only their own team/record · `R` read only · blank = refused.
+Every allowed write is logged. "Reason" = the action needs a written reason (see CLAUDE.md for when).
+The **Key** column is the action name used in code (`can(actor, "<key>", resource)`) and in `tests/test_permissions.py`.
+
+## 1. Roles and their scopes
+
+| Role | Scope | Assigned by |
+|---|---|---|
+| Super admin | University | super admin (first one with `kpp admin add` at install) |
+| Dean | Department | super admin |
+| Department admin (HOD's office) | Department | super admin |
+| Project coordinator | Department, optionally one programme (Major or Mini) | super admin, department admin |
+| Class coordinator | Section | department admin |
+| Mentor (supervisor / co-supervisor) | Teams they are assigned to | department admin, project coordinator |
+| Committee member | Mini steering committee: teams mapped to it. Department Project Committee: student-proposed bank entries | department admin, dean |
+| Judge | Panel(s), only while the phase is open | project coordinator, dean (Mini: "nominated by the Dean") |
+| External examiner | Assigned teams in one phase, until access expires | project coordinator (invite) |
+| Student | Own team(s) | import |
+| Developer | System (developer console) | server configuration only |
+
+A person can hold several roles; the staff area shows a role switcher and each page uses the active role.
+
+The **competent authority** for the last step of a change request (Major §7.3) is a setting,
+`change_request.final_approver_role`, default `dean` (open question C8). Whoever holds that role decides step 4 and may
+exempt the change from its penalty.
+
+## 2. Matrix
+
+| Action | Key | Super admin | Dean | Dept admin | Proj. coord. | Class coord. | Mentor / committee | Judge | External | Student |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Sign in | `auth.sign_in` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | invite | ✔ |
+| View people list | `people.view` | ✔ | S | S | S | S | S (their teams) | | | |
+| See student phone/email | `people.contacts` | ✔ | S | S | S | S | S | | | own team + mentor |
+| Import people, sections | `people.import` | ✔ | | S | | | | | | |
+| Assign roles | `roles.assign` | ✔ | S (judges, committee members) | S (not super admin, not dean) | S (mentors, judges) | | | | | |
+| Settings: departments, terms, flags | `settings.edit` | ✔ | | | | | | | | |
+| Edit programme runs, phases, rubrics, bands | `settings.rubrics` | ✔ | | | | | | | | |
+| Penalty switches | `penalties.switch` | ✔ | | | | | | | | |
+| Waive / exempt a penalty | `penalties.waive` | ✔ (reason) | S as competent authority (reason) | | | | | | | |
+| Create bank entry | `bank.create` | ✔ | S | S | S | | S (faculty idea) | | | Mini/Major proposal (draft) |
+| Review / approve bank entry | `bank.review` | ✔ | S (Mini student topics: Dean step) | S | S | | Dept Project Committee (student-proposed, §6.6) | | | |
+| Override similarity warning | `bank.override_similarity` | ✔ | S (reason) | S (reason) | S (reason) | | | | | |
+| Create / edit team | `teams.edit` | ✔ | | S | S | | | | | |
+| Allocate bank entry to team | `teams.allocate` | ✔ | | S | S | | | | | |
+| Assign mentor / committee | `teams.assign_mentor` | ✔ | | S | S | | | | | |
+| Confirm interdisciplinary type | `teams.confirm_interdisciplinary` | ✔ | S | S | S | | | | | |
+| Raise change request | `change_request.raise` | | | | | | | | | own team |
+| Decide change-request step | `change_request.decide` | ✔ | S (competent-authority step) | S (coordinator/HOD step) | S (coordinator/HOD step) | | own team (supervisor step) | | | |
+| Apply approved change | `change_request.apply` | ✔ | | S | S | | | | | |
+| Write / submit proposal | `proposal.write` | | | | | | | | | own (write, submit) |
+| Approve / return / reject proposal | `proposal.review` | ✔ | R | S (dept step) | S (dept step) | R | own (supervisor step) | | | |
+| Progress sheet: write | `progress.write` | ✔ | | | | | own teams | | | |
+| Progress sheet: read | `progress.read` | ✔ | S | S | S | S | own teams | | | own team |
+| Notes: staff-only | `notes.staff` | ✔ | | S | S | | own teams | | | |
+| Notes: shared with team | `notes.shared` | ✔ | | S | S | | own teams (write) | | | own team (read) |
+| Upload submission | `submission.upload` | ✔ (reason) | | | | | | | | own team |
+| Accept / return / reject submission | `submission.review` | ✔ | | S | S | | own teams | | | |
+| Rooms, panels, slots | `assessment.plan` | ✔ | | S | S | | | | | |
+| Open / close phase | `phase.open_close` | ✔ | | S (open/close only) | | | | | | |
+| Publish results | `phase.publish` | ✔ | | | | | | | | |
+| Mark attendance at presentation | `attendance.mark` | ✔ | | S | S | | | panel teams | assigned teams | |
+| Enter marks: panel component | `marks.panel` | ✔ (reason) | | | | | | panel teams, phase open | assigned teams | |
+| Enter marks: supervisor component | `marks.supervisor` | ✔ (reason) | | | | | own teams, phase open | | | |
+| Edit own mark after submitting the team's sheet | `marks.revise_own` | ✔ (reason) | | | | | own marks (reason) | own marks (reason) | own marks (reason) | |
+| Edit someone else's mark | `marks.revise_other` | ✔ (reason) | | | | | **[C6] default: no** | | | |
+| Reject (phase/proposal/submission) | `reject.create` | ✔ | | S | S | | own teams | panel teams (phase) **[C23]** | | |
+| Geocam snapshot | `geocam.capture` | ✔ | | S | S | | | panel teams **[C15]** | assigned teams | own team **[C15]** |
+| View marks before publishing | `marks.view_unpublished` | ✔ | R | S | S | | own marks + own teams' panel marks **[C6]** | own marks | own marks | |
+| View published results | `results.view` | ✔ | S | S | S | S | own teams | | | own (each component, remark, time) |
+| Verify Sem 8 outcome | `outcome.verify` | ✔ | | S | S | | own teams | | assigned | claim own |
+| Activity log | `log.view` | ✔ | S | S | S | | own teams (timeline) | | | own team timeline (filtered) |
+| KPI dashboard | `kpi.view` | ✔ | S | S | S | S (section) | | | | |
+| Exports (Excel/PDF) | `export` | ✔ | S | S | S | S | own teams | own panel sheet | own sheet | own result PDF |
+| Feedback form | `feedback.submit` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| View-as another person | `view_as` | ✔ (read-only) | | | | | | | | |
+| Developer console | `devconsole` | developers only (config list + Cloudflare Access) |
+
+## 3. Rules that sit above the matrix
+
+- **Phase gates**: judges and external examiners have no access outside an `open` phase, except reading their own past
+  marks.
+- **Publish gate**: students never see marks of a phase that is not `published`, including through exports or the API.
+- **Contacts**: student phone numbers appear only on pages listed above; each team-contact view is logged once per
+  viewer per team per day (`contact_viewed`).
+- **Super admin is not silent**: every super-admin override (marks, unlocks, team changes, penalty waivers) requires a
+  reason and is highlighted in the log.
+- **Programme scope**: a role assignment may name a programme (Major or Mini); then it applies only to that programme's
+  runs, teams and phases.
+- **Developer console** is not a role in the database; it is the `DEVELOPER_EMAILS` setting plus Cloudflare Access. Read
+  mode needs nothing more; write mode needs a reason per statement.
