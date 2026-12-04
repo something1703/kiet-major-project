@@ -1,0 +1,11 @@
+# The release bundle (deployment §5.1): everything the server needs besides the images, tagged with the same commit, so
+# code and configuration never drift apart. `kpp update` pulls it, copies /release out and follows release.json.
+#   /release/compose.yml, /release/caddy/, /release/bin/kpp, /release/systemd/, /release/release.json
+# release.json: {"version", "commit", "api": "<image@sha256:...>", "web": "<image@sha256:...>"}, written by build.yml.
+FROM busybox:1.37
+COPY deploy/compose.yml /release/compose.yml
+COPY deploy/caddy/ /release/caddy/
+COPY deploy/bin/ /release/bin/
+COPY deploy/systemd/ /release/systemd/
+COPY release.json /release/release.json
+CMD ["cat", "/release/release.json"]

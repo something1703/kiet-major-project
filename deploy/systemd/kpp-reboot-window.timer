@@ -1,0 +1,9 @@
+[Unit]
+Description=KIET Projects: reboot for security updates when allowed (deployment §9)
+
+[Timer]
+OnCalendar=Sun *-*-* 03:30:00 Asia/Kolkata
+Persistent=true
+
+[Install]
+WantedBy=timers.target

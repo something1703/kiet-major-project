@@ -1,0 +1,10 @@
+[Unit]
+Description=KIET Projects: health, jobs, disk, containers and tunnel checks (deployment §7)
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

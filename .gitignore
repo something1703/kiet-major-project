@@ -28,3 +28,6 @@ test-results/
 
 # Test runs
 server/tests/.files/
+
+# Written by build.yml (and local release rehearsals) for the release bundle image
+/release.json

@@ -1,0 +1,11 @@
+[Unit]
+Description=KIET Projects: nightly backup of production, local and off-site (deployment §6)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/kpp/bin/kpp backup --channel prod --nightly
+# Never two at once, never forever.
+TimeoutStartSec=2h
+Nice=5

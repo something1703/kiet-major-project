@@ -1,0 +1,9 @@
+[Unit]
+Description=KIET Projects: monthly restore drill (deployment §6)
+
+[Timer]
+OnCalendar=*-*-01 04:00:00 Asia/Kolkata
+Persistent=true
+
+[Install]
+WantedBy=timers.target

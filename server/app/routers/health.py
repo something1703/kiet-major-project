@@ -25,11 +25,35 @@ SERVER_DIR = Path(__file__).resolve().parents[2]
 
 
 @lru_cache
-def expected_heads() -> frozenset[str]:
-    """Migration heads shipped with this image."""
+def _scripts() -> ScriptDirectory:
     config = Config(str(SERVER_DIR / "alembic.ini"))
     config.set_main_option("script_location", str(SERVER_DIR / "migrations"))
-    return frozenset(ScriptDirectory.from_config(config).get_heads())
+    return ScriptDirectory.from_config(config)
+
+
+@lru_cache
+def expected_heads() -> frozenset[str]:
+    """Migration heads shipped with this image."""
+    return frozenset(_scripts().get_heads())
+
+
+@lru_cache
+def known_revisions() -> frozenset[str]:
+    """Every migration this image knows."""
+    return frozenset(revision.revision for revision in _scripts().walk_revisions())
+
+
+def migration_state(applied: frozenset[str] | None) -> str:
+    """ "at head"; "ahead" when the database has migrations this image does not know (a newer release migrated it, or
+    this is the old colour during a release or after a rollback: fine, migrations only add, CLAUDE.md); "behind" when
+    this image has migrations the database lacks (an error: the code would use tables that are not there)."""
+    if applied is None:
+        return "unreadable"
+    if applied == expected_heads():
+        return "at head"
+    if applied and not applied & known_revisions():
+        return "ahead"
+    return "behind"
 
 
 def database_state() -> tuple[bool, frozenset[str] | None]:
@@ -73,7 +97,8 @@ def jobs_state() -> dict:
 def health(response: Response) -> dict:
     settings = get_settings()
     reachable, applied = database_state()
-    migrations_ok = applied is not None and applied == expected_heads()
+    migrations = migration_state(applied) if reachable else "unknown"
+    migrations_ok = migrations in ("at head", "ahead")
     disk = shutil.disk_usage(settings.files_dir if Path(settings.files_dir).exists() else "/")
     ok = reachable and migrations_ok
     if not ok:
@@ -83,7 +108,7 @@ def health(response: Response) -> dict:
         "version": settings.app_version,
         "environment": settings.environment,
         "database": "ok" if reachable else "unreachable",
-        "migrations": "at head" if migrations_ok else ("unreadable" if applied is None and reachable else "behind or unknown"),
+        "migrations": migrations,
         "disk_free_percent": round(disk.free * 100 / disk.total, 1),
         # Reported, not part of "status": the API keeps serving while the worker restarts.
         **(jobs_state() if reachable else {"jobs_due": None, "jobs_failed": None, "worker_seen_seconds_ago": None}),

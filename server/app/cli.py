@@ -88,6 +88,53 @@ def email_test(address: str) -> int:
     return 0
 
 
+FROZEN = 3  # exit code of `freeze status` while the freeze is on, so `kpp update` can test it
+
+
+def freeze(action: str, reason: str | None, who: str) -> int:
+    from .services import freeze as release_freeze
+
+    with get_sessionmaker()() as db:
+        if action == "status":
+            value = release_freeze.current(db)
+            if value is None:
+                print("Releases are allowed (no freeze).")
+                return 0
+            print(f"FROZEN since {value['at']} by {value['by']}: {value['reason']}")
+            return FROZEN
+        if not reason:
+            print('Give a reason: --reason "..." (it is kept in the activity log).', file=sys.stderr)
+            return 2
+        value = release_freeze.set_freeze(db, audit.Actor(None, who or "system"), action == "on", reason)
+    print(("Freeze is ON: " if value["on"] else "Freeze is off: ") + value["reason"])
+    return 0
+
+
+def record_release(version: str, digest: str, channel: str) -> int:
+    """`kpp update` records every release it completes (deployment §5.3 step 11)."""
+    with get_sessionmaker()() as db:
+        audit.record(
+            db, audit.SYSTEM, "release.deployed", "release", version, after={"version": version, "digest": digest, "channel": channel}
+        )
+        db.commit()
+    return 0
+
+
+def alert(subject: str, body: str) -> int:
+    """Sends an alert to ALERT_EMAILS now (not queued: the worker may be what is down). Used by `kpp` (deployment §7)."""
+    from . import emails
+    from .config import get_settings
+
+    settings = get_settings()
+    if not settings.alert_emails:
+        print("ALERT_EMAILS is not set; alert only printed:", subject, file=sys.stderr)
+        return 0
+    text, html = emails.layout(subject, body.splitlines() or [subject])
+    for address in settings.alert_emails:
+        emails.send(emails.Email(to=address, subject=f"KIET Projects alert: {subject}", text=text, html=html))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -98,11 +145,29 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("verify-log", help="check the activity log's hash chain and anchors")
     test = commands.add_parser("email-test", help="send a test email now")
     test.add_argument("address")
+    frozen = commands.add_parser("freeze", help="block or allow production releases (status exits 3 while frozen)")
+    frozen.add_argument("action", choices=("on", "off", "status"))
+    frozen.add_argument("--reason")
+    frozen.add_argument("--by", default="", help="who, for the activity log (kpp passes the server user)")
+    release = commands.add_parser("record-release", help="log a completed release")
+    release.add_argument("--version", required=True)
+    release.add_argument("--digest", required=True)
+    release.add_argument("--channel", required=True)
+    alerting = commands.add_parser("alert", help="email ALERT_EMAILS now")
+    alerting.add_argument("subject")
+    alerting.add_argument("body", nargs="?", default="")
     args = parser.parse_args(argv)
-    if args.command == "admin-add":
-        return admin_add(args.email, args.role, args.name)
-    if args.command == "email-test":
-        return email_test(args.address)
+    match args.command:
+        case "admin-add":
+            return admin_add(args.email, args.role, args.name)
+        case "email-test":
+            return email_test(args.address)
+        case "freeze":
+            return freeze(args.action, args.reason, args.by)
+        case "record-release":
+            return record_release(args.version, args.digest, args.channel)
+        case "alert":
+            return alert(args.subject, args.body)
     return verify_log()
 
 

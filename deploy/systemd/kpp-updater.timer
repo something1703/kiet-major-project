@@ -1,0 +1,10 @@
+[Unit]
+Description=KIET Projects: release what the registry's channel tags point at (deployment §5.3)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=2min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

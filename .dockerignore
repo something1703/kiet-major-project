@@ -1,0 +1,14 @@
+# Build context of the web and release images (repository root).
+**/node_modules
+**/.next
+**/out
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.env
+**/.env.*
+!web/.env.example
+.git
+.claude
+server/tests/.files

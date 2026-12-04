@@ -1,0 +1,9 @@
+[Unit]
+Description=KIET Projects: hourly backup while an assessment phase is open (deployment §6)
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

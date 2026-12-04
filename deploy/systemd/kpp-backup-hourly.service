@@ -1,0 +1,11 @@
+[Unit]
+Description=KIET Projects: hourly backup while an assessment phase is open (deployment §6)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/kpp/bin/kpp backup --channel prod --if-scoring
+# Never two at once, never forever.
+TimeoutStartSec=1h
+Nice=5

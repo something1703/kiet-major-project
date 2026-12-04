@@ -1,0 +1,11 @@
+[Unit]
+Description=KIET Projects: reboot for security updates when allowed (deployment §9)
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/kpp/bin/kpp reboot-if-needed
+# Never two at once, never forever.
+TimeoutStartSec=2h
+Nice=5

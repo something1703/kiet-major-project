@@ -1,0 +1,58 @@
+# Production releases, on purpose only (deployment §5.1, §5.5): pick a release that has run on staging, give it a version,
+# and a required reviewer of the "production" environment approves. The lab server's updater then releases it (unless
+# the scoring freeze is on: it waits).
+name: Promote to production
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Release to promote: the 12-character sha shown on its Build run"
+        required: true
+      version:
+        description: "Version for the notes and the v-tag, e.g. 1.0.0"
+        required: true
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    # Settings → Environments → production: required reviewers (deployment §5.1).
+    environment: production
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Check the inputs
+        env:
+          SHA: ${{ inputs.sha }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{12}$ ]] || { echo "sha must be the 12 hex characters shown on the Build run." >&2; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must look like 1.2.3." >&2; exit 1; }
+          git rev-parse --verify "$SHA^{commit}" >/dev/null
+          git merge-base --is-ancestor "$SHA" origin/main || { echo "$SHA is not on main." >&2; exit 1; }
+      - name: Move the prod tag
+        env:
+          SHA: ${{ inputs.sha }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          registry="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker buildx imagetools inspect "$registry/kpp-release:$SHA" >/dev/null
+          docker buildx imagetools create -t "$registry/kpp-release:prod" -t "$registry/kpp-release:v$VERSION" "$registry/kpp-release:$SHA"
+      - name: Release notes from the merged pull requests
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ inputs.sha }}
+          VERSION: ${{ inputs.version }}
+        run: gh release create "v$VERSION" --target "$(git rev-parse "$SHA")" --title "v$VERSION" --generate-notes

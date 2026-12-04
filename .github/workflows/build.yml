@@ -1,0 +1,59 @@
+# Every merge to main (deployment §5.1): CI again, then the images and the release bundle, pushed to GitHub's container
+# registry, and the "staging" tag moved to this release. The lab server's updater picks it up within minutes; production
+# only moves when someone runs promote.yml.
+#
+# Repository settings this needs: variable GOOGLE_CLIENT_ID (the OAuth web client, baked into the static site; not a
+# secret). Packages stay private; the server reads them with a bot account's read:packages token (§5.2).
+name: Build
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: build-main
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Images and release bundle
+    needs: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Sign in to the registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build and push
+        env:
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          registry="ghcr.io/${GITHUB_REPOSITORY,,}"
+          sha="${GITHUB_SHA::12}"
+          version="$(date -u +%Y.%m.%d)-${GITHUB_SHA::7}"
+          # The lab server is x86-64.
+          docker buildx build --push --provenance=false --platform linux/amd64 \
+            --build-arg APP_VERSION="$version" -t "$registry/kpp-api:$sha" server
+          docker buildx build --push --provenance=false --platform linux/amd64 -f web/Dockerfile \
+            --build-arg NEXT_PUBLIC_GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID" -t "$registry/kpp-web:$sha" .
+          digest() { docker buildx imagetools inspect "$1" --format '{{json .Manifest.Digest}}' | tr -d '"'; }
+          api="$registry/kpp-api@$(digest "$registry/kpp-api:$sha")"
+          web="$registry/kpp-web@$(digest "$registry/kpp-web:$sha")"
+          jq -n --arg version "$version" --arg commit "$GITHUB_SHA" --arg api "$api" --arg web "$web" \
+            '{version: $version, commit: $commit, api: $api, web: $web}' > release.json
+          cat release.json
+          docker buildx build --push --provenance=false --platform linux/amd64 -f deploy/Dockerfile.release \
+            -t "$registry/kpp-release:$sha" -t "$registry/kpp-release:staging" .
+          {
+            echo "### Release $version"
+            echo "- Staging updates itself within a few minutes."
+            echo "- To release to production after checking staging: Actions → Promote → sha \`$sha\`."
+          } >> "$GITHUB_STEP_SUMMARY"

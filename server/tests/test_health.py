@@ -26,11 +26,20 @@ def test_health_fails_when_database_is_unreachable(client):
     assert response.json()["database"] == "unreachable"
 
 
-def test_health_fails_when_migrations_are_behind(client):
+def test_health_fails_when_the_database_is_behind_the_code(client):
+    # This image would have a migration "9999" the database lacks.
     with patch.object(health, "expected_heads", return_value=frozenset({"9999"})):
         response = client.get("/api/health")
     assert response.status_code == 503
-    assert response.json()["migrations"] == "behind or unknown"
+    assert response.json()["migrations"] == "behind"
+
+
+def test_health_is_ok_when_the_database_is_ahead_of_the_code(client):
+    # The old colour during a release, or after a rollback: the database has a newer (additive) migration.
+    with patch.object(health, "database_state", return_value=(True, frozenset({"0099"}))):
+        response = client.get("/api/health")
+    assert response.status_code == 200
+    assert response.json()["migrations"] == "ahead"
 
 
 def test_responses_carry_security_headers(client):

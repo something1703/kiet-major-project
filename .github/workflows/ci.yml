@@ -1,18 +1,18 @@
 # Checks every pull request and every push to main (deployment.md §5.1). Branch protection on main requires it to pass.
-# build.yml (images to GHCR, staging) and promote.yml (production) are added with the infrastructure, Phase 1 step 10.
+# build.yml (images to GHCR, staging) calls it on main; promote.yml releases to production.
 name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  # build.yml runs this first on every merge to main.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   server:
@@ -75,3 +75,18 @@ jobs:
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: "1"
+
+  deploy:
+    name: Deploy scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # shellcheck is preinstalled on GitHub's Ubuntu runners.
+      - run: shellcheck -s bash deploy/bin/kpp deploy/bootstrap.sh deploy/check-migrations.sh
+      - name: The production compose file is valid
+        run: |
+          printf '%s\n' ENVIRONMENT=production KPP_PORT=8080 PUBLIC_URL=https://projects.kiet.edu DB_PASSWORD=x DB_OWNER_PASSWORD=x \
+            DB_APP_PASSWORD=x SESSION_SECRET=x GOOGLE_CLIENT_IDS=x EMAIL_BACKEND=log API_IMAGE=api WEB_IMAGE=web > /tmp/check.env
+          KPP_CHANNEL=prod KPP_DATA=/srv/kpp/prod KPP_STATE=/opt/kpp/state/prod \
+            docker compose -f deploy/compose.yml --env-file /tmp/check.env config --quiet

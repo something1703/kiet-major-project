@@ -1,0 +1,115 @@
+# The stack on the lab server (deployment.md §4), one copy per channel: `kpp` runs it as project kpp-prod or
+# kpp-staging with that channel's settings, so staging is the same file with smaller limits and its own data.
+#
+#   db         PostgreSQL 16. Bootstrap superuser "postgres"; the schema is owned by kpp_owner (not a superuser);
+#              the API and worker connect as kpp_app (architecture §5). Roles are created by `kpp update --first-run`.
+#   api-blue   two copies of the API: one serves, the other is idle until the next release starts in it, is checked,
+#   api-green  and then takes the traffic (blue/green). Which one is live is in the Caddy snippet `kpp` writes.
+#   worker     background jobs, same image as the live API.
+#   web        Caddy with the static site baked in; serves / and proxies /api/* to the live colour. The only port,
+#              and it is bound to 127.0.0.1: cloudflared reaches it, nothing on the LAN or internet does (§3.1).
+#
+# Settings come from the environment kpp passes: /opt/kpp/secrets/<channel>.env and /opt/kpp/state/<channel>/images.env.
+name: kpp-${KPP_CHANNEL:?}
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+x-api: &api
+  restart: unless-stopped
+  environment: &api-env
+    ENVIRONMENT: ${ENVIRONMENT:?}
+    DATABASE_URL: postgresql+psycopg://kpp_app:${DB_APP_PASSWORD:?}@db:5432/kpp
+    DATABASE_URL_OWNER: postgresql+psycopg://kpp_owner:${DB_OWNER_PASSWORD:?}@db:5432/kpp
+    SESSION_SECRET: ${SESSION_SECRET:?}
+    GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:?}
+    PUBLIC_URL: ${PUBLIC_URL:?}
+    FILES_DIR: /srv/kpp/files
+    EMAIL_BACKEND: ${EMAIL_BACKEND:?}
+    EMAIL_SENDER: ${EMAIL_SENDER:-KIET Projects <no-reply@kiet.edu>}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    DEVELOPER_EMAILS: ${DEVELOPER_EMAILS:-}
+    LOG_ANCHOR_EMAIL: ${LOG_ANCHOR_EMAIL:-}
+    ALERT_EMAILS: ${ALERT_EMAILS:-}
+    WEB_CONCURRENCY: ${API_WORKERS:-3}
+  volumes:
+    - ${KPP_DATA:?}/files:/srv/kpp/files
+  depends_on:
+    db: { condition: service_healthy }
+  mem_limit: ${API_MEM:-1536m}
+  logging: *logging
+
+services:
+  db:
+    image: ${DB_IMAGE:-postgres:16-alpine}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+      POSTGRES_DB: postgres
+    # Tuned for the 16 GB lab server (deployment §4); staging passes smaller values.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-4GB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE:-8GB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-16MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-512MB}
+      - -c
+      - max_connections=100
+      - -c
+      - wal_compression=on
+      - -c
+      - checkpoint_timeout=15min
+    shm_size: ${PG_SHM:-1g}
+    volumes:
+      - ${KPP_DATA}/pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 5s
+      retries: 30
+    mem_limit: ${DB_MEM:-6g}
+    logging: *logging
+
+  api-blue:
+    <<: *api
+    image: ${API_IMAGE_BLUE:-busybox}
+    environment:
+      <<: *api-env
+      APP_VERSION: ${API_VERSION_BLUE:-none}
+
+  api-green:
+    <<: *api
+    image: ${API_IMAGE_GREEN:-busybox}
+    environment:
+      <<: *api-env
+      APP_VERSION: ${API_VERSION_GREEN:-none}
+
+  worker:
+    <<: *api
+    image: ${API_IMAGE:?}
+    command: ["python", "-m", "app.jobs.worker"]
+    environment:
+      <<: *api-env
+      APP_VERSION: ${RELEASE_VERSION:-unknown}
+    mem_limit: ${WORKER_MEM:-1g}
+    healthcheck:
+      # The worker serves no HTTP: it is healthy while its process runs.
+      disable: true
+
+  web:
+    image: ${WEB_IMAGE:?}
+    restart: unless-stopped
+    ports: ["127.0.0.1:${KPP_PORT:?}:8080"]
+    volumes:
+      # The folder, not the file: replacing a single mounted file leaves the container on the old copy (InnoTech26).
+      - ${KPP_STATE:?}/caddy:/etc/caddy/live:ro
+    mem_limit: 256m
+    logging: *logging

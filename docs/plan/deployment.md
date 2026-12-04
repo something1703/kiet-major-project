@@ -106,7 +106,8 @@ console are LAN-only plus IP allow-lists. Everything else in this document stays
    the stack, runs the smoke test.
 3. Create the first super admin: `kpp admin add --email <email> --role super_admin` (logged as `system`).
 4. Same for staging (`--channel staging`).
-5. Take and restore a backup into staging (`kpp backup && kpp restore-staging`) and compare counts. Installation is
+5. Take a backup and restore it into a throwaway database (`kpp backup --nightly && kpp restore-drill`) and compare
+   counts. Installation is
    done only when this passes.
 
 ## 4. Production stack (`deploy/compose.yml`)
@@ -162,20 +163,41 @@ For each channel (`staging`, then `prod`):
 12. On any failure after step 7: switch back to the old colour and old web image (the migration stays: migrations only
     add, so the old code still works), alert with the failing step's output.
 
-### 5.4 Manual commands (`/opt/kpp/bin/kpp`)
+### 5.4 Manual commands (`/opt/kpp/bin/kpp`, as built in `deploy/bin/kpp`)
 | Command | Does |
 |---|---|
-| `kpp status` | versions per channel, colours, container health, disk, last backup age, tunnel state, token expiry, freeze state |
-| `kpp update [--channel prod]` | run the updater now |
-| `kpp rollback` | put `previous` back (images and bundle); refuses if the previous release needs a newer schema than allowed |
-| `kpp freeze on --reason "..."` / `off` | block or allow production releases and reboots; also settable by super admins in the app |
-| `kpp backup` | backup now (database + files) |
-| `kpp restore-staging [--from <snapshot>]` | restore a backup into staging and compare counts |
-| `kpp restore-prod --from <snapshot>` | disaster recovery only; asks to type the hostname; takes a backup of the current state first |
-| `kpp logs api|worker|caddy|db` | follow logs |
-| `kpp verify-log` | recompute the activity-log hash chain and compare with anchors (`python -m app.cli verify-log`; exit code 1 on any mismatch) |
-| `kpp psql [--readonly]` | psql as `kpp_console_ro` (default) or owner (needs `--owner` and a reason) |
-| `kpp admin add --email --role [--name]` | first super admin and emergency access, logged; runs `python -m app.cli admin-add` in the API image (creates the person if not imported yet) |
+| `kpp status` | versions per channel, live colour, held release, container health, last backup age, disk, tunnel, token expiry, freeze |
+| `kpp update [--channel staging\|prod\|all] [--first-run]` | run the updater now (§5.3); `--first-run` creates the database, roles and schema |
+| `kpp rollback [--channel prod]` | put `previous` back; the release left behind is **held** so the updater does not bring it straight back |
+| `kpp freeze on\|off --reason "..."` / `kpp freeze status` | block or allow production releases and reboots; stored in the database and logged, so super admins see it in the app |
+| `kpp backup [--channel prod] [--nightly] [--if-scoring]` | dump (checked), restic (local), and with `--nightly` retention and the off-site copy; `--if-scoring` only while a phase is open |
+| `kpp restore-drill` | restore the latest production dump into a **throwaway** database and compare counts with production |
+| `kpp restore-staging --yes-real-data` | copy production into staging: only if KIET agrees, it spreads real student data (see §6) |
+| `kpp logs api\|worker\|web\|db [--channel ...]` | follow logs (`api` = the live colour) |
+| `kpp verify-log [--channel ...]` | recompute the activity-log hash chain and compare with anchors |
+| `kpp psql [--owner --reason "..."]` | psql as `kpp_console_ro` (read-only, 10 s timeout); owner access needs a reason and alerts |
+| `kpp admin add --email --role super_admin [--name]` | first super admin and emergency access, logged |
+| `kpp email test <address>` | send one email through the configured backend |
+| `kpp login-registry --user <bot> --expires YYYY-MM-DD` | store the read-only GHCR token (from stdin) and its expiry |
+| `kpp init-channel staging\|prod` | folders and a secrets file with random passwords (bootstrap runs it) |
+| `kpp check-alerts`, `kpp reboot-if-needed` | run by the timers (§7, §9) |
+
+As built, besides §5.3:
+- **Held releases**: a release whose rehearsal, migration or checks fail, or that was rolled back by hand, is recorded in
+  `state/<channel>/held-digest`; the 2-minute updater skips that bundle until a different one is published. Without this
+  it would retry a broken release (with a backup and an alert) every 2 minutes, or undo a manual rollback.
+- **Health during releases**: `/api/health` reports `migrations: "ahead"` (still healthy) when the database has migrations
+  the image does not know, which is the old colour during a release and any release after a rollback. Only "behind" is an
+  error. Without this every release showed a few seconds of failing health checks.
+- **One compose file** for both channels; staging gets smaller limits from its secrets file. The database's bootstrap
+  superuser is `postgres`; the schema owner `kpp_owner` is not a superuser.
+- **The bundle carries `kpp`**: after each successful release the server's `kpp` is replaced by the release's copy.
+
+Rehearsed on a laptop (Linux container as the server, a local registry, images built from the repository): first
+install; update with a new migration while probing every 0.25 s (90 of 90 requests answered); a release that crashes on
+start, rolled back automatically and then skipped; a manual rollback (old code on the newer schema, healthy), held;
+a new release after the hold; a checked backup. Not rehearsed: systemd timers, restic and the off-site copy, the
+Cloudflare tunnel, `bootstrap.sh` (shellcheck only); these are tested on the lab server and the VM rehearsal (§3).
 
 ### 5.5 Release rules
 - Migrations only add (CI enforces). Removing something takes two releases.
@@ -196,7 +218,9 @@ For each channel (`staging`, then `prod`):
 | Activity-log anchor | `{date, last_id, last_hash}` emailed + stored off-site | nightly | forever |
 | Secrets | in KIET's password manager | at install and on change | — |
 
-**Restore drill** (systemd timer, 1st of every month): restore the latest off-site snapshot into staging, run
+**Restore drill** (systemd timer, 1st of every month, `kpp restore-drill`): restore the latest backup into a throwaway
+database (not staging, so real student data is not copied to a second place), compare row counts with production (it may
+have grown, never shrunk), and email the result. The plan first said: restore the latest off-site snapshot into staging, run
 `alembic current`, compare row counts with production, email the result. A failed drill is treated as an outage.
 
 Heartbeats: each backup job pings a healthchecks.io check (or any heartbeat monitor); a missed ping alerts.
