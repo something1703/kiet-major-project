@@ -143,7 +143,7 @@ class Factory:
             Person(
                 id=uuid7(),
                 kind=kind,
-                email=f"p{number}@kiet.edu",
+                email=values.pop("email", f"p{number}@kiet.edu"),
                 name=values.pop("name", f"Test {kind.title()} {number[:4]}"),
                 department_id=department.id if department else None,
                 **values,

@@ -93,7 +93,8 @@ change, exactly as InnoTech26 does, extended with:
 
 ## 6. Files (uploads)
 
-- Stored on the server under `/srv/kpp/prod/files/<yyyy>/<mm>/<sha256>` (content-addressed, so duplicates cost nothing).
+- Stored on the server under `/srv/kpp/prod/files/<first 2 hex digits>/<sha256>`: the path depends only on the content,
+  so duplicates cost nothing and a file row always finds its bytes. Written to a temporary name and renamed into place.
 - `file` table holds name, size, type, sha256, uploader, created_at. Nothing is served directly by Caddy: downloads go
   through `GET /api/files/{id}` which checks permission, then streams with the right headers (`Content-Disposition`,
   `X-Content-Type-Options: nosniff`).

@@ -114,3 +114,4 @@ nomination of assessors, and the default competent authority for change requests
 - Marks only while the phase is `open`, or by a super admin with a reason (service check plus trigger on `phase.state`).
 - `audit_log` immutable (trigger + grants), see architecture §4.
 - Deleting is rare: people, teams and bank entries are deactivated or retired, never deleted, so history stays whole.
+  The one exception is undoing an import, which removes the people it added while they are still unused (Phase 1 step 7).

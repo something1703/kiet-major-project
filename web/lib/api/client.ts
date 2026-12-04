@@ -4,7 +4,7 @@
  */
 
 import { clearSession, getSession } from "../auth/session";
-import type { DevPerson, Me, PersonDetail, SessionResponse } from "./types";
+import type { DevPerson, ImportBatch, ImportKind, Me, PersonDetail, SessionResponse } from "./types";
 
 const BASE = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
 
@@ -33,17 +33,23 @@ export function setSessionEndedHandler(handler: SessionEndedHandler | null) {
   onSessionEnded = handler;
 }
 
-async function request<T>(method: string, path: string, body?: unknown, { auth = true } = {}): Promise<T> {
+async function send(method: string, path: string, body: BodyInit | undefined, json: boolean, auth: boolean) {
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  // FormData sets its own multipart Content-Type (with the boundary).
+  if (json) headers["Content-Type"] = "application/json";
   const session = auth ? getSession() : null;
   if (session) headers.Authorization = `Bearer ${session.token}`;
-  let response: Response;
   try {
-    response = await fetch(`${BASE}/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { response: await fetch(`${BASE}/api${path}`, { method, headers, body }), session };
   } catch {
     throw new ApiError(0, "Couldn't reach the server. Please check your connection and try again.");
   }
+}
+
+async function request<T>(method: string, path: string, body?: unknown, { auth = true } = {}): Promise<T> {
+  const isForm = body instanceof FormData;
+  const payload = body === undefined ? undefined : isForm ? body : JSON.stringify(body);
+  const { response, session } = await send(method, path, payload, body !== undefined && !isForm, auth);
   if (response.status === 204) return undefined as T;
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
@@ -62,6 +68,20 @@ async function request<T>(method: string, path: string, body?: unknown, { auth =
   return data as T;
 }
 
+/** A file the API generates (Excel templates): fetched with the session, then handed to the browser to save. */
+async function download(path: string, fallbackName: string) {
+  const { response } = await send("GET", path, undefined, false, true);
+  if (!response.ok) {
+    const { detail } = ((await response.json().catch(() => null)) ?? {}) as { detail?: unknown };
+    throw new ApiError(response.status, typeof detail === "string" ? detail : "The download failed. Please try again.");
+  }
+  const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await response.blob());
+  const link = Object.assign(document.createElement("a"), { href: url, download: name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 export const api = {
   googleSignIn: (credential: string) => request<SessionResponse>("POST", "/auth/google", { credential }, { auth: false }),
   devPeople: () => request<DevPerson[]>("GET", "/dev/people", undefined, { auth: false }),
@@ -71,4 +91,14 @@ export const api = {
   me: () => request<Me>("GET", "/me"),
   acceptConsent: (version: string) => request<void>("POST", "/me/consent", { version }),
   person: (id: string) => request<PersonDetail>("GET", `/people/${encodeURIComponent(id)}`),
+  importKinds: () => request<ImportKind[]>("GET", "/imports/kinds"),
+  imports: () => request<ImportBatch[]>("GET", "/imports"),
+  importTemplate: (kind: string) => download(`/imports/${encodeURIComponent(kind)}/template`, `${kind}-template.xlsx`),
+  importPreview: (kind: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<ImportBatch>("POST", `/imports/${encodeURIComponent(kind)}/preview`, form);
+  },
+  importCommit: (id: string) => request<ImportBatch>("POST", `/imports/${encodeURIComponent(id)}/commit`),
+  importUndo: (id: string) => request<ImportBatch>("POST", `/imports/${encodeURIComponent(id)}/undo`),
 };

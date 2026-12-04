@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import request_context
 from .config import get_settings
 from .errors import register_error_handlers
-from .routers import auth, dev, health, log, me, people
+from .routers import auth, dev, health, imports, log, me, people
 
 
 def create_app() -> FastAPI:
@@ -36,6 +36,8 @@ def create_app() -> FastAPI:
             allow_origins=settings.cors_origins,
             allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
             allow_headers=["Authorization", "Content-Type"],
+            # The browser may read these on cross-origin responses (download names, request ids).
+            expose_headers=["Content-Disposition", "X-Request-Id"],
             max_age=600,
         )
 
@@ -66,6 +68,7 @@ def create_app() -> FastAPI:
     app.include_router(me.router)
     app.include_router(people.router)
     app.include_router(log.router)
+    app.include_router(imports.router)
     if settings.environment == "development" and settings.dev_sign_in:
         app.include_router(dev.router)
     return app

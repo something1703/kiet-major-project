@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { LogOut, UserRound } from "lucide-react";
-import type { Role } from "@/lib/api/types";
+import type { Role, RoleName } from "@/lib/api/types";
 import { useAuth, useMe } from "@/lib/auth/AuthProvider";
 import { rememberRole, rememberedRole, roleLabel } from "@/lib/roles";
 
@@ -12,6 +13,39 @@ const ActiveRoleContext = createContext<Role | null>(null);
 /** The role the staff area is acting as (null for students, or staff without a role yet). */
 export function useActiveRole(): Role | null {
   return useContext(ActiveRoleContext);
+}
+
+// Staff pages and the roles that use them (the server checks every request anyway; this only hides dead ends).
+const STAFF_PAGES: { href: string; label: string; roles: RoleName[] | "all" }[] = [
+  { href: "/staff/", label: "Home", roles: "all" },
+  { href: "/staff/imports/", label: "Imports", roles: ["super_admin", "dept_admin"] },
+];
+
+function StaffNav({ roles }: { roles: Role[] }) {
+  const pathname = usePathname();
+  const held = new Set(roles.map((role) => role.role));
+  const pages = STAFF_PAGES.filter((page) => page.roles === "all" || page.roles.some((role) => held.has(role)));
+  if (pages.length < 2) return null;
+  return (
+    <nav aria-label="Staff pages" className="border-t border-navy-700">
+      <ul className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-4 sm:px-6">
+        {pages.map((page) => {
+          const current = pathname === page.href || pathname + "/" === page.href;
+          return (
+            <li key={page.href}>
+              <Link
+                href={page.href}
+                aria-current={current ? "page" : undefined}
+                className={`flex min-h-11 items-center border-b-2 px-3 text-sm ${current ? "border-accent-500 font-semibold" : "border-transparent text-white/80 hover:text-white"}`}
+              >
+                {page.label}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
 }
 
 /** Top bar for every signed-in page (ui-ux §3 AppShell). Side and bottom navigation arrive with more pages. */
@@ -65,6 +99,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
           </div>
         </div>
+        {me.person.kind !== "student" && <StaffNav roles={roles} />}
       </header>
       <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">{children}</main>
     </ActiveRoleContext.Provider>

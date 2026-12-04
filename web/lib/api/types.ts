@@ -46,3 +46,35 @@ export type Consent = { required: boolean; version: string; text: string; accept
 export type Me = { person: PersonDetail; consent: Consent };
 
 export type DevPerson = { email: string; name: string; kind: Person["kind"]; department: string | null; roles: RoleName[] };
+
+export type ImportKind = {
+  name: "departments" | "sections" | "faculty" | "students" | "roles";
+  title: string;
+  columns: { key: string; header: string; required: boolean; help: string; example: string }[];
+  instructions: string[];
+};
+
+export type ImportBatch = {
+  id: string;
+  kind: ImportKind["name"];
+  status: "previewed" | "committed" | "undone" | "failed";
+  file_name: string;
+  created_at: string;
+  committed_at: string | null;
+  undone_at: string | null;
+  rows_total: number;
+  rows_ok: number;
+  rows_error: number;
+  counts: { create?: number; update?: number; unchanged?: number };
+  file_problems: string[];
+  problems: { row: number; column: string | null; message: string }[];
+  problem_count: number;
+  sample: {
+    row: number;
+    action: "create" | "update" | "unchanged";
+    entity: string;
+    label: string;
+    /** Changed fields in words: {"Section": ["IT 2024 · A", "IT 2024 · B"]}. */
+    shown: Record<string, [string | null, string | null]>;
+  }[];
+};
