@@ -6,6 +6,10 @@
 import { clearSession, getSession } from "../auth/session";
 import type {
   Department,
+  DepartmentSetting,
+  Flag,
+  Freeze,
+  Term,
   DevPerson,
   ImportBatch,
   ImportKind,
@@ -120,6 +124,17 @@ export const api = {
     request<PeoplePage>("GET", `/people${query(filters)}`),
   assignRole: (input: RoleAssignInput) => request<Role>("POST", "/roles", input),
   revokeRole: (id: string, reason: string) => request<Role>("POST", `/roles/${encodeURIComponent(id)}/revoke`, { reason }),
+  settingsDepartments: () => request<DepartmentSetting[]>("GET", "/settings/departments"),
+  createDepartment: (code: string, name: string) => request<Department>("POST", "/settings/departments", { code, name }),
+  changeDepartment: (id: number, change: { name?: string; active?: boolean; reason: string }) =>
+    request<Department>("PATCH", `/settings/departments/${id}`, change),
+  terms: () => request<Term[]>("GET", "/settings/terms"),
+  createTerm: (name: string, starts_on: string, ends_on: string) => request<Term>("POST", "/settings/terms", { name, starts_on, ends_on }),
+  makeTermCurrent: (id: string, reason: string) => request<Term>("POST", `/settings/terms/${encodeURIComponent(id)}/current`, { reason }),
+  flags: () => request<Flag[]>("GET", "/settings/flags"),
+  setFlag: (key: string, enabled: boolean, note: string) => request<void>("PUT", `/settings/flags/${encodeURIComponent(key)}`, { enabled, note }),
+  freeze: () => request<Freeze>("GET", "/settings/freeze"),
+  setFreeze: (on: boolean, reason: string) => request<Freeze>("PUT", "/settings/freeze", { on, reason }),
   log: (filters: { action?: string; entity_type?: string; entity_id?: string; person?: string; department?: number; since?: string; limit?: number; offset?: number }) =>
     request<LogPage>("GET", `/log${query(filters)}`),
 };

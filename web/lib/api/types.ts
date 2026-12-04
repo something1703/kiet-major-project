@@ -112,3 +112,11 @@ export type LogEntry = {
 };
 
 export type LogPage = { items: LogEntry[]; total: number };
+
+export type DepartmentSetting = Department & { people: number };
+
+export type Term = { id: string; name: string; starts_on: string; ends_on: string; current: boolean };
+
+export type Flag = { key: string; description: string; enabled: boolean; note: string; updated_at: string | null };
+
+export type Freeze = { on: boolean; reason: string | null; by: string | null; at: string | null };

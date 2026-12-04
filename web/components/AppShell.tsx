@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { FileSpreadsheet, History, House, LogOut, Menu, UserRound, Users, X, type LucideIcon } from "lucide-react";
+import { FileSpreadsheet, History, House, LogOut, Menu, Settings, UserRound, Users, X, type LucideIcon } from "lucide-react";
 import type { Me, Role, RoleName } from "@/lib/api/types";
 import { useAuth, useMe } from "@/lib/auth/AuthProvider";
 import { rememberRole, rememberedRole, roleLabel } from "@/lib/roles";
@@ -108,7 +108,10 @@ const NAV: { title: string; items: NavItem[] }[] = [
   },
   {
     title: "Records",
-    items: [{ href: "/staff/log/", label: "Activity log", Icon: History, roles: ["super_admin", "dean", "dept_admin", "project_coordinator"] }],
+    items: [
+      { href: "/staff/log/", label: "Activity log", Icon: History, roles: ["super_admin", "dean", "dept_admin", "project_coordinator"] },
+      { href: "/staff/settings/", label: "Settings", Icon: Settings, roles: ["super_admin"] },
+    ],
   },
   { title: "You", items: [{ href: "/staff/profile/", label: "Your profile", Icon: UserRound, roles: "all" }] },
 ];

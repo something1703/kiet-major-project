@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, ClipboardList, FileSpreadsheet, History, Users, type LucideIcon } from "lucide-react";
+import { ArrowRight, ClipboardList, FileSpreadsheet, History, Settings, Users, type LucideIcon } from "lucide-react";
 import { AppShell, useActiveRole } from "@/components/AppShell";
 import { SignedIn } from "@/components/SignedIn";
 import { Notice } from "@/components/ui/Notice";
@@ -44,6 +44,7 @@ const TOOLS: { href: string; title: string; text: string; Icon: LucideIcon; role
   },
   { href: "/staff/imports/", title: "Imports", text: "Add or update students, staff, sections and roles from Excel.", Icon: FileSpreadsheet, roles: ["super_admin", "dept_admin"] },
   { href: "/staff/log/", title: "Activity log", text: "Every change, who made it, when and why.", Icon: History, roles: ["super_admin", "dean", "dept_admin", "project_coordinator"] },
+  { href: "/staff/settings/", title: "Settings", text: "Departments, terms, switches and the release freeze.", Icon: Settings, roles: ["super_admin"] },
 ];
 
 function StaffHome() {

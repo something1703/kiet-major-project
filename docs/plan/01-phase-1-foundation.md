@@ -119,6 +119,10 @@ phone — read-only, with "Something wrong? Contact your class coordinator").
 - `web/`: `AppShell`, sign-in, consent, profile, student home (placeholder `NextActions`: "Your project details will
   appear here"), staff home per role, People (list, filters, person page with roles), Roles (assign/revoke with reason),
   Imports, Activity log, Settings (departments, terms, flags).
+- As built, Settings (super admins, `settings.edit`): the release freeze (the same switch `kpp freeze` reads),
+  departments (add, rename or deactivate with a reason; never deleted), academic terms (add, make current; one at a time),
+  and named switches only (`bank.student_preferences`, `judging.outside_room` for C20, `geocam.student_capture` for C15),
+  each changed with a note that is kept in the log.
 - Design tokens and components set up as in [ui-ux](ui-ux.md); Storybook-style `/staff/_ui` page (dev only) showing every
   component and state.
 
