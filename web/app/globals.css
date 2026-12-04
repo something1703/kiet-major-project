@@ -4,7 +4,11 @@
 @theme {
   --color-navy-900: #0f2e4d;
   --color-navy-700: #1d4a75;
+  --color-accent-50: #fdf1e7;
   --color-accent-500: #e8711c;
+  /* White text on accent-500 is only ~3.1:1, so orange buttons and orange text use 600 (~5.9:1); 700 is their hover. */
+  --color-accent-600: #c25a10;
+  --color-accent-700: #a34a0c;
   --color-ink: #1f2937;
   --color-muted: #5b6472;
   --color-line: #d9dee5;

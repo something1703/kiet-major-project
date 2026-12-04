@@ -50,6 +50,8 @@ class Person(Base):
     section_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("section.id"))
     active: Mapped[bool] = mapped_column(server_default=text("true"))
     consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The version of the consent text (app_setting "consent") the person accepted; a new version asks again.
+    consent_version: Mapped[str | None] = mapped_column(String(32))
     # Raised to sign a person out everywhere (their sessions stop refreshing).
     session_version: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     # use_alter: import_batch.created_by points back at person.

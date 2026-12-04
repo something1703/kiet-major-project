@@ -6,11 +6,12 @@ Caddy serves the web app at / and proxies /api/* here, so every route carries th
 import logging
 
 from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 
 from . import request_context
 from .config import get_settings
 from .errors import register_error_handlers
-from .routers import health
+from .routers import auth, dev, health, log, me, people
 
 
 def create_app() -> FastAPI:
@@ -27,6 +28,16 @@ def create_app() -> FastAPI:
         openapi_url=None if production else "/api/openapi.json",
     )
     register_error_handlers(app)
+
+    if settings.cors_origins:
+        # Development only (config.py refuses it elsewhere).
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_origins,
+            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+            allow_headers=["Authorization", "Content-Type"],
+            max_age=600,
+        )
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next) -> Response:
@@ -51,6 +62,12 @@ def create_app() -> FastAPI:
         return response
 
     app.include_router(health.router)
+    app.include_router(auth.router)
+    app.include_router(me.router)
+    app.include_router(people.router)
+    app.include_router(log.router)
+    if settings.environment == "development" and settings.dev_sign_in:
+        app.include_router(dev.router)
     return app
 
 

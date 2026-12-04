@@ -21,6 +21,7 @@
 | `--color-navy-900` | `#0F2E4D` | headings, primary buttons, top bar |
 | `--color-navy-700` | `#1D4A75` | links, active nav |
 | `--color-accent-500` | `#E8711C` | KIET orange: highlights, the one call to action per screen, focus ring |
+| `--color-accent-600` / `-700` | `#C25A10` / `#A34A0C` | orange **buttons and text**: white on `#E8711C` is only 3.1:1 (fails AA 4.5:1), on `#C25A10` 5.9:1; 700 is the hover. `#E8711C` stays for the focus ring and decoration (3:1 is enough for UI) |
 | `--color-ink` | `#1F2937` | body text |
 | `--color-muted` | `#5B6472` | secondary text |
 | `--color-line` | `#D9DEE5` | borders |

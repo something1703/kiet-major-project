@@ -135,6 +135,7 @@ def upgrade() -> None:
         sa.Column("section_id", sa.Uuid(), nullable=True),
         sa.Column("active", sa.Boolean(), server_default=sa.text("true"), nullable=False),
         sa.Column("consent_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("consent_version", sa.String(length=32), nullable=True),
         sa.Column("session_version", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.Column("import_batch_id", sa.Uuid(), nullable=True),
         *timestamps(),
@@ -274,9 +275,11 @@ def upgrade() -> None:
     )
 
     # The activity log (architecture §4) ----------------------------------------------------------------------------------
+    # No default on id: the chain trigger draws it from this sequence inside the lock (one number per entry, in chain order).
+    op.execute("CREATE SEQUENCE audit_log_id_seq AS bigint")
     op.create_table(
         "audit_log",
-        sa.Column("id", sa.BigInteger(), sa.Identity(always=True), nullable=False),
+        sa.Column("id", sa.BigInteger(), nullable=False),
         sa.Column("at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("actor_id", sa.Uuid(), nullable=True),
         sa.Column("actor_label", sa.Text(), nullable=False),
@@ -329,14 +332,14 @@ def upgrade() -> None:
         """
     )
     # One writer at a time: the advisory lock is held until the inserting transaction ends, so the id, the time and the
-    # previous hash are all taken in commit order. The id is drawn here, inside the lock (the default was drawn before
-    # it), so ids follow the chain. Call services.audit.record as the last write of a transaction to keep the lock short.
+    # previous hash are all taken in commit order. The id is drawn here, inside the lock, and any id a writer sends is
+    # replaced, so ids follow the chain. Call services.audit.record as the last write of a transaction to keep the lock short.
     op.execute(
         """
         CREATE FUNCTION audit_log_chain() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
             PERFORM pg_advisory_xact_lock(7366756);
-            NEW.id := nextval(pg_get_serial_sequence('audit_log', 'id'));
+            NEW.id := nextval('audit_log_id_seq');
             NEW.at := clock_timestamp();
             SELECT hash INTO NEW.prev_hash FROM audit_log ORDER BY id DESC LIMIT 1;
             NEW.prev_hash := coalesce(NEW.prev_hash, repeat('0', 64));

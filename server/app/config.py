@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     # ID tokens must carry this "hd" claim, which proves the account belongs to KIET's Google Workspace.
     kiet_google_domain: str = "kiet.edu"
     public_url: str = "https://projects.kiet.edu"
+    # Session lengths (architecture §2): students mostly on their own phones, staff on shared lab and office machines.
+    # Both are refreshed on use (POST /api/auth/refresh).
+    student_session_days: int = 30
+    staff_session_hours: int = 8
 
     # Uploaded files, stored by content hash (architecture §6).
     files_dir: str = "/srv/kpp/files"
@@ -64,8 +68,11 @@ class Settings(BaseSettings):
 
     # Development only: sign in as any seeded person without Google.
     dev_sign_in: bool = False
+    # Development only: the web dev server (localhost:3000) calling the API (localhost:8000). Deployed, the site and the
+    # API share one hostname, so there is no CORS at all (architecture §1).
+    cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
-    @field_validator("google_client_ids", "developer_emails", mode="before")
+    @field_validator("google_client_ids", "developer_emails", "cors_origins", mode="before")
     @classmethod
     def split_lists(cls, value: object) -> object:
         return _split(value)
@@ -80,6 +87,8 @@ class Settings(BaseSettings):
         deployed = self.environment in ("staging", "production")
         if self.dev_sign_in and self.environment != "development":
             raise ValueError("DEV_SIGN_IN is only allowed when ENVIRONMENT=development.")
+        if self.cors_origins and self.environment != "development":
+            raise ValueError("CORS_ORIGINS is only allowed when ENVIRONMENT=development: the deployed site and API share one hostname.")
         if deployed:
             if len(self.session_secret) < 32:
                 raise ValueError("SESSION_SECRET must be at least 32 characters outside development.")

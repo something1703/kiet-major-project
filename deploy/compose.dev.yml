@@ -37,6 +37,7 @@ services:
       SMTP_PORT: "1025"
       FILES_DIR: /tmp/kpp-files
       DEV_SIGN_IN: "true"
+      CORS_ORIGINS: http://localhost:3000
     volumes:
       - ../server:/app
     ports: ["127.0.0.1:8000:8000"]

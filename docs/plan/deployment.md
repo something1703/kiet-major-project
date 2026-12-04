@@ -173,9 +173,9 @@ For each channel (`staging`, then `prod`):
 | `kpp restore-staging [--from <snapshot>]` | restore a backup into staging and compare counts |
 | `kpp restore-prod --from <snapshot>` | disaster recovery only; asks to type the hostname; takes a backup of the current state first |
 | `kpp logs api|worker|caddy|db` | follow logs |
-| `kpp verify-log` | recompute the activity-log hash chain and compare with anchors |
+| `kpp verify-log` | recompute the activity-log hash chain and compare with anchors (`python -m app.cli verify-log`; exit code 1 on any mismatch) |
 | `kpp psql [--readonly]` | psql as `kpp_console_ro` (default) or owner (needs `--owner` and a reason) |
-| `kpp admin add --email --role` | first super admin and emergency access, logged |
+| `kpp admin add --email --role [--name]` | first super admin and emergency access, logged; runs `python -m app.cli admin-add` in the API image (creates the person if not imported yet) |
 
 ### 5.5 Release rules
 - Migrations only add (CI enforces). Removing something takes two releases.

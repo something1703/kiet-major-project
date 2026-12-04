@@ -12,10 +12,13 @@ logger = logging.getLogger(__name__)
 
 
 class ApiError(Exception):
-    def __init__(self, message: str, status: int = 400):
+    """A refusal the user can act on. `code` lets the web app show a dedicated screen (e.g. "not_on_list")."""
+
+    def __init__(self, message: str, status: int = 400, code: str | None = None):
         super().__init__(message)
         self.message = message
         self.status = status
+        self.code = code
 
 
 def _field_name(loc: tuple) -> str:
@@ -26,7 +29,8 @@ def _field_name(loc: tuple) -> str:
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(ApiError)
     async def api_error(_: Request, exc: ApiError) -> JSONResponse:
-        return JSONResponse({"detail": exc.message}, status_code=exc.status)
+        body = {"detail": exc.message} if exc.code is None else {"detail": exc.message, "code": exc.code}
+        return JSONResponse(body, status_code=exc.status)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:

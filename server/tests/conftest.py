@@ -29,15 +29,21 @@ os.environ.update(
     FILES_DIR=str(Path(__file__).resolve().parent / ".files"),
 )
 
+import uuid
+
 import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, select, text
 from sqlalchemy.orm import Session
 
+from app.auth import issue_session
+from app.config import get_settings
 from app.db import get_engine, get_sessionmaker
+from app.ids import uuid7
 from app.main import create_app
+from app.models import Batch, Department, Person, RoleAssignment, Section
 
 SERVER_DIR = Path(__file__).resolve().parents[1]
 
@@ -97,3 +103,86 @@ def app():
 def client(app) -> Iterator[TestClient]:
     with TestClient(app, raise_server_exceptions=False) as test_client:
         yield test_client
+
+
+# ---------- Factories ----------
+# Each call commits, as kpp_app, rows with unique values: tables are never emptied (the log refers to people).
+
+
+class Factory:
+    def __init__(self) -> None:
+        self.session = get_sessionmaker()()
+
+    def _save(self, row):
+        self.session.add(row)
+        self.session.commit()
+        return row
+
+    def department(self) -> Department:
+        code = f"T{uuid.uuid4().hex[:7].upper()}"
+        return self._save(Department(code=code, name=f"Test department {code}"))
+
+    def section(self, department: Department | None = None, year: int = 2024) -> Section:
+        department = department or self.department()
+        batch = self.session.scalar(select(Batch).where(Batch.department_id == department.id, Batch.admission_year == year))
+        if batch is None:
+            batch = self._save(Batch(id=uuid7(), department_id=department.id, admission_year=year, name=f"{department.code} {year}"))
+        return self._save(Section(id=uuid7(), batch_id=batch.id, name=uuid.uuid4().hex[:4].upper()))
+
+    def person(self, kind: str = "faculty", department: Department | None = None, section: Section | None = None, **values) -> Person:
+        number = uuid.uuid4().hex[:10]
+        if section is not None:
+            values.setdefault("batch_id", section.batch_id)
+            values.setdefault("section_id", section.id)
+        if kind == "student":
+            values.setdefault("roll_no", number)
+        else:
+            values.setdefault("employee_no", number)
+        values.setdefault("phone", "+910000123456")
+        return self._save(
+            Person(
+                id=uuid7(),
+                kind=kind,
+                email=f"p{number}@kiet.edu",
+                name=values.pop("name", f"Test {kind.title()} {number[:4]}"),
+                department_id=department.id if department else None,
+                **values,
+            )
+        )
+
+    def role(
+        self, person: Person, role: str, scope_type: str, scope_id: object | None = None, programme: str | None = None
+    ) -> RoleAssignment:
+        return self._save(
+            RoleAssignment(
+                id=uuid7(),
+                person_id=person.id,
+                role=role,
+                scope_type=scope_type,
+                scope_id=None if scope_id is None else str(scope_id),
+                programme=programme,
+            )
+        )
+
+    def staff(self, role: str, department: Department, programme: str | None = None) -> Person:
+        """A faculty member holding a department-scoped role."""
+        person = self.person("faculty", department)
+        self.role(person, role, "department", department.id, programme)
+        return person
+
+    def super_admin(self) -> Person:
+        person = self.person("faculty")
+        self.role(person, "super_admin", "university")
+        return person
+
+
+@pytest.fixture
+def make() -> Iterator[Factory]:
+    factory = Factory()
+    yield factory
+    factory.session.close()
+
+
+def bearer(person: Person) -> dict[str, str]:
+    """Request headers signed in as the person, with a real session token."""
+    return {"Authorization": f"Bearer {issue_session(person, get_settings())['token']}"}

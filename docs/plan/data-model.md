@@ -14,7 +14,7 @@ Conventions: `→` foreign key; `?` nullable; `[]` Postgres array; `{}` JSONB.
 | `academic_term` | id, name (`2026-27 Odd`), starts_on, ends_on, current (bool) | one `current` at a time |
 | `batch` | id, department → department, admission_year, name | e.g. `IT 2024` |
 | `section` | id, batch → batch, name | class coordinator = role on this scope |
-| `person` | id, kind (`student`·`faculty`·`external`), email (citext unique), name, phone?, department → department?, roll_no? (unique), employee_no? (unique), batch → batch?, section → section?, active, consent_at?, session_version (int), import_batch → import_batch? | one row per human |
+| `person` | id, kind (`student`·`faculty`·`external`), email (citext unique), name, phone?, department → department?, roll_no? (unique), employee_no? (unique), batch → batch?, section → section?, active, consent_at?, consent_version? (the consent text version accepted), session_version (int), import_batch → import_batch? | one row per human |
 | `role_assignment` | id, person → person, role, scope_type (`university`·`department`·`section`·`committee`·`panel`·`team`), scope_id? (text: department ids are smallint, the rest UUIDs; no FK because the target table depends on scope_type), programme? (`mini`·`major`; null = both), granted_by → person?, granted_at, revoked_at?, revoke_reason? | active = `revoked_at is null`; one active row per (person, role, scope, programme); `scope_id` null only for `university`; `granted_by` null = `system` (first super admin) |
 | `external_account` | person → person (pk), password_hash, invited_by → person, invite_token_hash?, invite_expires_at?, access_expires_at, last_login_at? | only if C12 needs external logins |
 | `committee` | id, department → department, programme (`mini`·`major`), kind (`steering`·`department_project`), domain?, name | Mini domain steering committees, and the Major Department Project Committee that approves student-proposed bank entries (§6.6); members via `role_assignment` |
@@ -93,7 +93,7 @@ nomination of assessors, and the default competent authority for change requests
 
 | Table | Columns | Phase |
 |---|---|---|
-| `audit_log` | id (bigint identity), at, actor → person?, actor_label, actor_role?, action, entity_type, entity_id? (text), team_id? (no FK: `team` comes in Phase 2 and the log never changes shape for it), department_id?, before {}?, after {}?, reason?, ip?, request_id?, prev_hash, hash (unique) | 1 |
+| `audit_log` | id (bigint, drawn by the chain trigger from `audit_log_id_seq`: one per entry, in chain order), at, actor → person?, actor_label, actor_role?, action, entity_type, entity_id? (text), team_id? (no FK: `team` comes in Phase 2 and the log never changes shape for it), department_id?, before {}?, after {}?, reason?, ip?, request_id?, prev_hash, hash (unique) | 1 |
 | `log_anchor` | date (pk), last_id, last_hash, sent_to, sent_at | 1 |
 | `rate_limit` | key, window_start, count | 1 |
 | `import_batch` | id, kind, file → file, status (`previewed`·`committed`·`undone`·`failed`), rows_total, rows_ok, rows_error, errors {}, created_by, committed_at?, undone_at? | 1 |

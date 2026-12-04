@@ -71,7 +71,9 @@ Endpoints:
 | POST | `/api/auth/logout` | client-side + log |
 | GET | `/api/me` | person, roles with scopes, active role, consent status |
 | POST | `/api/me/consent` | record DPDP consent (text versioned in `app_setting`) |
-| POST | `/api/me/active-role` | remember the chosen role |
+
+The active role is remembered in the browser (`localStorage`), not on the server: every action is checked against all
+of the person's roles, so the server needs no active-role state.
 
 Screens: sign-in page (one Google button, KIET branding, help text), "not on the list" page with the coordinator's
 contact, first-sign-in consent notice, role switcher, profile page (name, roll/employee no, department, section, email,

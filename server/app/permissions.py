@@ -1,0 +1,235 @@
+"""Every permission check goes through here (CLAUDE.md). The specification is docs/plan/roles-and-permissions.md;
+tests/test_permissions.py reads that matrix and checks these rules against it, so the two cannot drift apart.
+
+    can(principal, action, target)      -> bool
+    require(principal, action, target)  -> the Grant that allows it, or a 403
+    scope_filter(principal, action, ...) -> a SQL condition limiting a list to what the principal may see
+
+A principal holds role grants, each with a scope (university, department, section, committee, panel, team) and maybe a
+programme. A rule says, per action and role, whether the role acts EVERYWHERE (✔ in the matrix) or within its own
+SCOPE (S). A target describes what the action touches, reduced to what scopes compare.
+"""
+
+import uuid
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any
+
+from sqlalchemy import ColumnElement, false, or_, true
+
+from .errors import ApiError
+from .services import audit
+
+
+class Reach(Enum):
+    EVERYWHERE = "everywhere"
+    SCOPE = "scope"
+
+
+EVERYWHERE, SCOPE = Reach.EVERYWHERE, Reach.SCOPE
+
+
+@dataclass(frozen=True)
+class Grant:
+    id: uuid.UUID | None
+    role: str
+    scope_type: str
+    scope_id: str | None
+    programme: str | None = None
+
+
+@dataclass(frozen=True)
+class Principal:
+    """Who is acting. Students hold no grants: being a student comes from person.kind."""
+
+    person_id: uuid.UUID
+    name: str
+    kind: str
+    department_id: int | None = None
+    grants: tuple[Grant, ...] = ()
+    # "View as" (Phase 5): every write is refused.
+    read_only: bool = False
+
+    def roles(self) -> set[str]:
+        return {grant.role for grant in self.grants}
+
+    def audit_actor(self, grant: Grant | None = None) -> audit.Actor:
+        return audit.Actor(person_id=self.person_id, label=self.name, role=grant.role if grant else self.kind)
+
+
+@dataclass(frozen=True)
+class Target:
+    """What an action touches. Unset fields never match a scope."""
+
+    department_id: int | None = None
+    section_id: str | None = None
+    committee_ids: frozenset[str] = field(default_factory=frozenset)
+    panel_ids: frozenset[str] = field(default_factory=frozenset)
+    team_ids: frozenset[str] = field(default_factory=frozenset)
+    programme: str | None = None
+    # roles.assign: the role being granted or revoked.
+    role: str | None = None
+
+
+ANYTHING = Target()
+
+# Action → role → reach. Phase 1 actions; later phases add theirs (and a row in the matrix, and the test picks them up).
+RULES: dict[str, dict[str, Reach]] = {
+    "people.view": {
+        "super_admin": EVERYWHERE,
+        "dean": SCOPE,
+        "dept_admin": SCOPE,
+        "project_coordinator": SCOPE,
+        "class_coordinator": SCOPE,
+        "mentor": SCOPE,
+        "committee_member": SCOPE,
+    },
+    "people.contacts": {
+        "super_admin": EVERYWHERE,
+        "dean": SCOPE,
+        "dept_admin": SCOPE,
+        "project_coordinator": SCOPE,
+        "class_coordinator": SCOPE,
+        "mentor": SCOPE,
+        "committee_member": SCOPE,
+    },
+    "people.import": {"super_admin": EVERYWHERE, "dept_admin": SCOPE},
+    "roles.assign": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
+    "settings.edit": {"super_admin": EVERYWHERE},
+    "log.view": {
+        "super_admin": EVERYWHERE,
+        "dean": SCOPE,
+        "dept_admin": SCOPE,
+        "project_coordinator": SCOPE,
+        "mentor": SCOPE,
+        "committee_member": SCOPE,
+    },
+}
+
+# Which roles each role may grant (roles.assign). Super admins may grant any role.
+GRANTABLE: dict[str, frozenset[str]] = {
+    "dean": frozenset({"judge", "committee_member"}),
+    "dept_admin": frozenset({"project_coordinator", "class_coordinator", "mentor", "committee_member", "judge", "external_examiner"}),
+    "project_coordinator": frozenset({"mentor", "judge"}),
+}
+
+# Actions that only read. A read-only principal ("view as") may do nothing else.
+READ_ACTIONS = frozenset({"people.view", "people.contacts", "log.view"})
+
+# Refusals of these are recorded in the activity log as "denied" (architecture §3); other refusals are noise.
+SENSITIVE_PREFIXES = ("settings.", "roles.", "devconsole.", "marks.")
+
+
+def covers(grant: Grant, target: Target) -> bool:
+    """Whether the grant's scope (and programme, if it names one) contains the target."""
+    if grant.programme and target.programme and grant.programme != target.programme:
+        return False
+    match grant.scope_type:
+        case "university":
+            return True
+        case "department":
+            return target.department_id is not None and str(target.department_id) == grant.scope_id
+        case "section":
+            return target.section_id is not None and target.section_id == grant.scope_id
+        case "committee":
+            return grant.scope_id in target.committee_ids
+        case "panel":
+            return grant.scope_id in target.panel_ids
+        case "team":
+            return grant.scope_id in target.team_ids
+    return False
+
+
+def granting(principal: Principal, action: str, target: Target = ANYTHING) -> Grant | None:
+    """The grant that allows the action on the target, or None. Prefers the widest reach (for the log's actor role)."""
+    rule = RULES.get(action)
+    if rule is None:
+        raise ValueError(f"Unknown action {action!r}: add it to RULES and to docs/plan/roles-and-permissions.md.")
+    if principal.read_only and action not in READ_ACTIONS:
+        return None
+    allowed: list[tuple[int, Grant]] = []
+    for grant in principal.grants:
+        reach = rule.get(grant.role)
+        if reach is None:
+            continue
+        if action == "roles.assign" and grant.role != "super_admin" and target.role not in GRANTABLE.get(grant.role, frozenset()):
+            continue
+        if reach is EVERYWHERE:
+            allowed.append((0, grant))
+        elif covers(grant, target):
+            allowed.append((1, grant))
+    return min(allowed, key=lambda pair: pair[0])[1] if allowed else None
+
+
+def can(principal: Principal, action: str, target: Target = ANYTHING) -> bool:
+    return granting(principal, action, target) is not None
+
+
+def require(principal: Principal, action: str, target: Target = ANYTHING, *, entity: str | None = None) -> Grant:
+    grant = granting(principal, action, target)
+    if grant is not None:
+        return grant
+    if action.startswith(SENSITIVE_PREFIXES):
+        log_denied(principal, action, target, entity)
+    message = "This view is read-only." if principal.read_only else "You don't have access to this."
+    raise ApiError(message, 403, code="forbidden")
+
+
+def has_any(principal: Principal, action: str) -> bool:
+    """Whether any of the principal's roles may do the action somewhere: the gate for lists, which scope_filter narrows."""
+    rule = RULES[action]
+    if principal.read_only and action not in READ_ACTIONS:
+        return False
+    return any(grant.role in rule for grant in principal.grants)
+
+
+def require_any(principal: Principal, action: str) -> None:
+    if not has_any(principal, action):
+        raise ApiError("You don't have access to this.", 403, code="forbidden")
+
+
+def log_denied(principal: Principal, action: str, target: Target, entity: str | None) -> None:
+    """Recorded in its own transaction: the request itself fails and rolls back."""
+    from .db import get_sessionmaker  # here, not at the top: permissions must stay importable without a database
+
+    with get_sessionmaker()() as session:
+        audit.record(
+            session,
+            principal.audit_actor(),
+            "denied",
+            "permission",
+            entity,
+            after={"action": action, "department_id": target.department_id, "role": target.role},
+            department_id=target.department_id,
+        )
+        session.commit()
+
+
+def scope_filter(
+    principal: Principal,
+    action: str,
+    *,
+    department: Any = None,
+    section: Any = None,
+    extra: dict[str, Any] | None = None,
+) -> ColumnElement[bool]:
+    """A WHERE condition for lists: rows the principal may see for this action. Pass the columns that carry the scope,
+    e.g. scope_filter(p, "people.view", department=Person.department_id, section=Person.section_id). `extra` maps other
+    scope types ("team", "committee") to a function of the scope id that returns a condition."""
+    rule = RULES[action]
+    if principal.read_only and action not in READ_ACTIONS:
+        return false()
+    conditions: list[ColumnElement[bool]] = []
+    for grant in principal.grants:
+        reach = rule.get(grant.role)
+        if reach is None:
+            continue
+        if reach is EVERYWHERE:
+            return true()
+        if grant.scope_type == "department" and department is not None and grant.scope_id is not None:
+            conditions.append(department == int(grant.scope_id))
+        elif grant.scope_type == "section" and section is not None and grant.scope_id is not None:
+            conditions.append(section == uuid.UUID(grant.scope_id))
+        elif extra and grant.scope_type in extra and grant.scope_id is not None:
+            conditions.append(extra[grant.scope_type](grant.scope_id))
+    return or_(*conditions) if conditions else false()

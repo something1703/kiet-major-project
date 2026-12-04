@@ -1,5 +1,5 @@
 # Everyday commands. Needs Docker, uv (https://docs.astral.sh/uv/) and Node 22+.
-.PHONY: dev down web install test lint format check
+.PHONY: dev down reset seed web install test lint format check
 
 PY := server/.venv/bin
 
@@ -11,6 +11,16 @@ dev:
 ## Stop the development stack (data is kept in the pgdata volume).
 down:
 	docker compose -f deploy/compose.dev.yml down
+
+## Fake departments, sections, ~300 students, ~40 faculty and their roles (development database only).
+seed:
+	docker compose -f deploy/compose.dev.yml exec api python -m app.dev_seed
+
+## Throw the development database away and start again, migrated and seeded.
+reset:
+	docker compose -f deploy/compose.dev.yml down -v
+	docker compose -f deploy/compose.dev.yml up --build -d --wait
+	docker compose -f deploy/compose.dev.yml exec api python -m app.dev_seed
 
 ## Start the web app on the host: http://localhost:3000
 web:

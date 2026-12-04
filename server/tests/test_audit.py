@@ -60,9 +60,16 @@ def test_writers_cannot_choose_hash_time_or_id(db):
     assert row.prev_hash != "a" * 64
     assert row.at.year >= 2026
     db.rollback()
-    with pytest.raises(DBAPIError) as error:
-        db.execute(text("INSERT INTO audit_log (id, actor_label, action, entity_type) VALUES (1, 'x', 'test.forge', 'test')"))
-    assert isinstance(error.value.orig, psycopg.errors.GeneratedAlways)
+    chosen = db.execute(
+        text("INSERT INTO audit_log (id, actor_label, action, entity_type) VALUES (1, 'x', 'test.forge', 'test') RETURNING id")
+    ).scalar_one()
+    assert chosen != 1
+    db.rollback()
+
+
+def test_each_entry_uses_exactly_one_id():
+    first, second, third = write(3)
+    assert (second.id - first.id, third.id - second.id) == (1, 1)
 
 
 def test_only_changed_fields_are_kept():
