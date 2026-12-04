@@ -6,6 +6,7 @@ import { AppShell } from "@/components/AppShell";
 import { SignedIn } from "@/components/SignedIn";
 import { Button } from "@/components/ui/Button";
 import { Loading, Notice } from "@/components/ui/Notice";
+import { EmptyState, PageHeader } from "@/components/ui/Page";
 import { api, errorMessage } from "@/lib/api/client";
 import type { ImportBatch, ImportKind } from "@/lib/api/types";
 import { useMe } from "@/lib/auth/AuthProvider";
@@ -41,11 +42,11 @@ function Imports() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold text-navy-900">Imports</h1>
-      <p className="mt-1 max-w-[75ch] text-base text-ink">
-        Add or update {superAdmin ? "departments, sections" : "sections"}, staff, students and roles from Excel. You see every change and
-        every problem before anything is saved.
-      </p>
+      <PageHeader
+        eyebrow="Data"
+        title="Imports"
+        description={`Add or update ${superAdmin ? "departments, sections" : "sections"}, staff, students and roles from Excel. You see every change and every problem before anything is saved.`}
+      />
 
       {kinds.error && (
         <div className="mt-6">
@@ -59,12 +60,12 @@ function Imports() {
       {kind && (
         <>
           <fieldset className="mt-6">
-            <legend className="text-lg font-semibold text-navy-900">What are you importing?</legend>
+            <legend className="font-display text-lg font-bold text-navy-900">What are you importing?</legend>
             <div className="mt-3 flex flex-wrap gap-2">
               {available.map((item) => (
                 <label
                   key={item.name}
-                  className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-4 text-sm ring-1 ${item.name === chosen ? "bg-navy-900 text-white ring-navy-900" : "bg-white text-ink ring-line hover:bg-surface"}`}
+                  className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-5 text-sm font-semibold ring-1 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-500 ${item.name === chosen ? "bg-navy-900 text-white ring-navy-900" : "bg-white text-navy-900 ring-line hover:ring-navy-900/30"}`}
                 >
                   <input type="radio" name="kind" value={item.name} checked={item.name === chosen} onChange={() => setChosen(item.name)} className="sr-only" />
                   {item.title}
@@ -76,7 +77,7 @@ function Imports() {
         </>
       )}
 
-      <h2 className="mt-12 text-lg font-semibold text-navy-900">Recent imports</h2>
+      <h2 className="mb-3 mt-12 font-display text-lg font-bold text-navy-900">Recent imports</h2>
       <RecentImports
         batches={recent.data}
         loading={recent.loading}
@@ -135,16 +136,16 @@ function Wizard({ kind, onChanged }: { kind: ImportKind; onChanged: () => void }
 
   const headers = Object.fromEntries(kind.columns.map((column) => [column.key, column.header]));
   return (
-    <section aria-label={`${kind.title} import`} className="mt-6 space-y-6 rounded-card bg-white p-4 ring-1 ring-line sm:p-6">
+    <section aria-label={`${kind.title} import`} className="mt-6 space-y-8 rounded-3xl bg-white p-5 ring-1 ring-line sm:p-8">
       <div>
-        <h2 className="font-semibold text-navy-900">1. Fill in the template</h2>
+        <h2 className="font-display text-lg font-bold text-navy-900">1. Fill in the template</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink">
           {kind.instructions.map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ul>
         <details className="mt-3 text-sm">
-          <summary className="cursor-pointer text-navy-700">The columns ({kind.columns.length})</summary>
+          <summary className="cursor-pointer font-semibold text-brand-600">The columns ({kind.columns.length})</summary>
           <dl className="mt-2 grid gap-x-4 gap-y-2 sm:grid-cols-[12rem_1fr]">
             {kind.columns.map((column) => (
               <div key={column.key} className="contents">
@@ -167,9 +168,9 @@ function Wizard({ kind, onChanged }: { kind: ImportKind; onChanged: () => void }
 
       {!batch || batch.status === "failed" ? (
         <div>
-          <h2 className="font-semibold text-navy-900">2. Upload it and check</h2>
+          <h2 className="font-display text-lg font-bold text-navy-900">2. Upload it and check</h2>
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-4 text-sm ring-1 ring-line hover:bg-surface">
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-dashed border-navy-900/25 bg-surface px-5 text-sm font-semibold text-navy-900 hover:border-navy-900 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-500">
               <FileSpreadsheet aria-hidden="true" className="size-4 text-navy-700" />
               <span>{file ? file.name : "Choose an Excel file (.xlsx)"}</span>
               <input
@@ -233,15 +234,15 @@ function Preview({
   ];
   return (
     <div>
-      <h2 className="font-semibold text-navy-900">{saved ? "Saved" : "2. Check what will change"}</h2>
+      <h2 className="font-display text-lg font-bold text-navy-900">{saved ? "Saved" : "2. Check what will change"}</h2>
       <p className="mt-1 text-sm text-muted">
         {batch.file_name} · {count(batch.rows_total, "row")}
       </p>
       <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {tiles.map((tile) => (
-          <div key={tile.label} className="rounded-input bg-surface px-3 py-2">
+          <div key={tile.label} className="rounded-2xl bg-surface px-4 py-3">
             <dt className="text-sm text-muted">{tile.label}</dt>
-            <dd className="tabular text-2xl font-semibold text-navy-900">{tile.value.toLocaleString("en-IN")}</dd>
+            <dd className="tabular font-display text-3xl font-bold text-navy-900">{tile.value.toLocaleString("en-IN")}</dd>
           </div>
         ))}
       </dl>
@@ -252,9 +253,9 @@ function Preview({
             Fix these rows in your file and upload it again. Nothing has been saved.
             {batch.problem_count > batch.problems.length && ` The first ${batch.problems.length} of ${batch.problem_count} problems are shown.`}
           </Notice>
-          <div className="mt-3 max-h-96 overflow-auto rounded-input ring-1 ring-line">
+          <div className="mt-3 max-h-96 overflow-auto rounded-2xl ring-1 ring-line">
             <table className="w-full text-left text-sm">
-              <thead className="sticky top-0 bg-surface">
+              <thead className="sticky top-0 bg-surface text-[11px] uppercase tracking-wider text-muted">
                 <tr>
                   <th scope="col" className="px-3 py-2 font-semibold">Row</th>
                   <th scope="col" className="px-3 py-2 font-semibold">Column</th>
@@ -277,8 +278,8 @@ function Preview({
 
       {batch.sample.some((row) => row.action !== "unchanged") && (
         <details className="mt-4 text-sm" open={!saved && batch.problems.length === 0}>
-          <summary className="cursor-pointer text-navy-700">What {saved ? "changed" : "will change"}</summary>
-          <ul className="mt-2 max-h-80 divide-y divide-line overflow-auto rounded-input ring-1 ring-line">
+          <summary className="cursor-pointer font-semibold text-brand-600">What {saved ? "changed" : "will change"}</summary>
+          <ul className="mt-2 max-h-80 divide-y divide-line overflow-auto rounded-2xl ring-1 ring-line">
             {batch.sample
               .filter((row) => row.action !== "unchanged")
               .map((row) => (
@@ -360,15 +361,15 @@ function RecentImports({
 
   if (error) return <Notice tone="error">{error}</Notice>;
   if (loading && !batches) return <Loading />;
-  if (!batches?.length) return <p className="mt-2 text-sm text-muted">No imports yet. Your imports will be listed here.</p>;
+  if (!batches?.length) return <EmptyState title="No imports yet">Your imports will be listed here, with an Undo button while it is still possible.</EmptyState>;
   return (
-    <div className="mt-3 space-y-3">
+    <div className="space-y-3">
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
-      <ul className="divide-y divide-line rounded-card bg-white ring-1 ring-line">
+      <ul className="divide-y divide-line overflow-hidden rounded-2xl bg-white ring-1 ring-line">
         {batches.map((batch) => (
-          <li key={batch.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm">
+          <li key={batch.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4 text-sm">
             <div className="min-w-0 flex-1">
-              <p className="font-medium text-ink">
+              <p className="font-semibold text-navy-900">
                 {batch.kind.charAt(0).toUpperCase() + batch.kind.slice(1)} · {batch.file_name}
               </p>
               <p className="text-muted">

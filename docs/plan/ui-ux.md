@@ -15,36 +15,47 @@
 
 ## 2. Visual design
 
-### 2.1 Tokens (Tailwind v4 `@theme`)
+The look follows **InnoTech26** (`~/Desktop/kiet-innotech`: its student portal and admin panel), the KIET site the
+client liked, in **KIET's own colours** sampled from the official KIET logo. Only KIET assets are reused (the KIET logo
+and campus photos); none of InnoTech's event branding.
+
+### 2.1 Tokens (Tailwind v4 `@theme`, `web/app/globals.css`)
 | Token | Value | Use |
 |---|---|---|
-| `--color-navy-900` | `#0F2E4D` | headings, primary buttons, top bar |
-| `--color-navy-700` | `#1D4A75` | links, active nav |
-| `--color-accent-500` | `#E8711C` | KIET orange: highlights, the one call to action per screen, focus ring |
-| `--color-accent-600` / `-700` | `#C25A10` / `#A34A0C` | orange **buttons and text**: white on `#E8711C` is only 3.1:1 (fails AA 4.5:1), on `#C25A10` 5.9:1; 700 is the hover. `#E8711C` stays for the focus ring and decoration (3:1 is enough for UI) |
-| `--color-ink` | `#1F2937` | body text |
-| `--color-muted` | `#5B6472` | secondary text |
-| `--color-line` | `#D9DEE5` | borders |
-| `--color-surface` | `#F3F6F9` | page background, table stripes |
-| Status: good / warning / serious / critical | `#2F8F55` / `#B7791F` / `#C2410C` / `#B91C1C` | **only** for status, always with an icon and a word |
-| Radius | 12 px cards, 8 px inputs, full for pills | |
-| Shadow | none on cards (1 px ring instead), small on dialogs and menus | |
-| Spacing | 4 px grid; page padding 16 px phone, 24 px tablet, 32 px desktop | |
+| `--color-navy-900` | `#00304C` | KIET logo navy: headings, dark buttons, icon tiles |
+| `--color-navy-950` | `#001A2B` | staff sidebar, sign-in brand panel |
+| `--color-navy-800` / `-700` | `#0F4366` / `#2A5A80` | hover, secondary text on light |
+| `--color-brand-500` | `#F06420` | KIET logo orange: accents, active nav icon, focus ring (3:1 is enough for UI) |
+| `--color-brand-600` / `-700` | `#BF4A0E` / `#9C3C0B` | orange **buttons and text**: white on `#F06420` is only 3.2:1 (fails AA 4.5:1), on `#BF4A0E` 5:1; 700 is the hover |
+| `--color-brand-50` … `-400` | tints | icon tiles, highlights on dark |
+| `--color-ink` / `--color-muted` | `#1C2433` / `#5B6475` | body / secondary text |
+| `--color-line` / `--color-surface` | `#E5E8EE` / `#F6F7F9` | borders / page background |
+| Status: good / warning / critical | `#2F8F55` / `#B7791F` / `#B91C1C` | **only** for status, always with an icon and a word |
+| Radius | panels 24 px (`rounded-3xl`), inputs and notices 12–16 px, buttons and pills full | |
+| Shadow | none on panels (1 px ring instead); soft coloured shadow on primary buttons; large on dialogs | |
 
-Dark mode: tokens redefined under `prefers-color-scheme: dark` for the student area (students use phones at night);
-staff area light only in Phase 1–4, dark added in Phase 5 if time allows.
+Dark mode: not in Phase 1; revisit for the student area in Phase 5.
 
 ### 2.2 Type
-- Inter (self-hosted, no external font request), with `font-variant-numeric: tabular-nums` for every mark and count.
-- Sizes: 12 (meta), 14 (body on dense tables), 16 (body), 18 (card titles), 24 (page title), 32 (big numbers).
+- **Plus Jakarta Sans** (body) and **Space Grotesk** (headings, `font-display`), as InnoTech26; served from our host by
+  `next/font`, no request to Google from the browser. `tabular-nums` for every mark and count.
+- Page headings: an orange uppercase **eyebrow** with a short rule, then a bold title (30–36 px).
 - Line length ≤ 75 characters for reading text (proposal, remarks).
 
-### 2.3 Iconography and imagery
-- lucide-react (as InnoTech26). KIET logo in the top bar and on PDFs. No stock photos.
+### 2.3 Frames
+- **Staff**: InnoTech26's admin panel: fixed navy sidebar (KIET logo on a white tile, wordmark, grouped navigation with
+  icons, account with role switcher and sign-out at the bottom); top bar with a drop-down menu below `lg`.
+- **Students**: InnoTech26's portal: white sticky header (KIET logo, divider, wordmark), tabs under it, footer.
+- **Sign-in**: InnoTech26's split screen: KIET campus photo under a navy gradient and grid with the KIET logo and what the
+  portal is for; the sign-in panel on white.
+
+### 2.4 Iconography and imagery
+- lucide-react (as InnoTech26). KIET logo in every frame and on PDFs; the KIET emblem is the browser icon. Campus photos
+  from KIET only, no stock photos.
 
 ## 3. Components
 
-Copy from InnoTech26 `admin-panel/components/ui/` and keep their API: `Button`, `Checkbox`, `Dialog`, `EmptyState`,
+After InnoTech26's `client/components/ui/form.tsx` and `admin-panel/components/ui/` (`web/components/ui/`): `Button`, `Checkbox`, `Dialog`, `EmptyState`,
 `ExportDialog`, `Field`/`Input`/`Select`, `Notice`/`Loading`, `PageHeader`, `Pagination`, `Pill`, `SearchBox`,
 `SelectionBar`, `Switch`, `Table`.
 

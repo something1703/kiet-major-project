@@ -78,3 +78,37 @@ export type ImportBatch = {
     shown: Record<string, [string | null, string | null]>;
   }[];
 };
+
+export type Department = { id: number; code: string; name: string; active: boolean };
+
+export type Section = { id: string; name: string; batch: string; admission_year: number; department_id: number; label: string };
+
+export type PeoplePage = { items: Person[]; total: number };
+
+export type RoleAssignInput = {
+  person_id: string;
+  role: RoleName;
+  scope_type: Role["scope_type"];
+  scope_id: string | null;
+  programme: "mini" | "major" | null;
+};
+
+export type LogEntry = {
+  id: number;
+  at: string;
+  actor_id: string | null;
+  actor_label: string;
+  actor_role: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  team_id: string | null;
+  department_id: number | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  reason: string | null;
+  /** Super admins only. */
+  ip: string | null;
+};
+
+export type LogPage = { items: LogEntry[]; total: number };

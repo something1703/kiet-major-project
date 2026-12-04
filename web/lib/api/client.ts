@@ -4,7 +4,20 @@
  */
 
 import { clearSession, getSession } from "../auth/session";
-import type { DevPerson, ImportBatch, ImportKind, Me, PersonDetail, SessionResponse } from "./types";
+import type {
+  Department,
+  DevPerson,
+  ImportBatch,
+  ImportKind,
+  LogPage,
+  Me,
+  PeoplePage,
+  PersonDetail,
+  Role,
+  RoleAssignInput,
+  Section,
+  SessionResponse,
+} from "./types";
 
 const BASE = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
 
@@ -101,4 +114,20 @@ export const api = {
   },
   importCommit: (id: string) => request<ImportBatch>("POST", `/imports/${encodeURIComponent(id)}/commit`),
   importUndo: (id: string) => request<ImportBatch>("POST", `/imports/${encodeURIComponent(id)}/undo`),
+  departments: () => request<Department[]>("GET", "/departments"),
+  sections: (department?: number) => request<Section[]>("GET", `/sections${query({ department })}`),
+  people: (filters: { q?: string; kind?: string; department?: number; limit?: number; offset?: number }) =>
+    request<PeoplePage>("GET", `/people${query(filters)}`),
+  assignRole: (input: RoleAssignInput) => request<Role>("POST", "/roles", input),
+  revokeRole: (id: string, reason: string) => request<Role>("POST", `/roles/${encodeURIComponent(id)}/revoke`, { reason }),
+  log: (filters: { action?: string; entity_type?: string; entity_id?: string; person?: string; department?: number; since?: string; limit?: number; offset?: number }) =>
+    request<LogPage>("GET", `/log${query(filters)}`),
 };
+
+/** "?a=1&b=x" from the filters that are set; "" when none are. */
+function query(values: Record<string, string | number | undefined | null>): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
+  const text = params.toString();
+  return text ? `?${text}` : "";
+}

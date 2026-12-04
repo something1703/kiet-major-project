@@ -1,14 +1,16 @@
 "use client";
 
-import { ClipboardList } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, ClipboardList, FileSpreadsheet, History, Users, type LucideIcon } from "lucide-react";
 import { AppShell, useActiveRole } from "@/components/AppShell";
 import { SignedIn } from "@/components/SignedIn";
 import { Notice } from "@/components/ui/Notice";
+import { PageHeader, Panel } from "@/components/ui/Page";
 import type { RoleName } from "@/lib/api/types";
 import { useMe } from "@/lib/auth/AuthProvider";
 import { roleLabel } from "@/lib/roles";
 
-/** Staff home per role (Phase 1 step 8). Each role's next actions fill in as their features arrive. */
+/** Staff home per role (Phase 1 step 8): what is waiting, then the tools this role uses. */
 export default function StaffHomePage() {
   return (
     <SignedIn area="staff">
@@ -32,32 +34,61 @@ const COMING: Record<RoleName, string> = {
   external_examiner: "The teams you are assigned to assess.",
 };
 
+const TOOLS: { href: string; title: string; text: string; Icon: LucideIcon; roles: RoleName[] }[] = [
+  {
+    href: "/staff/people/",
+    title: "People",
+    text: "Find students and staff, see their details and give roles.",
+    Icon: Users,
+    roles: ["super_admin", "dean", "dept_admin", "project_coordinator", "class_coordinator"],
+  },
+  { href: "/staff/imports/", title: "Imports", text: "Add or update students, staff, sections and roles from Excel.", Icon: FileSpreadsheet, roles: ["super_admin", "dept_admin"] },
+  { href: "/staff/log/", title: "Activity log", text: "Every change, who made it, when and why.", Icon: History, roles: ["super_admin", "dean", "dept_admin", "project_coordinator"] },
+];
+
 function StaffHome() {
   const { person } = useMe();
   const active = useActiveRole();
+  const tools = TOOLS.filter((tool) => active && tool.roles.includes(active.role));
   return (
     <>
-      <h1 className="text-2xl font-semibold text-navy-900">Hi {person.name.split(" ")[0]}</h1>
-      <p className="mt-1 text-sm text-muted">{active ? roleLabel(active) : person.department ?? "KIET"}</p>
-
+      <PageHeader eyebrow={active ? roleLabel(active) : "Staff"} title={`Hi ${person.name.split(" ")[0]}`} description={person.department ?? undefined} />
       {person.roles.length === 0 ? (
-        <div className="mt-8">
-          <Notice title="You don't have a role yet">
-            Your department admin gives staff their roles (mentor, judge, coordinator). Once they have, reload this page to
-            see your work here.
-          </Notice>
-        </div>
+        <Notice title="You don't have a role yet">
+          Your department admin gives staff their roles (mentor, judge, coordinator). Once they have, reload this page to see your work here.
+        </Notice>
       ) : (
-        <>
-          <h2 className="mt-8 text-lg font-semibold text-navy-900">To do</h2>
-          <div className="mt-3 flex items-start gap-3 rounded-card bg-white p-4 ring-1 ring-line">
-            <ClipboardList aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-navy-700" />
-            <div>
-              <p className="text-base text-ink">Nothing waiting for you.</p>
-              {active && <p className="mt-1 text-sm text-muted">{COMING[active.role]}</p>}
+        <div className="space-y-8">
+          <Panel title="Waiting for you" id="waiting">
+            <div className="flex items-start gap-4">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+                <ClipboardList aria-hidden="true" className="size-5" />
+              </span>
+              <div>
+                <p className="font-semibold text-ink">Nothing waiting for you</p>
+                {active && <p className="mt-1 text-sm text-muted">Coming here as the portal grows: {COMING[active.role].charAt(0).toLowerCase() + COMING[active.role].slice(1)}</p>}
+              </div>
             </div>
-          </div>
-        </>
+          </Panel>
+          {tools.length > 0 && (
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {tools.map(({ href, title, text, Icon }) => (
+                <li key={href}>
+                  <Link href={href} className="group flex h-full flex-col rounded-3xl bg-white p-6 ring-1 ring-line transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-navy-900/5 hover:ring-navy-900/20">
+                    <span className="flex size-11 items-center justify-center rounded-2xl bg-navy-900 text-white">
+                      <Icon aria-hidden="true" className="size-5" />
+                    </span>
+                    <span className="mt-5 font-display text-lg font-bold text-navy-900">{title}</span>
+                    <span className="mt-1 flex-1 text-sm text-muted">{text}</span>
+                    <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-brand-600">
+                      Open <ArrowRight aria-hidden="true" className="size-4 transition group-hover:translate-x-0.5" />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </>
   );

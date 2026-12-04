@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import permissions
@@ -26,13 +26,15 @@ def read_log(
     action: Annotated[str | None, Query(max_length=64)] = None,
     entity_type: Annotated[str | None, Query(max_length=32)] = None,
     entity_id: Annotated[str | None, Query(max_length=40)] = None,
+    person: uuid.UUID | None = None,
     department: int | None = None,
     since: datetime | None = None,
     until: datetime | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> LogPage:
-    """Newest first. `action` matches a prefix, so "roles" finds roles.assign and roles.revoke."""
+    """Newest first. `action` matches a prefix, so "roles" finds roles.assign and roles.revoke. `person` finds every entry
+    about one person, including roles given to or taken from them."""
     permissions.require_any(principal, "log.view")
     conditions = [permissions.scope_filter(principal, "log.view", department=AuditLog.department_id)]
     if actor is not None:
@@ -43,6 +45,16 @@ def read_log(
         conditions.append(AuditLog.entity_type == entity_type)
     if entity_id:
         conditions.append(AuditLog.entity_id == entity_id)
+    if person is not None:
+        # Everything about one person: entries on their record, and entries whose change names them (e.g. a role given).
+        text_id = str(person)
+        conditions.append(
+            or_(
+                (AuditLog.entity_type == "person") & (AuditLog.entity_id == text_id),
+                AuditLog.after["person_id"].astext == text_id,
+                AuditLog.before["person_id"].astext == text_id,
+            )
+        )
     if department is not None:
         conditions.append(AuditLog.department_id == department)
     if since is not None:

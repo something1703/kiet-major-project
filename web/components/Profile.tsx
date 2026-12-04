@@ -3,6 +3,7 @@
 import { useMe } from "@/lib/auth/AuthProvider";
 import { roleLabel } from "@/lib/roles";
 import { Notice } from "./ui/Notice";
+import { PageHeader, Panel } from "./ui/Page";
 
 /** Read-only: details come from the department's imports, never typed by the person (Phase 1 step 4). */
 export function Profile() {
@@ -18,36 +19,39 @@ export function Profile() {
   ];
   return (
     <>
-      <h1 className="text-2xl font-semibold text-navy-900">Your profile</h1>
-      <dl className="mt-6 divide-y divide-line rounded-card bg-white ring-1 ring-line">
-        {rows.map(([label, value]) => (
-          <div key={label} className="grid gap-1 px-4 py-3 sm:grid-cols-[12rem_1fr]">
-            <dt className="text-sm text-muted">{label}</dt>
-            <dd className="text-base text-ink">{value || <span className="text-muted">Not given</span>}</dd>
-          </div>
-        ))}
-        {!isStudent && (
-          <div className="grid gap-1 px-4 py-3 sm:grid-cols-[12rem_1fr]">
-            <dt className="text-sm text-muted">Roles</dt>
-            <dd className="text-base text-ink">
+      <PageHeader eyebrow="Your account" title="Profile" description="As your department's records have it." />
+      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <Panel title="Your details" id="details">
+          <dl className="divide-y divide-line">
+            {rows.map(([label, value]) => (
+              <div key={label} className="grid gap-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-[11rem_1fr]">
+                <dt className="text-sm text-muted">{label}</dt>
+                <dd className="font-medium text-ink">{value || <span className="font-normal text-muted">Not given</span>}</dd>
+              </div>
+            ))}
+          </dl>
+        </Panel>
+        <div className="space-y-6">
+          {!isStudent && (
+            <Panel title="Your roles" id="roles">
               {person.roles.length === 0 ? (
-                <span className="text-muted">None yet</span>
+                <p className="text-sm text-muted">None yet. Your department admin gives staff their roles.</p>
               ) : (
-                <ul className="space-y-1">
+                <ul className="space-y-2">
                   {person.roles.map((role) => (
-                    <li key={role.id}>{roleLabel(role)}</li>
+                    <li key={role.id} className="rounded-2xl bg-surface px-4 py-3 text-sm font-semibold text-navy-900">
+                      {roleLabel(role)}
+                    </li>
                   ))}
                 </ul>
               )}
-            </dd>
-          </div>
-        )}
-      </dl>
-      <div className="mt-4">
-        <Notice>
-          Something wrong? Contact your {isStudent ? "class coordinator" : "department admin"}: these details come from the
-          department&apos;s records.
-        </Notice>
+            </Panel>
+          )}
+          <Notice title="Something wrong?">
+            Contact your {isStudent ? "class coordinator" : "department admin"}: these details come from the department&apos;s records and are
+            corrected there.
+          </Notice>
+        </div>
       </div>
     </>
   );

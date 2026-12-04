@@ -1,27 +1,41 @@
 @import "tailwindcss";
 
-/* Design tokens: docs/plan/ui-ux.md §2.1. Status colours are only for status, always with an icon and a word. */
+/*
+ * Design tokens (docs/plan/ui-ux.md §2). The look follows InnoTech26's site and panel (same fonts, rounded panels,
+ * eyebrow headings, dark sidebar), in KIET's own colours sampled from the KIET logo: navy #00304C and orange #F06420.
+ * White text on #F06420 is only 3.2:1, so buttons and orange text use brand-600 (#BF4A0E, 5:1); 500 is for accents,
+ * focus rings and large decoration, where 3:1 is enough.
+ */
 @theme {
-  --color-navy-900: #0f2e4d;
-  --color-navy-700: #1d4a75;
-  --color-accent-50: #fdf1e7;
-  --color-accent-500: #e8711c;
-  /* White text on accent-500 is only ~3.1:1, so orange buttons and orange text use 600 (~5.9:1); 700 is their hover. */
-  --color-accent-600: #c25a10;
-  --color-accent-700: #a34a0c;
-  --color-ink: #1f2937;
-  --color-muted: #5b6472;
-  --color-line: #d9dee5;
-  --color-surface: #f3f6f9;
+  --color-ink: #1c2433;
+  --color-navy-950: #001a2b;
+  --color-navy-900: #00304c;
+  --color-navy-800: #0f4366;
+  --color-navy-700: #2a5a80;
+  --color-brand-50: #fff3ec;
+  --color-brand-100: #ffe1d0;
+  --color-brand-300: #f9a072;
+  --color-brand-400: #f5823f;
+  --color-brand-500: #f06420;
+  --color-brand-600: #bf4a0e;
+  --color-brand-700: #9c3c0b;
+  --color-surface: #f6f7f9;
+  --color-line: #e5e8ee;
+  --color-muted: #5b6475;
+  /* Status colours: only for status, always with an icon and a word (ui-ux §8). */
   --color-good: #2f8f55;
   --color-warning: #b7791f;
-  --color-serious: #c2410c;
   --color-critical: #b91c1c;
 
-  --radius-card: 12px;
-  --radius-input: 8px;
+  --font-sans: var(--font-body);
+  --font-display: var(--font-heading);
 
-  --font-sans: var(--font-inter);
+  --animate-fade-up: fade-up 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
 }
 
 html {
@@ -35,15 +49,34 @@ body {
   color: var(--color-ink);
 }
 
-/* Every mark and count lines up (ui-ux §2.2). */
+/* Marks and counts line up (ui-ux §2.2). */
 .tabular {
   font-variant-numeric: tabular-nums;
 }
 
-/* Focus ring always visible for keyboard users: 2 px orange with an offset (ui-ux §8). */
-:where(a, button, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid var(--color-accent-500);
+/* Subtle grid behind dark panels, as on InnoTech26. */
+.bg-grid {
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+/* The sidebar's link list: a slim scrollbar that only shows when needed. */
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+}
+
+/* Visible focus for keyboard users on anything that does not set its own (ui-ux §8). */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-brand-500);
   outline-offset: 2px;
+}
+
+/* The page behind an open dialog stays still. */
+html:has(dialog[open]) {
+  overflow: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {

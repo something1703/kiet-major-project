@@ -186,3 +186,37 @@ def test_people_without_log_access_are_refused(client, make):
     coordinator = make.person("faculty", department)
     make.role(coordinator, "class_coordinator", "section", make.section(department).id)
     assert client.get("/api/log", headers=bearer(coordinator)).status_code == 403
+
+
+# ---------- Departments and sections (for filters and role scopes) ----------
+
+
+def test_staff_list_departments_and_sections_students_do_not(client, make):
+    department = make.department()
+    section = make.section(department, year=2025)
+    teacher = make.person("faculty", department)
+    codes = {row["code"] for row in client.get("/api/departments", headers=bearer(teacher)).json()}
+    assert department.code in codes
+    sections = client.get("/api/sections", params={"department": department.id}, headers=bearer(teacher)).json()
+    assert sections == [
+        {
+            "id": str(section.id),
+            "name": section.name,
+            "batch": f"{department.code} 2025",
+            "admission_year": 2025,
+            "department_id": department.id,
+            "label": f"{department.code} 2025 · {section.name}",
+        }
+    ]
+    student = make.person("student", department, section)
+    assert client.get("/api/departments", headers=bearer(student)).status_code == 403
+
+
+def test_the_log_about_a_person_includes_their_role_changes(client, make):
+    department = make.department()
+    admin = make.staff("dept_admin", department)
+    teacher = make.person("faculty", department)
+    role_id = assign(client, admin, teacher, "judge", "department", str(department.id)).json()["id"]
+    client.post(f"/api/roles/{role_id}/revoke", json={"reason": "Only for this test run."}, headers=bearer(admin))
+    entries = client.get("/api/log", params={"person": str(teacher.id)}, headers=bearer(admin)).json()["items"]
+    assert [entry["action"] for entry in entries] == ["roles.revoke", "roles.assign"]

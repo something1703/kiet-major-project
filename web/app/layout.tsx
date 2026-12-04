@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Plus_Jakarta_Sans, Space_Grotesk } from "next/font/google";
 import { AuthProvider } from "@/lib/auth/AuthProvider";
 import "./globals.css";
 
-// next/font downloads Inter at build time and serves it from our own host: no request to Google from the browser.
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
+// The fonts of InnoTech26. next/font downloads them at build time and serves them from our own host.
+const bodyFont = Plus_Jakarta_Sans({ variable: "--font-body", subsets: ["latin"] });
+const headingFont = Space_Grotesk({ variable: "--font-heading", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: { default: "KIET Projects", template: "%s | KIET Projects" },
@@ -13,12 +14,12 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0f2e4d",
+  themeColor: "#00304c",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} antialiased`}>
+    <html lang="en" className={`${bodyFont.variable} ${headingFont.variable} antialiased`}>
       <body className="min-h-screen font-sans">
         <AuthProvider>{children}</AuthProvider>
       </body>
