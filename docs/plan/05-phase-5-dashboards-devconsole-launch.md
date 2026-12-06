@@ -69,6 +69,12 @@ expires after 1 hour.
 - Fixes as needed: indexes (check `pg_stat_statements`), query shapes, Cloudflare caching for static assets, worker
   count, Postgres settings.
 
+### As built (step 4)
+`load/` holds the four k6 scenarios and how to run them; `python -m app.load_fixture` builds the data on staging (never
+production) through the running API, so teams, panels, phases and publishing go through the real checks and the log.
+Each scenario's requests were replayed once against a local API. **Not done yet:** the runs themselves on the lab server
+(waits on ITSS) and any fixes they show.
+
 ## Step 5 — Security review
 - Checklist based on OWASP ASVS level 2: authentication (Google `hd`, session expiry, refresh, logout), access control
   (matrix tests + fuzzing student endpoints for other teams' IDs), input validation, file uploads (type by magic bytes,

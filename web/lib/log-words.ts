@@ -19,6 +19,7 @@ const ACTIONS: Record<string, string> = {
   "import.role.create": "Gave a role (import)",
   "people.create": "Added a person",
   "dev.seed": "Filled the development database",
+  "load.fixture": "Built load-test data",
   "console.open": "Opened the developer console",
   "console.query": "Ran a console query",
   "console.fix": "Fixed data from the console",
