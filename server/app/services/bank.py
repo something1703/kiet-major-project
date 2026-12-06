@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from .. import permissions
 from ..errors import ApiError
 from ..ids import uuid7
-from ..models import AppSetting, BankEntry, BankTag, Committee, Department, Person, ProgrammeRun, SimilarityOverride
+from ..models import AppSetting, BankEntry, BankTag, Committee, Department, Person, ProgrammeRun, SimilarityOverride, Team
 from ..models.bank import OUTSIDE_SOURCES
 from ..permissions import Principal, Target
 from ..schemas.bank import BankCreateInput, BankFields
@@ -202,13 +202,41 @@ def similar(db: Session, title: str, *, exclude: uuid.UUID | None = None, limit:
     )
     if exclude is not None:
         query = query.where(BankEntry.id != exclude)
-    return [
+    teams = _team_titles(db, title, exclude)
+    found = [
         {
             "ref": f"bank:{row.code}",
             "code": row.code,
             "title": row.title,
             "department": row.department,
             "status": row.status,
+            "score": round(row.score, 3),
+        }
+        for row in db.execute(query)
+    ]
+    return sorted(found + teams, key=lambda match: -match["score"])[:limit]
+
+
+def _team_titles(db: Session, title: str, exclude: uuid.UUID | None) -> list[dict[str, Any]]:
+    """Titles teams have worked on (policy-rules §1.2: every earlier bank entry and team title), except the teams that
+    took the entry being checked: their title is that entry's own."""
+    score = func.similarity(Team.title, title)
+    query = (
+        select(Team.code, Team.title, Department.code.label("department"), score.label("score"))
+        .join(Department, Department.id == Team.department_id)
+        .where(Team.title.op("%")(title), Team.status != "withdrawn")
+        .order_by(score.desc())
+        .limit(10)
+    )
+    if exclude is not None:
+        query = query.where(Team.bank_entry_id.is_distinct_from(exclude))
+    return [
+        {
+            "ref": f"team:{row.code}",
+            "code": row.code,
+            "title": row.title,
+            "department": row.department,
+            "status": "team",
             "score": round(row.score, 3),
         }
         for row in db.execute(query)

@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import request_context
 from .config import get_settings
 from .errors import register_error_handlers
-from .routers import academics, auth, bank, dev, health, imports, log, me, people, programmes
+from .routers import academics, auth, bank, dev, health, imports, log, me, people, programmes, teams
 from .routers import settings as settings_routes
 
 
@@ -74,6 +74,7 @@ def create_app() -> FastAPI:
     app.include_router(settings_routes.router)
     app.include_router(bank.router)
     app.include_router(programmes.router)
+    app.include_router(teams.router)
     if settings.environment == "development" and settings.dev_sign_in:
         app.include_router(dev.router)
     return app

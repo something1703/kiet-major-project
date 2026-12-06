@@ -43,6 +43,7 @@ exempt the change from its penalty.
 | Create bank entry | `bank.create` | ✔ | S | S | S | | S (faculty idea) | | | Mini/Major proposal (draft) |
 | Review / approve bank entry | `bank.review` | ✔ | S (Mini student topics: Dean step) | S | S | | Dept Project Committee (student-proposed, §6.6) | | | |
 | Override similarity warning | `bank.override_similarity` | ✔ | S (reason) | S (reason) | S (reason) | | | | | |
+| View teams | `teams.view` | ✔ | S | S | S | S (their sections) | S (own teams) | | | own team |
 | Create / edit team | `teams.edit` | ✔ | | S | S | | | | | |
 | Allocate bank entry to team | `teams.allocate` | ✔ | | S | S | | | | | |
 | Assign mentor / committee | `teams.assign_mentor` | ✔ | | S | S | | | | | |

@@ -143,8 +143,8 @@ class SimilarityOverride(Base):
 
     id: Mapped[uuid.UUID] = uuid_pk()
     bank_entry_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("bank_entry.id"))
-    # Teams arrive in a later migration; the foreign key is added then.
-    team_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    # A team title that went ahead despite an earlier one (allocation); the foreign key came with the team table (0004).
+    team_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("team.id"))
     matched_title: Mapped[str] = mapped_column(Text)
     # "bank:<code>" or "team:<code>".
     matched_ref: Mapped[str] = mapped_column(String(64))

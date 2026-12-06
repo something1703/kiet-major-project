@@ -122,6 +122,20 @@ RULES: dict[str, dict[str, Reach]] = {
     # Committee the student-proposed Major entries (§6.6). The service puts those committees into the target.
     "bank.review": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE, "committee_member": SCOPE},
     "bank.override_similarity": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
+    # Teams (Phase 2 step 4). Class coordinators see their sections' teams, mentors and committee members their own.
+    "teams.view": {
+        "super_admin": EVERYWHERE,
+        "dean": SCOPE,
+        "dept_admin": SCOPE,
+        "project_coordinator": SCOPE,
+        "class_coordinator": SCOPE,
+        "mentor": SCOPE,
+        "committee_member": SCOPE,
+    },
+    "teams.edit": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
+    "teams.allocate": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
+    "teams.assign_mentor": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
+    "teams.confirm_interdisciplinary": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
     "log.view": {
         "super_admin": EVERYWHERE,
         "dean": SCOPE,
@@ -140,7 +154,7 @@ GRANTABLE: dict[str, frozenset[str]] = {
 }
 
 # Actions that only read. A read-only principal ("view as") may do nothing else.
-READ_ACTIONS = frozenset({"people.view", "people.contacts", "log.view"})
+READ_ACTIONS = frozenset({"people.view", "people.contacts", "log.view", "teams.view"})
 
 # Refusals of these are recorded in the activity log as "denied" (architecture §3); other refusals are noise.
 SENSITIVE_PREFIXES = ("settings.", "roles.", "devconsole.", "marks.")

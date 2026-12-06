@@ -6,12 +6,16 @@ from .bank import BankEntry, BankTag, SimilarityOverride
 from .people import PERSON_KINDS, ROLES, SCOPE_TYPES, Person, RoleAssignment
 from .platform import AppSetting, AuditLog, FeatureFlag, File, ImportBatch, Job, LogAnchor, RateLimit
 from .programmes import PENALTY_KINDS, PenaltyRule
+from .teams import INTERDISCIPLINARY_TYPES, MENTOR_KINDS, TEAM_STATUSES, Team, TeamMember, TeamMentor
 
 __all__ = [
+    "INTERDISCIPLINARY_TYPES",
+    "MENTOR_KINDS",
     "PENALTY_KINDS",
     "PERSON_KINDS",
     "ROLES",
     "SCOPE_TYPES",
+    "TEAM_STATUSES",
     "AcademicTerm",
     "AppSetting",
     "AuditLog",
@@ -33,4 +37,7 @@ __all__ = [
     "RoleAssignment",
     "Section",
     "SimilarityOverride",
+    "Team",
+    "TeamMember",
+    "TeamMentor",
 ]
