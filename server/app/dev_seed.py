@@ -8,7 +8,7 @@ Runs only when ENVIRONMENT=development, and only on a database without departmen
 
 import random
 import sys
-from datetime import date
+from datetime import UTC, date, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -16,7 +16,20 @@ from sqlalchemy.orm import Session
 from .config import get_settings
 from .db import get_sessionmaker
 from .ids import uuid7
-from .models import AcademicTerm, BankEntry, BankTag, Batch, Committee, Department, Person, ProgrammeRun, RoleAssignment, Section
+from .models import (
+    AcademicTerm,
+    BankEntry,
+    BankTag,
+    Batch,
+    Committee,
+    Department,
+    Person,
+    Phase,
+    ProgrammeRun,
+    RoleAssignment,
+    Section,
+    SubmissionSlot,
+)
 from .services import audit
 from .services.bank import tags_for
 
@@ -304,6 +317,29 @@ def seed(db: Session, rng: random.Random) -> dict[str, int]:
                     status="active",
                 )
             )
+            db.flush()
+            seeded_run = db.scalar(select(ProgrammeRun).where(ProgrammeRun.batch_id == batch.id))
+            phase = Phase(
+                id=uuid7(),
+                programme_run_id=seeded_run.id,
+                code="major_s7" if programme == "major" else "mini_ca1",
+                name="Semester 7 review" if programme == "major" else "Mini Project CA1",
+                state="open",
+            )
+            db.add(phase)
+            db.flush()
+            for kind, title, accepts in (("report", "Synopsis report", "file"), ("code", "Code repository", "url")):
+                db.add(
+                    SubmissionSlot(
+                        id=uuid7(),
+                        phase_id=phase.id,
+                        kind=kind,
+                        title=title,
+                        accepts=accepts,
+                        allowed_types=["pdf", "docx"] if accepts == "file" else [],
+                        due_at=datetime(2027, 1, 15, 17, 0, tzinfo=UTC),
+                    )
+                )
             for section_name in SECTIONS:
                 section = Section(id=uuid7(), batch_id=batch.id, name=section_name)
                 db.add(section)

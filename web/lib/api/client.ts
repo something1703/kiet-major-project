@@ -5,6 +5,16 @@
 
 import { clearSession, getSession } from "../auth/session";
 import type {
+  PhaseItem,
+  ProgressInput,
+  ProgressSheet,
+  ProposalQueueItem,
+  ProposalView,
+  RejectionBanner,
+  SlotItem,
+  TeamNotes,
+  TeamSubmissions,
+  Timeline,
   Preferences,
   Suggestion,
   ChangeKind,
@@ -190,6 +200,39 @@ export const api = {
     request<Committee>("PATCH", `/committees/${encodeURIComponent(id)}`, input),
   teams: (filters: TeamFilters = {}) => request<TeamPage>("GET", `/teams${query(filters)}`),
   team: (id: string) => request<TeamDetail>("GET", `/teams/${encodeURIComponent(id)}`),
+  proposal: (team: string) => request<ProposalView>("GET", `/teams/${encodeURIComponent(team)}/proposal`),
+  saveProposal: (team: string, sections: Record<string, unknown>) => request<ProposalView>("PUT", `/teams/${encodeURIComponent(team)}/proposal`, { sections }),
+  submitProposal: (team: string) => request<ProposalView>("POST", `/teams/${encodeURIComponent(team)}/proposal/submit`),
+  reviewProposal: (id: string, decision: string, remark: string | null) => request<ProposalView>("POST", `/proposals/${encodeURIComponent(id)}/review`, { decision, remark }),
+  proposalQueue: () => request<ProposalQueueItem[]>("GET", "/proposals/queue"),
+  progress: (team: string) => request<ProgressSheet>("GET", `/teams/${encodeURIComponent(team)}/progress`),
+  addProgress: (team: string, input: ProgressInput) => request<ProgressSheet>("POST", `/teams/${encodeURIComponent(team)}/progress`, input),
+  changeProgress: (id: string, input: Partial<ProgressInput> & { reason?: string }) => request<ProgressSheet>("PATCH", `/progress/${encodeURIComponent(id)}`, input),
+  exportProgress: (team: string) => download(`/teams/${encodeURIComponent(team)}/progress.xlsx`, "progress.xlsx"),
+  notes: (team: string) => request<TeamNotes>("GET", `/teams/${encodeURIComponent(team)}/notes`),
+  addNote: (team: string, input: { body: string; visibility: "staff" | "team"; pinned: boolean }) => request<TeamNotes>("POST", `/teams/${encodeURIComponent(team)}/notes`, input),
+  changeNote: (id: string, input: { body?: string; pinned?: boolean; delete_reason?: string }) => request<TeamNotes>("PATCH", `/notes/${encodeURIComponent(id)}`, input),
+  teamSubmissions: (team: string) => request<TeamSubmissions>("GET", `/teams/${encodeURIComponent(team)}/submissions`),
+  uploadSubmission: (slot: string, team: string, input: { file?: File | null; url?: string; note?: string }) => {
+    const form = new FormData();
+    form.append("team_id", team);
+    if (input.file) form.append("file", input.file);
+    if (input.url) form.append("url", input.url);
+    if (input.note) form.append("note", input.note);
+    return request<TeamSubmissions>("POST", `/slots/${encodeURIComponent(slot)}/submissions`, form);
+  },
+  reviewSubmission: (id: string, input: { decision: string; remark?: string | null; resubmit_until?: string | null }) =>
+    request<TeamSubmissions>("POST", `/submissions/${encodeURIComponent(id)}/review`, input),
+  downloadFile: (id: string, name: string) => download(`/files/${encodeURIComponent(id)}`, name),
+  myRejections: () => request<RejectionBanner[]>("GET", "/me/rejections"),
+  seenRejection: (id: string) => request<void>("POST", `/rejections/${encodeURIComponent(id)}/seen`),
+  timeline: (team: string) => request<Timeline>("GET", `/teams/${encodeURIComponent(team)}/timeline`),
+  phases: (run: string) => request<PhaseItem[]>("GET", `/programme-runs/${encodeURIComponent(run)}/phases`),
+  createPhase: (run: string, code: string, name?: string) => request<PhaseItem>("POST", `/programme-runs/${encodeURIComponent(run)}/phases`, { code, name: name || null }),
+  slots: (phase: string) => request<SlotItem[]>("GET", `/phases/${encodeURIComponent(phase)}/slots`),
+  createSlot: (phase: string, input: Omit<SlotItem, "id" | "phase_id">) => request<SlotItem>("POST", `/phases/${encodeURIComponent(phase)}/slots`, input),
+  changeSlot: (phase: string, slot: string, input: Omit<SlotItem, "id" | "phase_id"> & { reason: string }) =>
+    request<SlotItem>("PATCH", `/phases/${encodeURIComponent(phase)}/slots/${encodeURIComponent(slot)}`, input),
   preferences: (team: string) => request<Preferences>("GET", `/teams/${encodeURIComponent(team)}/preferences`),
   setPreferences: (team: string, entries: string[]) => request<Preferences>("PUT", `/teams/${encodeURIComponent(team)}/preferences`, { entries }),
   suggestions: (run: string) => request<Suggestion[]>("GET", `/teams/suggestions${query({ run })}`),

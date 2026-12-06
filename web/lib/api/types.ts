@@ -410,3 +410,128 @@ export type Preferences = {
 };
 
 export type Suggestion = { team_id: string; team_code: string; bank_entry_id: string | null; code: string | null; title: string | null; rank: number | null };
+
+// ---------- Mentoring and monitoring (Phase 3) ----------
+
+export type TemplateSection = {
+  key: string;
+  title: string;
+  kind: "text" | "sdg" | "co" | "outcome" | "milestones" | "roles" | "cosupervisor";
+  guidance: string;
+  min_words: number;
+  required: boolean;
+};
+
+export type ProposalVersion = {
+  id: string;
+  version: number;
+  status: "draft" | "submitted" | "returned" | "supervisor_approved" | "approved" | "rejected";
+  sections: Record<string, unknown>;
+  last_edited_by: string | null;
+  submitted_by: string | null;
+  submitted_at: string | null;
+  updated_at: string;
+};
+
+export type ProposalView = {
+  team_id: string;
+  template: { sections: TemplateSection[] };
+  template_version: number;
+  proposal: ProposalVersion | null;
+  versions: ProposalVersion[];
+  reviews: { version: number; step: string; decision: string; remark: string | null; decided_by: string | null; decided_at: string }[];
+  waiting_for: string | null;
+  can_edit: boolean;
+  can_submit: boolean;
+  can_review: boolean;
+  missing: string[];
+};
+
+export type ProgressEntry = {
+  id: string;
+  review_date: string;
+  present: { id: string; name: string }[];
+  work_reviewed: string;
+  progress: string;
+  guidance: string;
+  targets: string;
+  action_on_previous: string;
+  remarks: string;
+  next_review_date: string | null;
+  author: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ProgressSheet = { entries: ProgressEntry[]; last_review: string | null; overdue: boolean; overdue_weeks: number; can_write: boolean; previous_targets: string };
+
+export type ProgressInput = {
+  review_date: string;
+  present: string[];
+  work_reviewed: string;
+  progress: string;
+  guidance: string;
+  targets: string;
+  action_on_previous: string;
+  remarks: string;
+  next_review_date: string | null;
+};
+
+export type TeamNote = { id: string; body: string; visibility: "staff" | "team"; pinned: boolean; author: string | null; mine: boolean; created_at: string; updated_at: string };
+export type TeamNotes = { notes: TeamNote[]; can_write_staff: boolean; can_write_team: boolean };
+
+export type SubmissionVersion = {
+  id: string;
+  version: number;
+  file_id: string | null;
+  file_name: string | null;
+  file_size: number | null;
+  url: string | null;
+  note: string | null;
+  submitted_by: string | null;
+  submitted_at: string;
+  late: boolean;
+  status: "submitted" | "accepted" | "returned" | "rejected";
+  review_remark: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  resubmit_until: string | null;
+};
+
+export type TeamSlot = {
+  id: string;
+  kind: string;
+  title: string;
+  instructions: string;
+  required: boolean;
+  accepts: "file" | "url" | "both";
+  allowed_types: string[];
+  due_at: string | null;
+  late_allowed: boolean;
+  overdue: boolean;
+  versions: SubmissionVersion[];
+};
+
+export type TeamSubmissions = { phases: { id: string; code: string; name: string; state: string; slots: TeamSlot[] }[]; can_upload: boolean; can_review: boolean };
+
+export type RejectionBanner = { id: string; team_id: string; team_code: string; label: string; remark: string; rejected_by: string; rejected_at: string };
+
+export type Timeline = {
+  rejections: { id: string; label: string; remark: string; rejected_at: string; seen: boolean }[];
+  events: { at: string; action: string; actor: string; role: string | null; after: Record<string, unknown>; reason: string | null }[];
+};
+
+export type PhaseItem = { id: string; code: string; name: string; state: string; opens_at: string | null; closes_at: string | null };
+export type SlotItem = {
+  id: string;
+  phase_id: string;
+  kind: string;
+  title: string;
+  instructions: string;
+  required: boolean;
+  accepts: "file" | "url" | "both";
+  allowed_types: string[];
+  due_at: string | null;
+  late_allowed: boolean;
+};
+export type ProposalQueueItem = { proposal_id: string; team_id: string; team_code: string; title: string; version: number; step: string; submitted_at: string | null };

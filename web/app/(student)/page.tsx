@@ -2,6 +2,7 @@
 
 import { ClipboardList, Users } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { RejectionBanner } from "@/components/RejectionBanner";
 import { SignedIn } from "@/components/SignedIn";
 import Link from "next/link";
 import { Loading, Notice } from "@/components/ui/Notice";
@@ -29,6 +30,7 @@ function StudentHome() {
   const details = [person.department, person.section && `Section ${person.section}`, person.roll_no && `Roll ${person.roll_no}`].filter(Boolean);
   return (
     <>
+      <RejectionBanner />
       <PageHeader eyebrow="Your projects" title={`Hi ${firstName}`} description={details.join(" · ")} />
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <Panel title="To do" id="todo">

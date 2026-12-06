@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { CalendarRange, FileSpreadsheet, GitPullRequestArrow, Grid3x3, History, House, Landmark, Lightbulb, LogOut, Menu, Settings, Shuffle, UserRound, Users, UsersRound, X, type LucideIcon } from "lucide-react";
+import { CalendarClock, CalendarRange, FileSpreadsheet, GitPullRequestArrow, Grid3x3, History, House, Landmark, Lightbulb, LogOut, Menu, Settings, Shuffle, UserRound, Users, UsersRound, X, type LucideIcon } from "lucide-react";
 import type { Me, Role, RoleName } from "@/lib/api/types";
 import { useAuth, useMe } from "@/lib/auth/AuthProvider";
 import { rememberRole, rememberedRole, roleLabel } from "@/lib/roles";
@@ -142,6 +142,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/staff/log/", label: "Activity log", Icon: History, roles: ["super_admin", "dean", "dept_admin", "project_coordinator"] },
       { href: "/staff/programmes/", label: "Programmes", Icon: CalendarRange, roles: ["super_admin", "dean", "dept_admin", "project_coordinator"] },
+      { href: "/staff/phases/", label: "Phases and submissions", Icon: CalendarClock, roles: ["super_admin", "dept_admin", "project_coordinator"] },
       { href: "/staff/settings/", label: "Settings", Icon: Settings, roles: ["super_admin"] },
     ],
   },

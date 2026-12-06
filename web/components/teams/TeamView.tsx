@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronLeft, Crown, Plus, Search, UserMinus } from "lucide-react";
 import { ContactCard } from "@/components/ContactCard";
 import { ChangeRequests } from "./ChangeRequests";
 import { PreferencesPanel } from "./PreferencesPanel";
+import { NotesTab, ProgressTab, SubmissionsTab, TimelineTab } from "./MonitoringTabs";
+import { ProposalTab } from "./ProposalTab";
+import { RejectionBanner } from "@/components/RejectionBanner";
 import { LogEntries } from "@/components/LogEntries";
 import { useReason } from "@/components/useReason";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -45,6 +48,7 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
     setDone(message);
   };
   const status = TEAM_STATUS[team.status];
+  const [tab, setTab] = useTab();
   const supervisor = team.mentor_details.find((mentor) => mentor.kind === "supervisor");
   return (
     <>
@@ -78,6 +82,14 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
           )
         }
       />
+      {area === "student" && <RejectionBanner teamId={team.id} />}
+      <TeamTabs tab={tab} onTab={setTab} />
+      {tab === "proposal" && <ProposalTab team={team} />}
+      {tab === "progress" && <ProgressTab team={team} area={area} />}
+      {tab === "submissions" && <SubmissionsTab team={team} />}
+      {tab === "notes" && <NotesTab team={team} />}
+      {tab === "timeline" && <TimelineTab team={team} />}
+      {tab === "overview" && (
       <div className="space-y-6">
         <div aria-live="polite">{done && <Notice tone="success">{done}</Notice>}</div>
         {!team.bank_entry && team.status === "forming" && (
@@ -233,6 +245,7 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
         )}
         {area === "staff" && <History team={team} />}
       </div>
+      )}
       {dialog}
     </>
   );
@@ -569,5 +582,55 @@ function History({ team }: { team: TeamDetail }) {
       {log.loading && !log.data && <Loading />}
       {log.data && (log.data.items.length ? <LogEntries entries={log.data.items} /> : <p className="rounded-2xl bg-white p-4 text-sm text-muted ring-1 ring-line">Nothing recorded yet.</p>)}
     </section>
+  );
+}
+
+const TABS = [
+  { key: "overview", label: "Overview" },
+  { key: "proposal", label: "Proposal" },
+  { key: "progress", label: "Progress" },
+  { key: "submissions", label: "Submissions" },
+  { key: "notes", label: "Notes" },
+  { key: "timeline", label: "Timeline" },
+] as const;
+type TabKey = (typeof TABS)[number]["key"];
+
+/** The open tab follows the address (#proposal, #progress…), so a notification can open the right one. */
+function useTab(): [TabKey, (tab: TabKey) => void] {
+  const [tab, setTabState] = useState<TabKey>("overview");
+  useEffect(() => {
+    const read = () => {
+      const hash = window.location.hash.replace("#", "");
+      setTabState(TABS.some((item) => item.key === hash) ? (hash as TabKey) : "overview");
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+  const setTab = (next: TabKey) => {
+    window.history.replaceState(null, "", next === "overview" ? window.location.pathname + window.location.search : `#${next}`);
+    setTabState(next);
+  };
+  return [tab, setTab];
+}
+
+function TeamTabs({ tab, onTab }: { tab: TabKey; onTab: (tab: TabKey) => void }) {
+  return (
+    <nav aria-label="Team" className="-mt-2 mb-6 overflow-x-auto">
+      <ul className="flex min-w-max gap-1 border-b border-line">
+        {TABS.map((item) => (
+          <li key={item.key}>
+            <button
+              type="button"
+              aria-current={tab === item.key ? "page" : undefined}
+              onClick={() => onTab(item.key)}
+              className={`-mb-px inline-flex min-h-11 items-end border-b-2 px-3 pb-3 text-sm font-semibold transition-colors ${tab === item.key ? "border-brand-500 text-ink" : "border-transparent text-muted hover:text-ink"}`}
+            >
+              {item.label}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
