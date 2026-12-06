@@ -148,6 +148,19 @@ Rules:
 
 ---
 
+As built (steps 4-6, 8):
+- Migrations `0004_teams` (team, team_member with one live team per student per programme, team_mentor with one
+  supervisor at a time; similarity_override's team key) and `0005_notifications` (the job id is kept without a foreign
+  key: the worker clears finished jobs after 30 days).
+- Mentors get a `mentor` role on the team; ending or replacing them revokes it. Class coordinators see their sections'
+  teams; mentors and committee members their own (`teams.view`). Contacts on the team page: the team itself, and staff
+  with `people.contacts` on it; views logged once per viewer per team per day.
+- Teams import (form, allocate, assign in one sheet; re-import skips exact teams; undo while untouched).
+- Notifications: team formed, member added or removed, mentor assigned, project allocated, bank decisions to the
+  proposer, recommended Mini topics to the department's Deans. Each also queues an email. The person who made the change
+  is not notified. Change requests (step 7) add theirs.
+- Students can read the bank idea allocated to their own team.
+
 ## Tests
 - Bank: required fields, similarity warning and override, outside-source review gate, retire.
 - Teams: one team per programme per student (DB constraint), size limits, Mini size exception.

@@ -358,3 +358,8 @@ export type SectionGrid = {
   section: string;
   students: { id: string; name: string; roll_no: string | null; active: boolean; mini: GridTeam | null; major: GridTeam | null }[];
 };
+
+// ---------- Notifications (Phase 2 step 8) ----------
+
+export type NotificationItem = { id: string; kind: string; title: string; body: string; link: string | null; read_at: string | null; created_at: string };
+export type NotificationPage = { items: NotificationItem[]; total: number; unread: number };

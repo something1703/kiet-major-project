@@ -3,6 +3,7 @@
 from ..db import Base
 from .academics import AcademicTerm, Batch, Committee, Department, ProgrammeRun, Section
 from .bank import BankEntry, BankTag, SimilarityOverride
+from .notifications import Notification
 from .people import PERSON_KINDS, ROLES, SCOPE_TYPES, Person, RoleAssignment
 from .platform import AppSetting, AuditLog, FeatureFlag, File, ImportBatch, Job, LogAnchor, RateLimit
 from .programmes import PENALTY_KINDS, PenaltyRule
@@ -30,6 +31,7 @@ __all__ = [
     "ImportBatch",
     "Job",
     "LogAnchor",
+    "Notification",
     "PenaltyRule",
     "Person",
     "ProgrammeRun",

@@ -38,7 +38,7 @@ from ..models import (
     TeamMentor,
 )
 from ..permissions import Grant, Principal, Target
-from . import audit
+from . import audit, notifications
 from .bank import similarity_threshold
 
 LIVE = ("forming", "active")
@@ -268,6 +268,7 @@ def create(
     _flush_members(db)
     _derive_interdisciplinary(db, team)
     db.flush()
+    _tell_team(db, principal, team, "team.formed", f"You are in team {team.code}", f"{run.name}. Your team page shows your teammates.")
     audit.record(
         db,
         principal.audit_actor(grant),
@@ -288,6 +289,28 @@ def create(
     if commit:
         db.commit()
     return team
+
+
+def _tell(db: Session, principal: Principal, people: list[uuid.UUID], team: Team, kind: str, title: str, body: str | None) -> None:
+    notifications.notify(
+        db,
+        people,
+        kind=kind,
+        key=f"{kind}:{team.id}:{datetime.now(UTC).isoformat()}",
+        title=title,
+        body=body or "",
+        student_link=f"/team/?id={team.id}",
+        staff_link=f"/staff/team/?id={team.id}",
+        skip=principal.person_id,
+    )
+
+
+def _tell_team(db: Session, principal: Principal, team: Team, kind: str, title: str, body: str, *, mentors: bool = False) -> None:
+    """The team's current students (and, with mentors=True, its mentors)."""
+    people = list(db.scalars(select(TeamMember.person_id).where(TeamMember.team_id == team.id, TeamMember.left_at.is_(None))))
+    if mentors:
+        people += list(db.scalars(select(TeamMentor.person_id).where(TeamMentor.team_id == team.id, TeamMentor.to_at.is_(None))))
+    _tell(db, principal, people, team, kind, title, body)
 
 
 def _flush_members(db: Session) -> None:
@@ -358,6 +381,7 @@ def add_member(
     _flush_members(db)
     _derive_interdisciplinary(db, team)
     db.flush()
+    _tell(db, principal, [person.id], team, "team.member.add", f"You were added to team {team.code}", reason)
     _log(db, grant, principal, team, "team.member.add", {}, {"member": person.name, "roll_no": person.roll_no}, reason)
     db.commit()
     return team
@@ -388,6 +412,7 @@ def remove_member(db: Session, principal: Principal, team_id: uuid.UUID, person_
     _derive_interdisciplinary(db, team)
     name = db.scalar(select(Person.name).where(Person.id == person_id))
     db.flush()
+    _tell(db, principal, [person_id], team, "team.member.remove", f"You were removed from team {team.code}", reason)
     _log(db, grant, principal, team, "team.member.remove", {"member": name}, {}, reason)
     db.commit()
     return team
@@ -462,6 +487,16 @@ def assign_mentor(
     db.flush()
     db.add(TeamMentor(id=uuid7(), team_id=team.id, person_id=person.id, kind=kind, role_assignment_id=role.id, contribution=contribution))
     db.flush()
+    _tell(
+        db,
+        principal,
+        [person.id],
+        team,
+        "team.mentor.assign",
+        f"You now mentor team {team.code}",
+        team.title or "No project allocated yet.",
+    )
+    _tell_team(db, principal, team, "team.mentor", f"{person.name} is your team's {kind.replace('_', '-')}", team.title or "")
     _log(db, grant, principal, team, "team.mentor.assign", before, {kind: person.name, "contribution": contribution}, reason)
     if commit:
         db.commit()
@@ -851,6 +886,7 @@ def allocate(
             )
         )
     db.flush()
+    _tell_team(db, principal, team, "team.allocated", f"Your project: {entry.title}", f"Team {team.code}, {entry.code}.", mentors=True)
     _log(
         db,
         grant,

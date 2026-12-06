@@ -261,3 +261,13 @@ def test_class_coordinators_see_their_section_grid(client, make, school):
     assert client.get(f"/api/teams/{team['id']}", headers=bearer(class_coordinator)).status_code == 200
     other = make.section(department, year=2023)
     assert client.get(f"/api/teams/sections/{other.id}", headers=bearer(class_coordinator)).status_code == 403
+
+
+def test_students_read_the_idea_allocated_to_their_team(client, make, school):
+    department, _, run, coordinator, students = school
+    team = form(client, coordinator, run, students[:2]).json()
+    entry = approved_entry(make, department)
+    assert client.get(f"/api/bank/{entry.id}", headers=bearer(students[0])).status_code == 404
+    client.post(f"/api/teams/{team['id']}/allocate", json={"bank_entry_id": str(entry.id)}, headers=bearer(coordinator))
+    assert client.get(f"/api/bank/{entry.id}", headers=bearer(students[0])).status_code == 200
+    assert client.get(f"/api/bank/{entry.id}", headers=bearer(students[3])).status_code == 404

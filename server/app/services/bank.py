@@ -27,11 +27,11 @@ from sqlalchemy.orm import Session
 from .. import permissions
 from ..errors import ApiError
 from ..ids import uuid7
-from ..models import AppSetting, BankEntry, BankTag, Committee, Department, Person, ProgrammeRun, SimilarityOverride, Team
+from ..models import AppSetting, BankEntry, BankTag, Committee, Department, Person, ProgrammeRun, SimilarityOverride, Team, TeamMember
 from ..models.bank import OUTSIDE_SOURCES
 from ..permissions import Principal, Target
 from ..schemas.bank import BankCreateInput, BankFields
-from . import audit
+from . import audit, notifications
 from . import settings as app_settings
 
 THRESHOLD_KEY = "bank.similarity_threshold"
@@ -152,7 +152,14 @@ def _student_programmes(db: Session, principal: Principal) -> list[str]:
 def visible_to(db: Session, principal: Principal) -> ColumnElement[bool]:
     mine = BankEntry.proposed_by == principal.person_id
     if principal.kind == "student":
-        conditions = [mine]
+        # Their own proposals, and the project allocated to a team they are in.
+        own_team = exists().where(
+            Team.bank_entry_id == BankEntry.id,
+            TeamMember.team_id == Team.id,
+            TeamMember.person_id == principal.person_id,
+            TeamMember.left_at.is_(None),
+        )
+        conditions = [mine, own_team]
         programmes = _student_programmes(db, principal) if app_settings.flag_enabled(db, "bank.student_preferences") else []
         if programmes and principal.department_id is not None:
             conditions.append(
@@ -493,6 +500,7 @@ def review(db: Session, principal: Principal, entry_id: uuid.UUID, decision: str
     entry.reviewed_by = principal.person_id
     entry.reviewed_at = now
     db.flush()
+    _notify_review(db, principal, entry, action, remark)
     audit.record(
         db,
         principal.audit_actor(grant),
@@ -506,6 +514,39 @@ def review(db: Session, principal: Principal, entry_id: uuid.UUID, decision: str
     )
     db.commit()
     return entry
+
+
+def _notify_review(db: Session, principal: Principal, entry: BankEntry, action: str, remark: str | None) -> None:
+    """The proposer hears every decision; for a recommended Mini topic, the department's Deans hear it is their turn."""
+    words = {
+        "bank.approve": "was approved",
+        "bank.return": "was returned to you",
+        "bank.reject": "was rejected",
+        "bank.recommend": "was recommended to the Dean",
+    }
+    key = f"{action}:{entry.id}:{entry.reviewed_at.isoformat() if entry.reviewed_at else ''}"
+    notifications.notify(
+        db,
+        [entry.proposed_by],
+        kind=action,
+        key=key,
+        title=f"{entry.code} {words[action]}",
+        body=f"{entry.title}" + (f"\n\nRemark: {remark}" if remark else ""),
+        student_link=f"/bank/entry/?id={entry.id}",
+        staff_link=f"/staff/bank/entry/?id={entry.id}",
+        skip=principal.person_id,
+    )
+    if action == "bank.recommend":
+        notifications.notify(
+            db,
+            notifications.holders(db, "dean", "department", entry.department_id),
+            kind="bank.dean_step",
+            key=f"bank.dean_step:{entry.id}:{entry.recommended_at.isoformat() if entry.recommended_at else ''}",
+            title=f"A student topic needs your approval: {entry.code}",
+            body=entry.title,
+            staff_link=f"/staff/bank/entry/?id={entry.id}",
+            skip=principal.person_id,
+        )
 
 
 def _approve(

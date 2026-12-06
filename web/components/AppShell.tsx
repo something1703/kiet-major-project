@@ -7,6 +7,7 @@ import { CalendarRange, FileSpreadsheet, Grid3x3, History, House, Landmark, Ligh
 import type { Me, Role, RoleName } from "@/lib/api/types";
 import { useAuth, useMe } from "@/lib/auth/AuthProvider";
 import { rememberRole, rememberedRole, roleLabel } from "@/lib/roles";
+import { Bell } from "./Bell";
 import { KietLogo, Wordmark } from "./Brand";
 
 const ActiveRoleContext = createContext<Role | null>(null);
@@ -51,6 +52,7 @@ function StudentShell({ me, children }: { me: Me; children: ReactNode }) {
             <Wordmark className="hidden min-[400px]:inline" />
           </Link>
           <div className="flex items-center gap-3">
+            <Bell href="/notifications/" />
             <span className="hidden max-w-56 truncate text-sm text-muted md:block">{me.person.email}</span>
             <button type="button" onClick={signOut} className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-navy-900 transition hover:bg-surface">
               <LogOut aria-hidden="true" className="size-4" />
@@ -240,9 +242,12 @@ function StaffShell({ me, children }: { me: Me; children: ReactNode }) {
             <Link href="/staff/" className="block rounded-2xl bg-white px-3 py-2.5" aria-label="KIET Projects staff home">
               <KietLogo className="h-9 w-auto" priority />
             </Link>
-            <div className="mt-5 px-2">
-              <Wordmark light />
-              <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/45">Staff</p>
+            <div className="mt-5 flex items-start justify-between gap-2 px-2">
+              <div>
+                <Wordmark light />
+                <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/45">Staff</p>
+              </div>
+              <Bell href="/staff/notifications/" light />
             </div>
           </div>
           <nav aria-label="Staff" className="sidebar-scroll mt-6 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
@@ -259,6 +264,8 @@ function StaffShell({ me, children }: { me: Me; children: ReactNode }) {
             <Link href="/staff/" onClick={() => setMenuOpen(false)} aria-label="KIET Projects staff home">
               <Wordmark light />
             </Link>
+            <div className="flex items-center">
+            <Bell href="/staff/notifications/" light />
             <button
               type="button"
               onClick={() => setMenuOpen((open) => !open)}
@@ -269,6 +276,7 @@ function StaffShell({ me, children }: { me: Me; children: ReactNode }) {
             >
               {menuOpen ? <X aria-hidden="true" className="size-5" /> : <Menu aria-hidden="true" className="size-5" />}
             </button>
+            </div>
           </div>
           <div id="staff-menu" hidden={!menuOpen} className="max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-t border-white/10 px-4 pb-5 pt-3">
             <nav aria-label="Staff">
