@@ -363,3 +363,40 @@ export type SectionGrid = {
 
 export type NotificationItem = { id: string; kind: string; title: string; body: string; link: string | null; read_at: string | null; created_at: string };
 export type NotificationPage = { items: NotificationItem[]; total: number; unread: number };
+
+// ---------- Change requests (Phase 2 step 7) ----------
+
+export type ChangeKind = "project" | "title" | "members" | "mentor";
+
+export type ChangeRequest = {
+  id: string;
+  team_id: string;
+  team_code: string;
+  kind: ChangeKind;
+  payload: Record<string, unknown>;
+  reason: string;
+  requested_by: string | null;
+  status: "pending" | "approved" | "rejected" | "applied" | "withdrawn";
+  created_at: string;
+  steps: { step_no: number; role: string; decided_by: string | null; decision: string | null; remark: string | null; decided_at: string | null; current: boolean }[];
+  semester_at_decision: number | null;
+  penalty_percent: string | null;
+  penalty_if_approved_today: string | null;
+  exempted: boolean;
+  exemption_reason: string | null;
+  applied_by: string | null;
+  applied_at: string | null;
+  can_decide: boolean;
+  decisions: ("recommend" | "approve" | "reject")[];
+  can_exempt: boolean;
+  can_apply: boolean;
+  can_withdraw: boolean;
+};
+
+export type TeamChanges = {
+  requests: ChangeRequest[];
+  penalties: { id: string; percent: string; active: boolean; change_request_id: string | null; waived_reason: string | null; created_at: string }[];
+  can_raise: boolean;
+  penalty_preview: Record<ChangeKind, { semester: number; percent: string | null; switch_on: boolean }>;
+  can_waive: boolean;
+};

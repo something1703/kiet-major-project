@@ -16,3 +16,15 @@ export const INTERDISCIPLINARY: Record<InterdisciplinaryType, string> = {
 };
 
 export const MENTOR_KIND = { supervisor: "Supervisor", co_supervisor: "Co-supervisor" } as const;
+
+export const CHANGE_KIND = { project: "Change of project", title: "Change of title", members: "Change of members", mentor: "Change of supervisor" } as const;
+
+export const CHANGE_STATUS = {
+  pending: { label: "Being decided", tone: "sky" },
+  approved: { label: "Approved, to be applied", tone: "orange" },
+  rejected: { label: "Rejected", tone: "red" },
+  applied: { label: "Done", tone: "green" },
+  withdrawn: { label: "Withdrawn", tone: "slate" },
+} as const;
+
+export const DECISION_WORDS: Record<string, string> = { recommend: "Recommended", approve: "Approved", reject: "Rejected" };

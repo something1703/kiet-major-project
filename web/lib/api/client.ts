@@ -5,6 +5,9 @@
 
 import { clearSession, getSession } from "../auth/session";
 import type {
+  ChangeKind,
+  ChangeRequest,
+  TeamChanges,
   NotificationPage,
   SectionGrid,
   EligibleStudent,
@@ -185,6 +188,15 @@ export const api = {
     request<Committee>("PATCH", `/committees/${encodeURIComponent(id)}`, input),
   teams: (filters: TeamFilters = {}) => request<TeamPage>("GET", `/teams${query(filters)}`),
   team: (id: string) => request<TeamDetail>("GET", `/teams/${encodeURIComponent(id)}`),
+  teamChanges: (team: string) => request<TeamChanges>("GET", `/teams/${encodeURIComponent(team)}/changes`),
+  raiseChange: (team: string, kind: ChangeKind, payload: Record<string, unknown>, reason: string) =>
+    request<ChangeRequest>("POST", `/teams/${encodeURIComponent(team)}/change-requests`, { kind, payload, reason }),
+  decideChange: (id: string, input: { decision: string; remark?: string | null; exempt?: boolean; exemption_reason?: string | null }) =>
+    request<ChangeRequest>("POST", `/change-requests/${encodeURIComponent(id)}/decide`, input),
+  withdrawChange: (id: string) => request<ChangeRequest>("POST", `/change-requests/${encodeURIComponent(id)}/withdraw`),
+  applyChange: (id: string) => request<ChangeRequest>("POST", `/change-requests/${encodeURIComponent(id)}/apply`),
+  waitingChanges: () => request<ChangeRequest[]>("GET", "/change-requests/waiting"),
+  waivePenalty: (id: string, reason: string) => request<unknown>("POST", `/penalties/${encodeURIComponent(id)}/waive`, { reason }),
   notifications: (filters: { unread_only?: boolean; limit?: number; offset?: number } = {}) =>
     request<NotificationPage>("GET", `/notifications${query(filters)}`),
   unreadNotifications: () => request<{ unread: number }>("GET", "/notifications/unread"),

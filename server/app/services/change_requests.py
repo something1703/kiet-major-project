@@ -172,11 +172,15 @@ def _check_payload(db: Session, team: Team, kind: str, payload: dict[str, Any]) 
     """The change, checked now (and again when it is applied), with names for the people reading it."""
     run = db.get(ProgrammeRun, team.programme_run_id)
     if kind == "project":
-        try:
-            entry_id = uuid.UUID(str(payload.get("bank_entry_id")))
-        except ValueError as exc:
-            raise ApiError("Choose the approved idea you want instead.", 422) from exc
-        entry = db.get(BankEntry, entry_id)
+        # By id from the catalogue, or by the code the coordinator gave the students (they may not browse the bank).
+        code = str(payload.get("bank_code") or "").strip().upper()
+        if code:
+            entry = db.scalar(select(BankEntry).where(BankEntry.code == code))
+        else:
+            try:
+                entry = db.get(BankEntry, uuid.UUID(str(payload.get("bank_entry_id"))))
+            except ValueError as exc:
+                raise ApiError("Give the Project Bank code of the idea you want instead.", 422) from exc
         if entry is None or entry.status != "approved" or entry.programme != team.programme:
             raise ApiError("Choose an approved idea of your programme from the Project Bank.", 422)
         if entry.department_id != team.department_id and team.department_id not in (entry.participating_departments or []):

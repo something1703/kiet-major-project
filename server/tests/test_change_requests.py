@@ -153,3 +153,12 @@ def test_member_changes_swap_students(client, setup):
     assert client.post(f"{url}/apply", headers=bearer(s["coordinator"])).status_code == 200
     members = {m["name"] for m in client.get(f"/api/teams/{team['id']}", headers=bearer(s["coordinator"])).json()["member_details"]}
     assert students[3].name in members and leaving.name not in members
+
+
+def test_a_project_change_may_name_the_idea_by_its_code(client, make, setup):
+    s = setup
+    other = approved_entry(make, s["department"])
+    body = {"kind": "project", "payload": {"bank_code": other.code.lower()}, "reason": REASON}
+    raised = client.post(f"/api/teams/{s['team']['id']}/change-requests", json=body, headers=bearer(s["students"][0]))
+    assert raised.status_code == 201, raised.text
+    assert raised.json()["payload"]["code"] == other.code

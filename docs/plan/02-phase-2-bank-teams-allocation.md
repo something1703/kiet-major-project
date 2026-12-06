@@ -160,6 +160,15 @@ As built (steps 4-6, 8):
   proposer, recommended Mini topics to the department's Deans. Each also queues an email. The person who made the change
   is not notified. Change requests (step 7) add theirs.
 - Students can read the bank idea allocated to their own team.
+- Change requests (step 7): migration `0006_change_requests`; the chain is Major supervisor → coordinator or HOD →
+  `change_request.final_approver_role` (default Dean), Mini committee → `change_request.mini_final_role` (default
+  coordinator), both policy values. Only the supervisor (not a co-supervisor) decides step 2; requesters never decide.
+  One open request per kind per team. Students may name a new project by its bank code. The penalty is fixed at the
+  final approval from the semester that day; the final approver may exempt it (`penalties.waive`). The coordinator
+  applies the change through the team service in one transaction, creating the penalty row. Team page section
+  "Change requests" (ask, steps, decide, apply, withdraw, penalties and waiving); `/staff/change-requests/` lists what
+  waits for the reader. Direct admin changes stay penalty-free (C22 default).
+- Not built yet: team preferences and "suggest allocation" (optional, behind `bank.student_preferences`).
 
 ## Tests
 - Bank: required fields, similarity warning and override, outside-source review gate, retire.
