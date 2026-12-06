@@ -2,6 +2,7 @@
 
 from ..db import Base
 from .academics import AcademicTerm, Batch, Committee, Department, ProgrammeRun, Section
+from .assessment import ASSESSOR_KINDS, BAND_LEVELS, Band, Component, Criterion, OutcomeRule, PhaseTemplate
 from .bank import BankEntry, BankTag, SimilarityOverride
 from .changes import CHANGE_KINDS, CHANGE_STATUSES, ChangeRequest, ChangeRequestStep, Penalty
 from .mentoring import (
@@ -25,6 +26,8 @@ from .programmes import PENALTY_KINDS, PenaltyRule
 from .teams import INTERDISCIPLINARY_TYPES, MENTOR_KINDS, TEAM_STATUSES, BankPreference, Team, TeamMember, TeamMentor
 
 __all__ = [
+    "ASSESSOR_KINDS",
+    "BAND_LEVELS",
     "CHANGE_KINDS",
     "CHANGE_STATUSES",
     "INTERDISCIPLINARY_TYPES",
@@ -40,6 +43,7 @@ __all__ = [
     "AcademicTerm",
     "AppSetting",
     "AuditLog",
+    "Band",
     "BankEntry",
     "BankPreference",
     "BankTag",
@@ -48,6 +52,8 @@ __all__ = [
     "ChangeRequest",
     "ChangeRequestStep",
     "Committee",
+    "Component",
+    "Criterion",
     "Department",
     "FeatureFlag",
     "File",
@@ -56,10 +62,12 @@ __all__ = [
     "LogAnchor",
     "Note",
     "Notification",
+    "OutcomeRule",
     "Penalty",
     "PenaltyRule",
     "Person",
     "Phase",
+    "PhaseTemplate",
     "ProgrammeRun",
     "ProgressEntry",
     "Proposal",
