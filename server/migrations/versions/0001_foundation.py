@@ -279,7 +279,8 @@ def upgrade() -> None:
     op.execute("CREATE SEQUENCE audit_log_id_seq AS bigint")
     op.create_table(
         "audit_log",
-        sa.Column("id", sa.BigInteger(), nullable=False),
+        # No default (autoincrement=False stops SQLAlchemy making it a BIGSERIAL): the chain trigger sets the id.
+        sa.Column("id", sa.BigInteger(), autoincrement=False, nullable=False),
         sa.Column("at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("actor_id", sa.Uuid(), nullable=True),
         sa.Column("actor_label", sa.Text(), nullable=False),

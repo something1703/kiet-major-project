@@ -14,9 +14,10 @@ authority), C11 (Mini → Major extension), C12 (external mentors), C16 (data so
 ## Step 1 — Programme runs and settings
 - Settings screens (super admin): Programme runs per batch (Mini/Major, team min/max/preferred, penalty switches),
   Penalty rules (seeded 5/10/15), Committees (Mini: department, domain, members).
-- Migration `0002_programmes_bank_teams`: `penalty_rule`, `bank_entry`, `bank_tag`, `similarity_override`, `team`,
-  `team_member`, `team_mentor`, `bank_preference`, `change_request`, `change_request_step`, `penalty`, `notification`.
-  (`programme_run` and `committee` already exist from `0001_foundation`.)
+- Migrations, one per change (CLAUDE.md): `0002_project_bank` (`bank_entry`, `bank_tag`, `similarity_override`, and the
+  setting `bank.similarity_threshold` = 0.6), then the teams, preferences, change-request, penalty and notification
+  tables in their own migrations as their steps arrive. (`programme_run` and `committee` already exist from
+  `0001_foundation`.)
 
 ## Step 2 — Project Bank
 API:
@@ -38,6 +39,17 @@ Rules:
   department (§6).
 - Similarity ≥ 0.6 shows the matches; submitting anyway needs a reason → `similarity_override`.
 - `max_teams` per entry (default 1).
+
+As built (step 2):
+- Codes are `BANK-<department code>-<nnnn>`, numbered per department under a lock on the department row.
+- Tags (§6.10 identification) are derived from source, category, interdisciplinary and SDGs on every save.
+- The repeat check compares the title with every earlier entry that is not a draft (pg_trgm `%` with the setting
+  `bank.similarity_threshold`). The proposer sends a similar title with a justification of at least 30 characters
+  (`similarity_reason`); approving it needs `bank.override_similarity` and records one `similarity_override` row per
+  match. Committee members review but do not override.
+- Returning or rejecting needs a remark of at least 10 characters. A change by anyone but the proposer of a draft or
+  returned entry needs a reason (logged). Rejected and retired entries are not edited.
+- Mini student topics: recommended first, then approved by the Dean (roles-and-permissions §3).
 
 Screens: Bank list (cards on phone, table on desktop), entry page, create/edit form in sections, review queue for
 reviewers, similarity panel, import wizard. Students see approved entries of their programme as a catalogue (if the

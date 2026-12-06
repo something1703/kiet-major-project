@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
-from sqlalchemy import ColumnElement, false, or_, true
+from sqlalchemy import ColumnElement, and_, false, or_, true
 
 from .errors import ApiError
 from .services import audit
@@ -24,9 +24,13 @@ from .services import audit
 class Reach(Enum):
     EVERYWHERE = "everywhere"
     SCOPE = "scope"
+    # For a kind of person rather than a role ("faculty", "student"): their own department only.
+    OWN_DEPARTMENT = "own_department"
 
 
-EVERYWHERE, SCOPE = Reach.EVERYWHERE, Reach.SCOPE
+EVERYWHERE, SCOPE, OWN_DEPARTMENT = Reach.EVERYWHERE, Reach.SCOPE, Reach.OWN_DEPARTMENT
+# Rule keys that are kinds of person, not roles: they apply through person.kind, without a role assignment.
+KINDS = ("faculty", "student")
 
 
 @dataclass(frozen=True)
@@ -96,6 +100,22 @@ RULES: dict[str, dict[str, Reach]] = {
     "people.import": {"super_admin": EVERYWHERE, "dept_admin": SCOPE},
     "roles.assign": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
     "settings.edit": {"super_admin": EVERYWHERE},
+    # Project Bank (Phase 2). Any faculty member may propose an idea for their own department, and a student may draft a
+    # student-proposed entry for theirs (the service makes it source "student"); departments review.
+    "bank.create": {
+        "super_admin": EVERYWHERE,
+        "dean": SCOPE,
+        "dept_admin": SCOPE,
+        "project_coordinator": SCOPE,
+        "mentor": SCOPE,
+        "committee_member": SCOPE,
+        "faculty": OWN_DEPARTMENT,
+        "student": OWN_DEPARTMENT,
+    },
+    # Committee members review through their committee: a Mini steering committee its pool, the Department Project
+    # Committee the student-proposed Major entries (§6.6). The service puts those committees into the target.
+    "bank.review": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE, "committee_member": SCOPE},
+    "bank.override_similarity": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
     "log.view": {
         "super_admin": EVERYWHERE,
         "dean": SCOPE,
@@ -148,6 +168,12 @@ def granting(principal: Principal, action: str, target: Target = ANYTHING) -> Gr
     if principal.read_only and action not in READ_ACTIONS:
         return None
     allowed: list[tuple[int, Grant]] = []
+    if (
+        rule.get(principal.kind) is OWN_DEPARTMENT
+        and principal.department_id is not None
+        and target.department_id == principal.department_id
+    ):
+        allowed.append((2, Grant(None, principal.kind, "department", str(principal.department_id))))
     for grant in principal.grants:
         reach = rule.get(grant.role)
         if reach is None:
@@ -159,6 +185,15 @@ def granting(principal: Principal, action: str, target: Target = ANYTHING) -> Gr
         elif covers(grant, target):
             allowed.append((1, grant))
     return min(allowed, key=lambda pair: pair[0])[1] if allowed else None
+
+
+def covering_grants(principal: Principal, action: str, target: Target = ANYTHING) -> list[Grant]:
+    """Every role grant that allows the action on the target (not the kind's own-department reach). For two-step decisions
+    that depend on which role decides, e.g. a Mini student topic: the committee recommends, the Dean approves."""
+    rule = RULES[action]
+    if principal.read_only and action not in READ_ACTIONS:
+        return []
+    return [grant for grant in principal.grants if grant.role in rule and (rule[grant.role] is EVERYWHERE or covers(grant, target))]
 
 
 def can(principal: Principal, action: str, target: Target = ANYTHING) -> bool:
@@ -180,6 +215,8 @@ def has_any(principal: Principal, action: str) -> bool:
     rule = RULES[action]
     if principal.read_only and action not in READ_ACTIONS:
         return False
+    if rule.get(principal.kind) is OWN_DEPARTMENT and principal.department_id is not None:
+        return True
     return any(grant.role in rule for grant in principal.grants)
 
 
@@ -211,25 +248,32 @@ def scope_filter(
     *,
     department: Any = None,
     section: Any = None,
+    programme: Any = None,
     extra: dict[str, Any] | None = None,
 ) -> ColumnElement[bool]:
     """A WHERE condition for lists: rows the principal may see for this action. Pass the columns that carry the scope,
     e.g. scope_filter(p, "people.view", department=Person.department_id, section=Person.section_id). `extra` maps other
-    scope types ("team", "committee") to a function of the scope id that returns a condition."""
+    scope types ("team", "committee") to a function of the scope id that returns a condition. With `programme`, a grant
+    limited to one programme (Major or Mini) covers only rows of that programme, as covers() does."""
     rule = RULES[action]
     if principal.read_only and action not in READ_ACTIONS:
         return false()
     conditions: list[ColumnElement[bool]] = []
+    if rule.get(principal.kind) is OWN_DEPARTMENT and principal.department_id is not None and department is not None:
+        conditions.append(department == principal.department_id)
     for grant in principal.grants:
         reach = rule.get(grant.role)
         if reach is None:
             continue
         if reach is EVERYWHERE:
             return true()
+        condition: ColumnElement[bool] | None = None
         if grant.scope_type == "department" and department is not None and grant.scope_id is not None:
-            conditions.append(department == int(grant.scope_id))
+            condition = department == int(grant.scope_id)
         elif grant.scope_type == "section" and section is not None and grant.scope_id is not None:
-            conditions.append(section == uuid.UUID(grant.scope_id))
+            condition = section == uuid.UUID(grant.scope_id)
         elif extra and grant.scope_type in extra and grant.scope_id is not None:
-            conditions.append(extra[grant.scope_type](grant.scope_id))
+            condition = extra[grant.scope_type](grant.scope_id)
+        if condition is not None:
+            conditions.append(and_(condition, programme == grant.programme) if grant.programme and programme is not None else condition)
     return or_(*conditions) if conditions else false()

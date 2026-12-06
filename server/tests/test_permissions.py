@@ -180,3 +180,11 @@ def test_require_refuses_with_403():
     with pytest.raises(permissions.ApiError) as error:
         permissions.require(principal("class_coordinator"), "people.import", target(True, "mentor"))
     assert error.value.status == 403
+
+
+def test_any_faculty_member_proposes_ideas_for_their_own_department_only():
+    teacher = Principal(person_id=uuid.uuid4(), name="Teacher", kind="faculty", department_id=1)
+    assert permissions.can(teacher, "bank.create", Target(department_id=1))
+    assert not permissions.can(teacher, "bank.create", Target(department_id=2))
+    assert not permissions.can(teacher, "bank.review", Target(department_id=1))
+    assert permissions.granting(teacher, "bank.create", Target(department_id=1)).role == "faculty"

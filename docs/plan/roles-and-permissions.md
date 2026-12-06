@@ -86,6 +86,15 @@ exempt the change from its penalty.
   viewer per team per day (`contact_viewed`).
 - **Super admin is not silent**: every super-admin override (marks, unlocks, team changes, penalty waivers) requires a
   reason and is highlighted in the log.
+- **Project Bank**: any faculty member may create a draft for their own department ("faculty idea"), and a student a
+  student-proposed draft for theirs; these come from the person's kind, not a role (`permissions.py`, reach
+  `OWN_DEPARTMENT`). Approved and retired entries form the University's bank and are visible to all staff. A draft is
+  visible only to its proposer; once submitted, also to those who may review it (an entry outside a reviewer's scope
+  answers "not found", not "refused"). Nobody but a super admin reviews an entry they proposed. Students see their own
+  proposals, and approved entries of their department for the programmes their batch is running, only while the switch
+  `bank.student_preferences` is on.
+- **Mini student topics** take two steps: the first approval (committee, coordinator) is a recommendation; then the Dean
+  approves, and not the person who recommended. A super admin may do both.
 - **Programme scope**: a role assignment may name a programme (Major or Mini); then it applies only to that programme's
   runs, teams and phases.
 - **Developer console** is not a role in the database; it is the `DEVELOPER_EMAILS` setting plus Cloudflare Access. Read

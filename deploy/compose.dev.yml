@@ -48,6 +48,9 @@ services:
   worker:
     build: ../server
     command: python -m app.jobs.worker
+    healthcheck:
+      # The worker serves no HTTP; the API image's check does not apply (as in deploy/compose.yml).
+      disable: true
     environment:
       ENVIRONMENT: development
       APP_VERSION: dev

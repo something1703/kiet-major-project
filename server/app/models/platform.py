@@ -130,7 +130,7 @@ class AuditLog(Base):
     __mapper_args__: ClassVar[dict[str, Any]] = {"eager_defaults": True}
 
     # Nobody chooses ids: the trigger draws them from audit_log_id_seq inside the lock, so ids follow the chain.
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, server_default=FetchedValue())
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False, server_default=FetchedValue())
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=FetchedValue())
     actor_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("person.id"))
     # "system", "developer:<email>" or the person's name at the time.

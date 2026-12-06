@@ -2,6 +2,7 @@
 
 from ..db import Base
 from .academics import AcademicTerm, Batch, Committee, Department, ProgrammeRun, Section
+from .bank import BankEntry, BankTag, SimilarityOverride
 from .people import PERSON_KINDS, ROLES, SCOPE_TYPES, Person, RoleAssignment
 from .platform import AppSetting, AuditLog, FeatureFlag, File, ImportBatch, Job, LogAnchor, RateLimit
 
@@ -12,6 +13,8 @@ __all__ = [
     "AcademicTerm",
     "AppSetting",
     "AuditLog",
+    "BankEntry",
+    "BankTag",
     "Base",
     "Batch",
     "Committee",
@@ -26,4 +29,5 @@ __all__ = [
     "RateLimit",
     "RoleAssignment",
     "Section",
+    "SimilarityOverride",
 ]

@@ -30,7 +30,8 @@ the value shown is the default we build with until it is answered.
 - Entries from TBI, CRPC and other outside sources need **technical review by the department** before inclusion (§6).
 - Student-proposed entries need approval by the Department Project Committee (§6.6).
 - Repeated projects: **none** without substantial academic justification and approval (§15.2). → similarity check
-  against every earlier bank entry and team title, warning at similarity ≥ 0.6 (pg_trgm), override needs a reason.
+  against every earlier bank entry and team title, warning at similarity ≥ 0.6 (pg_trgm; setting
+  `bank.similarity_threshold`), override needs a reason.
 
 ### 1.3 Interdisciplinary (§6.7)
 - At least **30%** of each department's projects. Shown as a KPI per department and batch.
