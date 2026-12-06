@@ -16,8 +16,9 @@ from sqlalchemy.orm import Session
 from .config import get_settings
 from .db import get_sessionmaker
 from .ids import uuid7
-from .models import AcademicTerm, Batch, Committee, Department, Person, RoleAssignment, Section
+from .models import AcademicTerm, BankEntry, BankTag, Batch, Committee, Department, Person, RoleAssignment, Section
 from .services import audit
+from .services.bank import tags_for
 
 DEPARTMENTS = [
     ("CSE", "Computer Science and Engineering"),
@@ -62,6 +63,83 @@ FIRST = [
 LAST = ["Sharma", "Verma", "Gupta", "Singh", "Yadav", "Agarwal", "Mishra", "Tyagi", "Chauhan", "Saxena", "Jain", "Rastogi"]
 DOMAINS = ("Web and mobile applications", "Machine learning", "Internet of Things")
 
+# Made-up project ideas for CSE's Project Bank: (title, source, category, domain, SDGs, outcomes, status).
+# The first two are deliberately alike, so the repeat check has something to show.
+BANK_IDEAS = [
+    (
+        "Smart irrigation controller for small farms",
+        "faculty",
+        "product_prototype",
+        "Internet of Things",
+        [2, 6],
+        ["product.prototype"],
+        "approved",
+    ),
+    (
+        "Smart irrigation controllers for smallholder farms",
+        "student",
+        "innovation_technology",
+        "Internet of Things",
+        [2],
+        ["product.prototype"],
+        "submitted",
+    ),
+    (
+        "Early warning of crop disease from leaf photographs",
+        "faculty",
+        "research",
+        "Machine learning",
+        [2, 15],
+        ["research.publication", "research.method_model"],
+        "approved",
+    ),
+    (
+        "Campus energy dashboard with anomaly alerts",
+        "crpc",
+        "industry_sponsored",
+        "Web and mobile applications",
+        [7, 11],
+        ["product.industry_ready"],
+        "in_review",
+    ),
+    (
+        "Sign language to speech on a phone",
+        "tbi",
+        "entrepreneurship",
+        "Machine learning",
+        [10],
+        ["entrepreneurship.proof_of_concept"],
+        "approved",
+    ),
+    (
+        "Queue-free canteen ordering for the campus",
+        "student",
+        "product_prototype",
+        "Web and mobile applications",
+        [],
+        ["product.product"],
+        "draft",
+    ),
+    (
+        "Low-cost air quality monitor for classrooms",
+        "faculty",
+        "research",
+        "Internet of Things",
+        [3, 11],
+        ["research.novel_findings", "ip.design"],
+        "returned",
+    ),
+    (
+        "Blood bank stock tracker for district hospitals",
+        "alumni",
+        "industry_alumni",
+        "Web and mobile applications",
+        [3],
+        ["product.demonstrator"],
+        "approved",
+    ),
+]
+
 
 def fake_phone(rng: random.Random) -> str:
     return f"+910000{rng.randrange(100000, 999999)}"
@@ -100,6 +178,43 @@ def seed(db: Session, rng: random.Random) -> dict[str, int]:
         )
         counts["roles"] += 1
 
+    def bank_entries(department: Department, faculty: list[Person]) -> None:
+        reviewer = faculty[3]
+        for number, (title, source, category, domain, sdgs, outcomes, status) in enumerate(BANK_IDEAS, start=1):
+            entry = BankEntry(
+                id=uuid7(),
+                code=f"BANK-{department.code}-{number:04d}",
+                programme="major",
+                title=title,
+                department_id=department.id,
+                source=source,
+                category=category,
+                problem_statement=f"Generated sample idea for {department.name}: {title.lower()}.",
+                domain=domain,
+                required_skills=["Python", "Teamwork"],
+                expert_faculty=[faculty[7].id],
+                interdisciplinary=False,
+                participating_departments=[],
+                sdgs=sdgs,
+                sdg_not_applicable=not sdgs,
+                expected_outcomes=outcomes,
+                status=status,
+                proposed_by=faculty[rng.randrange(5, 8)].id,
+                external_source="KIET TBI"
+                if source == "tbi"
+                else "CRPC industry partner"
+                if source == "crpc"
+                else "Alumni, batch 2019"
+                if source == "alumni"
+                else None,
+                reviewed_by=reviewer.id if status in ("approved", "returned") else None,
+                review_remark="Narrow the scope to two classrooms first." if status == "returned" else None,
+                max_teams=1,
+            )
+            db.add(entry)
+            db.flush()
+            db.add_all(BankTag(bank_entry_id=entry.id, tag=tag) for tag in tags_for(entry))
+
     db.add(AcademicTerm(id=uuid7(), name="2026-27 Odd", starts_on=date(2026, 7, 15), ends_on=date(2026, 12, 31), current=True))
     first_super_admin = True
     for code, name in DEPARTMENTS:
@@ -130,6 +245,8 @@ def seed(db: Session, rng: random.Random) -> dict[str, int]:
         db.flush()
         role(faculty[5], "committee_member", "committee", committee.id, "mini")
         role(faculty[6], "committee_member", "committee", committee.id, "mini")
+        if code == "CSE":
+            bank_entries(department, faculty)
         coordinators = iter(faculty[6:] + faculty[:6])
         for year in ADMISSION_YEARS:
             batch = Batch(id=uuid7(), department_id=department.id, admission_year=year, name=f"{code} {year}")

@@ -50,6 +50,13 @@ As built (step 2):
 - Returning or rejecting needs a remark of at least 10 characters. A change by anyone but the proposer of a draft or
   returned entry needs a reason (logged). Rejected and retired entries are not edited.
 - Mini student topics: recommended first, then approved by the Dean (roles-and-permissions §3).
+- Screens: staff `/staff/bank/` (all entries, "waiting for your review", yours), `/staff/bank/entry/?id=`,
+  `/staff/bank/edit/[?id=]`; students `/bank/` ("Project ideas": their proposals, and the catalogue behind the switch),
+  with the same entry and form pages. The form warns about similar titles as the proposer types; sending asks for the
+  justification only when the server finds a match. Expert faculty are chosen with `GET /api/bank/faculty?q=` (names and
+  departments only). Only the proposer sends an entry for review.
+- Still to do in this step: the bank import (`/api/imports/bank`), and team titles of earlier batches in the repeat
+  check once teams exist (step 4).
 
 Screens: Bank list (cards on phone, table on desktop), entry page, create/edit form in sections, review queue for
 reviewers, similarity panel, import wizard. Students see approved entries of their programme as a catalogue (if the

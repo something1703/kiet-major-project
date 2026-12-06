@@ -5,6 +5,12 @@
 
 import { clearSession, getSession } from "../auth/session";
 import type {
+  BankEntryDetail,
+  BankFilters,
+  BankInput,
+  BankPage,
+  FacultyChoice,
+  SimilarTitle,
   Department,
   DepartmentSetting,
   Flag,
@@ -137,12 +143,23 @@ export const api = {
   setFreeze: (on: boolean, reason: string) => request<Freeze>("PUT", "/settings/freeze", { on, reason }),
   log: (filters: { action?: string; entity_type?: string; entity_id?: string; person?: string; department?: number; since?: string; limit?: number; offset?: number }) =>
     request<LogPage>("GET", `/log${query(filters)}`),
+  bank: (filters: BankFilters) => request<BankPage>("GET", `/bank${query(filters)}`),
+  bankEntry: (id: string) => request<BankEntryDetail>("GET", `/bank/${encodeURIComponent(id)}`),
+  createBankEntry: (input: BankInput) => request<BankEntryDetail>("POST", "/bank", input),
+  editBankEntry: (id: string, input: BankInput) => request<BankEntryDetail>("PATCH", `/bank/${encodeURIComponent(id)}`, input),
+  submitBankEntry: (id: string, similarity_reason?: string) =>
+    request<BankEntryDetail>("POST", `/bank/${encodeURIComponent(id)}/submit`, similarity_reason ? { similarity_reason } : {}),
+  reviewBankEntry: (id: string, decision: "approve" | "return" | "reject", remark?: string) =>
+    request<BankEntryDetail>("POST", `/bank/${encodeURIComponent(id)}/review`, { decision, remark: remark || null }),
+  retireBankEntry: (id: string, reason: string) => request<BankEntryDetail>("POST", `/bank/${encodeURIComponent(id)}/retire`, { reason }),
+  similarTitles: (title: string, exclude?: string) => request<SimilarTitle[]>("GET", `/bank/similar${query({ title, exclude })}`),
+  facultyChoices: (q: string) => request<FacultyChoice[]>("GET", `/bank/faculty${query({ q })}`),
 };
 
 /** "?a=1&b=x" from the filters that are set; "" when none are. */
-function query(values: Record<string, string | number | undefined | null>): string {
+function query(values: Record<string, string | number | boolean | undefined | null>): string {
   const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(values)) if (value !== undefined && value !== null && value !== "") params.set(key, String(value));
+  for (const [key, value] of Object.entries(values)) if (value !== undefined && value !== null && value !== "" && value !== false) params.set(key, String(value));
   const text = params.toString();
   return text ? `?${text}` : "";
 }

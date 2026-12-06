@@ -19,6 +19,14 @@ const ACTIONS: Record<string, string> = {
   "import.role.create": "Gave a role (import)",
   "people.create": "Added a person",
   "dev.seed": "Filled the development database",
+  "bank.create": "Added a Project Bank entry",
+  "bank.edit": "Changed a Project Bank entry",
+  "bank.submit": "Sent a Project Bank entry for review",
+  "bank.recommend": "Recommended a student topic",
+  "bank.approve": "Approved a Project Bank entry",
+  "bank.return": "Returned a Project Bank entry",
+  "bank.reject": "Rejected a Project Bank entry",
+  "bank.retire": "Retired a Project Bank entry",
 };
 
 export function actionLabel(action: string): string {
@@ -30,6 +38,7 @@ export const ACTION_FILTERS: { value: string; label: string }[] = [
   { value: "", label: "Everything" },
   { value: "roles", label: "Roles given and removed" },
   { value: "import", label: "Imports" },
+  { value: "bank", label: "Project Bank" },
   { value: "auth", label: "Sign-ins and sign-outs" },
   { value: "contact_viewed", label: "Contact details viewed" },
   { value: "denied", label: "Refused actions" },

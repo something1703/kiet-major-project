@@ -15,6 +15,7 @@ from ..schemas.bank import (
     BankEntryDetailOut,
     BankPage,
     Category,
+    FacultyChoice,
     Programme,
     ReviewInput,
     SimilarOut,
@@ -82,6 +83,11 @@ def similar(
     if not permissions.has_any(principal, "bank.create"):
         permissions.require_any(principal, "bank.review")
     return [SimilarOut(**match) for match in bank.similar(db, title.strip(), exclude=exclude)]
+
+
+@router.get("/faculty")
+def faculty(principal: CurrentPrincipal, db: DB, q: Annotated[str, Query(min_length=2, max_length=100)]) -> list[FacultyChoice]:
+    return [FacultyChoice(**row) for row in bank.faculty_choices(db, principal, q)]
 
 
 @router.post("", status_code=201)

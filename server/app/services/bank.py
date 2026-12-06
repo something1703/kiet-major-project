@@ -385,6 +385,9 @@ def submit(db: Session, principal: Principal, entry_id: uuid.UUID, similarity_re
     entry = get_visible(db, principal, entry_id, lock=True)
     if entry.status not in PROPOSER_EDITS:
         raise ApiError("Only a draft or a returned entry can be sent for review.", 409)
+    if entry.proposed_by != principal.person_id:
+        # Sending is the proposer's decision, and the justification for a similar title is theirs to give (§15.2).
+        raise ApiError("Only the person who proposed it sends it for review.", 403, code="not_proposer")
     grant = _edit_grant(db, principal, entry)
     missing = missing_fields(entry)
     if missing:
@@ -539,6 +542,26 @@ def retire(db: Session, principal: Principal, entry_id: uuid.UUID, reason: str) 
 # ---------- Reading ----------
 
 
+def faculty_choices(db: Session, principal: Principal, q: str) -> list[dict[str, Any]]:
+    """Active faculty by name or employee number, for the expert-faculty field: names and departments only, no contacts,
+    so anyone who may propose an entry may search."""
+    if not permissions.has_any(principal, "bank.create"):
+        permissions.require_any(principal, "bank.review")
+    pattern = f"%{_escape_like(q.strip())}%"
+    rows = db.execute(
+        select(Person.id, Person.name, Department.code)
+        .outerjoin(Department, Department.id == Person.department_id)
+        .where(
+            Person.kind == "faculty",
+            Person.active,
+            or_(Person.name.ilike(pattern, escape="\\"), Person.employee_no.ilike(pattern, escape="\\")),
+        )
+        .order_by(Person.name, Person.id)
+        .limit(20)
+    )
+    return [{"id": row.id, "name": row.name, "department": row.code} for row in rows]
+
+
 def list_entries(
     db: Session,
     principal: Principal,
@@ -687,7 +710,7 @@ def detail(db: Session, principal: Principal, entry: BankEntry) -> dict[str, Any
             for override in overrides
         ],
         "can_edit": may_edit,
-        "can_submit": entry.status in PROPOSER_EDITS and (mine or bool(grants)),
+        "can_submit": entry.status in PROPOSER_EDITS and mine and permissions.can(principal, "bank.create", scope),
         "can_review": entry.status in REVIEWABLE and may_review,
         "can_retire": entry.status == "approved" and bool(grants),
         "can_override_similarity": permissions.can(principal, "bank.override_similarity", scope),

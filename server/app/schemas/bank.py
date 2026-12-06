@@ -167,6 +167,12 @@ class BankEntryDetailOut(BankEntryOut):
     awaiting_dean: bool
 
 
+class FacultyChoice(Output):
+    id: uuid.UUID
+    name: str
+    department: str | None
+
+
 class BankPage(Output):
     items: list[BankEntryOut]
     total: int

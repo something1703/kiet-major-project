@@ -120,3 +120,101 @@ export type Term = { id: string; name: string; starts_on: string; ends_on: strin
 export type Flag = { key: string; description: string; enabled: boolean; note: string; updated_at: string | null };
 
 export type Freeze = { on: boolean; reason: string | null; by: string | null; at: string | null };
+
+// ---------- Project Bank (Phase 2 step 2) ----------
+
+export type BankStatus = "draft" | "submitted" | "in_review" | "returned" | "approved" | "rejected" | "retired";
+
+export type BankEntry = {
+  id: string;
+  code: string;
+  programme: "major" | "mini";
+  title: string;
+  department_id: number;
+  department: string;
+  source: string;
+  category: string;
+  domain: string;
+  status: BankStatus;
+  interdisciplinary: boolean;
+  sdgs: number[];
+  tags: string[];
+  max_teams: number;
+  proposed_by: string | null;
+  updated_at: string;
+};
+
+export type IndustryMentor = { name: string; organisation: string; email: string | null; phone: string | null };
+
+export type SimilarityOverride = { matched_ref: string; matched_title: string; score: number; reason: string; approved_by: string; created_at: string };
+
+export type BankEntryDetail = BankEntry & {
+  problem_statement: string;
+  required_skills: string[];
+  expert_faculty: { id: string; name: string }[];
+  industry_mentor: IndustryMentor | null;
+  participating_departments: number[];
+  sdg_not_applicable: boolean;
+  expected_outcomes: string[];
+  committee_id: string | null;
+  committee: string | null;
+  external_source: string | null;
+  proposed_by_id: string | null;
+  recommended_by: string | null;
+  recommended_at: string | null;
+  review_remark: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  similarity_reason: string | null;
+  created_at: string;
+  overrides: SimilarityOverride[];
+  can_edit: boolean;
+  can_submit: boolean;
+  can_review: boolean;
+  can_retire: boolean;
+  can_override_similarity: boolean;
+  awaiting_dean: boolean;
+};
+
+export type BankPage = { items: BankEntry[]; total: number };
+
+export type BankFilters = {
+  programme?: string;
+  department?: number;
+  status?: string;
+  source?: string;
+  category?: string;
+  tag?: string;
+  sdg?: number;
+  q?: string;
+  mine?: boolean;
+  to_review?: boolean;
+  limit?: number;
+  offset?: number;
+};
+
+/** What the form sends. On an edit only changed fields are sent, with a reason when the server needs one. */
+export type BankInput = {
+  title?: string;
+  programme?: "major" | "mini";
+  source?: string;
+  category?: string;
+  department_id?: number;
+  problem_statement?: string;
+  domain?: string;
+  required_skills?: string[];
+  expert_faculty?: string[];
+  industry_mentor?: IndustryMentor | null;
+  interdisciplinary?: boolean;
+  participating_departments?: number[];
+  sdgs?: number[];
+  sdg_not_applicable?: boolean;
+  expected_outcomes?: string[];
+  external_source?: string | null;
+  max_teams?: number;
+  reason?: string;
+};
+
+export type SimilarTitle = { ref: string; code: string; title: string; department: string; status: BankStatus; score: number };
+
+export type FacultyChoice = { id: string; name: string; department: string | null };

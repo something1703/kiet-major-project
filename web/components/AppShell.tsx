@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { FileSpreadsheet, History, House, LogOut, Menu, Settings, UserRound, Users, X, type LucideIcon } from "lucide-react";
+import { FileSpreadsheet, History, House, Lightbulb, LogOut, Menu, Settings, UserRound, Users, X, type LucideIcon } from "lucide-react";
 import type { Me, Role, RoleName } from "@/lib/api/types";
 import { useAuth, useMe } from "@/lib/auth/AuthProvider";
 import { rememberRole, rememberedRole, roleLabel } from "@/lib/roles";
@@ -34,6 +34,7 @@ function isActive(pathname: string, href: string, also: string[] = []) {
 
 const STUDENT_TABS = [
   { label: "Home", href: "/" },
+  { label: "Project ideas", href: "/bank/" },
   { label: "Profile", href: "/profile/" },
 ];
 
@@ -93,6 +94,10 @@ type NavItem = { href: string; label: string; Icon: LucideIcon; roles: RoleName[
 
 const NAV: { title: string; items: NavItem[] }[] = [
   { title: "Dashboard", items: [{ href: "/staff/", label: "Home", Icon: House, roles: "all" }] },
+  {
+    title: "Projects",
+    items: [{ href: "/staff/bank/", label: "Project Bank", Icon: Lightbulb, roles: "all" }],
+  },
   {
     title: "People",
     items: [

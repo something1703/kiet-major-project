@@ -102,6 +102,9 @@ def test_review_return_edit_and_approve(client, make, dept, db):
         headers=bearer(coordinator),
     )
     assert returned.json()["status"] == "returned"
+    not_theirs = client.post(f"/api/bank/{entry['id']}/submit", json={}, headers=bearer(coordinator))
+    assert not_theirs.status_code == 403
+    assert not_theirs.json()["code"] == "not_proposer"
     assert returned.json()["review_remark"] == "Narrow the scope to one crop."
     # Back with the proposer: changed freely, sent again, approved.
     assert client.patch(f"/api/bank/{entry['id']}", json={"domain": "Agritech"}, headers=bearer(teacher)).status_code == 200

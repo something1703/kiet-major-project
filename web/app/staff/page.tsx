@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, ClipboardList, FileSpreadsheet, History, Settings, Users, type LucideIcon } from "lucide-react";
+import { ArrowRight, ClipboardList, FileSpreadsheet, History, Lightbulb, Settings, Users, type LucideIcon } from "lucide-react";
 import { AppShell, useActiveRole } from "@/components/AppShell";
 import { SignedIn } from "@/components/SignedIn";
 import { Notice } from "@/components/ui/Notice";
@@ -35,6 +35,13 @@ const COMING: Record<RoleName, string> = {
 };
 
 const TOOLS: { href: string; title: string; text: string; Icon: LucideIcon; roles: RoleName[] }[] = [
+  {
+    href: "/staff/bank/",
+    title: "Project Bank",
+    text: "Propose project ideas, review them, and see what the department offers.",
+    Icon: Lightbulb,
+    roles: ["super_admin", "dean", "dept_admin", "project_coordinator", "class_coordinator", "mentor", "committee_member", "judge"],
+  },
   {
     href: "/staff/people/",
     title: "People",
