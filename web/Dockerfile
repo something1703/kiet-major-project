@@ -4,7 +4,7 @@
 # One image serves staging and production: the site calls /api on its own hostname, and the Google OAuth client lists
 # both origins.
 
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
