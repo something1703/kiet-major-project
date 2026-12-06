@@ -26,16 +26,36 @@ from ..imports.kinds import Kind
 from ..imports.plan import Plan
 from ..imports.registry import KINDS
 from ..imports.sheet import read_sheet
-from ..models import AuditLog, BankEntry, BankTag, Batch, Department, File, ImportBatch, Person, RoleAssignment, Section, SimilarityOverride
+from ..models import (
+    AuditLog,
+    BankEntry,
+    BankTag,
+    Batch,
+    Department,
+    File,
+    ImportBatch,
+    Person,
+    RoleAssignment,
+    Section,
+    SimilarityOverride,
+    Team,
+    TeamMember,
+    TeamMentor,
+)
 from ..permissions import Principal, Target
 from . import audit, files
 from . import bank as bank_service
+from . import teams as team_service
 
 MAX_REPORTED_PROBLEMS = 1000
 SAMPLE_ROWS = 200
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 # Person fields holding ids, stored as text in the undo record.
 UUID_FIELDS = frozenset({"batch_id", "section_id"})
+# Kinds whose service writes the log entries itself.
+SELF_LOGGED = frozenset({"team"})
+# What forming a team by import logs; anything else on the team since means it is in use.
+TEAM_IMPORT_ACTIONS = ("team.create", "team.allocate", "team.mentor.assign", "contact_viewed")
 
 
 def kind_or_404(name: str) -> Kind:
@@ -204,6 +224,10 @@ def _apply(db: Session, principal: Principal, batch: ImportBatch, plan: Plan) ->
                 updated.append(
                     {"entity": "person", "id": str(person.id), "before": _jsonable(change.before), "after": _jsonable(change.values)}
                 )
+            case "team", "create":
+                team = _create_team(db, principal, change.values)
+                change.target_id = team.id
+                created["team"].append(str(team.id))
             case "bank_entry", "create":
                 entry = _create_bank_entry(db, principal, change.values)
                 change.target_id = entry.id
@@ -223,6 +247,31 @@ def _apply(db: Session, principal: Principal, batch: ImportBatch, plan: Plan) ->
         {change.department_id for change in plan.changes if change.action != "unchanged" and change.department_id is not None}
     )
     return {"created": dict(created), "updated": updated, "departments": departments}
+
+
+def _create_team(db: Session, principal: Principal, values: dict[str, Any]):
+    """Forms the team, then allocates and assigns as the screens do; those steps write their own log entries."""
+
+    def as_id(value: str | None) -> uuid.UUID | None:
+        return uuid.UUID(value) if value else None
+
+    team = team_service.create(
+        db,
+        principal,
+        run_id=uuid.UUID(values["run_id"]),
+        members=[uuid.UUID(person_id) for person_id in values["members"]],
+        leader_id=as_id(values["leader_id"]),
+        committee_id=as_id(values["committee_id"]),
+        size_exception_reason=values["size_exception_reason"],
+        commit=False,
+    )
+    if values["bank_entry_id"]:
+        team_service.allocate(
+            db, principal, team.id, uuid.UUID(values["bank_entry_id"]), supervisor_id=as_id(values["supervisor_id"]), commit=False
+        )
+    elif values["supervisor_id"]:
+        team_service.assign_mentor(db, principal, team.id, uuid.UUID(values["supervisor_id"]), "supervisor", None, None, commit=False)
+    return team
 
 
 def _create_bank_entry(db: Session, principal: Principal, values: dict[str, Any]) -> BankEntry:
@@ -279,7 +328,8 @@ def _log(db: Session, principal: Principal, batch: ImportBatch, plan: Plan) -> N
         department_id=departments.pop() if len(departments) == 1 else None,
     )
     for change in plan.changes:
-        if change.action == "unchanged":
+        # Teams are logged by the team service as they are formed (team.create, team.allocate, team.mentor.assign).
+        if change.action == "unchanged" or change.entity in SELF_LOGGED:
             continue
         audit.record(
             db,
@@ -308,6 +358,7 @@ def undo(db: Session, principal: Principal, batch_id: uuid.UUID) -> ImportBatch:
     blockers = (
         _people_in_use(db, [uuid.UUID(value) for value in created.get("person", [])])
         + _bank_entries_in_use(db, created.get("bank_entry", []))
+        + _teams_in_use(db, created.get("team", []))
         + _changed_since(db, updated)
         + _scopes_in_use(db, created.get("section", []), created.get("department", []))
     )
@@ -326,6 +377,7 @@ def undo(db: Session, principal: Principal, batch_id: uuid.UUID) -> ImportBatch:
         for field, value in change["before"].items():
             setattr(row, field, uuid.UUID(value) if field in UUID_FIELDS and value is not None else value)
     try:
+        _delete_teams(db, [uuid.UUID(value) for value in created.get("team", [])])
         entry_ids = [uuid.UUID(value) for value in created.get("bank_entry", [])]
         if entry_ids:
             db.execute(delete(SimilarityOverride).where(SimilarityOverride.bank_entry_id.in_(entry_ids)))
@@ -388,6 +440,33 @@ def _people_in_use(db: Session, person_ids: list[uuid.UUID]) -> list[str]:
     if with_roles:
         reasons.append(f"{with_roles} of the people it added have been given roles")
     return reasons
+
+
+def _teams_in_use(db: Session, team_ids: list[str]) -> list[str]:
+    if not team_ids:
+        return []
+    touched = (
+        db.scalar(
+            select(func.count(func.distinct(AuditLog.team_id))).where(
+                AuditLog.team_id.in_([uuid.UUID(value) for value in team_ids]), AuditLog.action.not_in(TEAM_IMPORT_ACTIONS)
+            )
+        )
+        or 0
+    )
+    return [f"{touched} of the teams it formed have been changed since"] if touched else []
+
+
+def _delete_teams(db: Session, team_ids: list[uuid.UUID]) -> None:
+    """Teams formed minutes ago and untouched since: their mentor roles, mentors, members and repeat exceptions go too."""
+    if not team_ids:
+        return
+    roles = [role for role in db.scalars(select(TeamMentor.role_assignment_id).where(TeamMentor.team_id.in_(team_ids))) if role]
+    db.execute(delete(TeamMentor).where(TeamMentor.team_id.in_(team_ids)))
+    if roles:
+        db.execute(delete(RoleAssignment).where(RoleAssignment.id.in_(roles)))
+    db.execute(delete(TeamMember).where(TeamMember.team_id.in_(team_ids)))
+    db.execute(delete(SimilarityOverride).where(SimilarityOverride.team_id.in_(team_ids)))
+    db.execute(delete(Team).where(Team.id.in_(team_ids)))
 
 
 def _bank_entries_in_use(db: Session, entry_ids: list[str]) -> list[str]:

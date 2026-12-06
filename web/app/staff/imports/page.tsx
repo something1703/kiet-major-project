@@ -24,7 +24,7 @@ export default function ImportsPage() {
   );
 }
 
-const ORDER: ImportKind["name"][] = ["students", "faculty", "sections", "roles", "bank", "departments"];
+const ORDER: ImportKind["name"][] = ["students", "faculty", "sections", "roles", "teams", "bank", "departments"];
 
 function Imports() {
   const me = useMe();

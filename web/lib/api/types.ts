@@ -48,7 +48,7 @@ export type Me = { person: PersonDetail; consent: Consent };
 export type DevPerson = { email: string; name: string; kind: Person["kind"]; department: string | null; roles: RoleName[] };
 
 export type ImportKind = {
-  name: "departments" | "sections" | "faculty" | "students" | "roles" | "bank";
+  name: "departments" | "sections" | "faculty" | "students" | "roles" | "bank" | "teams";
   title: string;
   columns: { key: string; header: string; required: boolean; help: string; example: string }[];
   instructions: string[];

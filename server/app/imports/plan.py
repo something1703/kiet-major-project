@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-Entity = Literal["department", "section", "person", "role", "bank_entry"]
+Entity = Literal["department", "section", "person", "role", "bank_entry", "team"]
 Action = Literal["create", "update", "unchanged"]
 
 

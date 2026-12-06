@@ -47,7 +47,7 @@ def test_only_reviewers_see_and_use_the_bank_import(client, make):
     coordinator = make.staff("project_coordinator", department)
     assert "bank" not in [kind["name"] for kind in client.get("/api/imports/kinds", headers=bearer(teacher)).json()]
     kinds = [kind["name"] for kind in client.get("/api/imports/kinds", headers=bearer(coordinator)).json()]
-    assert kinds == ["bank"]  # a coordinator imports ideas, not people
+    assert kinds == ["bank", "teams"]  # a coordinator imports ideas and teams, not people
     assert client.get("/api/imports/bank/template", headers=bearer(teacher)).status_code == 403
 
 
