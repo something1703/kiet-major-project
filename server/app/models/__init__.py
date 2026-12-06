@@ -2,7 +2,25 @@
 
 from ..db import Base
 from .academics import AcademicTerm, Batch, Committee, Department, ProgrammeRun, Section
-from .assessment import ASSESSOR_KINDS, BAND_LEVELS, Band, Component, Criterion, OutcomeRule, PhaseTemplate
+from .assessment import (
+    ASSESSOR_KINDS,
+    BAND_LEVELS,
+    AssessorRemark,
+    AssessorSheet,
+    Attendance,
+    Band,
+    Component,
+    Criterion,
+    Geofence,
+    Mark,
+    MarkRevision,
+    OutcomeRule,
+    Panel,
+    PanelJudge,
+    PanelSlot,
+    PhaseTemplate,
+    Room,
+)
 from .bank import BankEntry, BankTag, SimilarityOverride
 from .changes import CHANGE_KINDS, CHANGE_STATUSES, ChangeRequest, ChangeRequestStep, Penalty
 from .mentoring import (
@@ -42,6 +60,9 @@ __all__ = [
     "TEAM_STATUSES",
     "AcademicTerm",
     "AppSetting",
+    "AssessorRemark",
+    "AssessorSheet",
+    "Attendance",
     "AuditLog",
     "Band",
     "BankEntry",
@@ -57,12 +78,18 @@ __all__ = [
     "Department",
     "FeatureFlag",
     "File",
+    "Geofence",
     "ImportBatch",
     "Job",
     "LogAnchor",
+    "Mark",
+    "MarkRevision",
     "Note",
     "Notification",
     "OutcomeRule",
+    "Panel",
+    "PanelJudge",
+    "PanelSlot",
     "Penalty",
     "PenaltyRule",
     "Person",
@@ -76,6 +103,7 @@ __all__ = [
     "RateLimit",
     "Rejection",
     "RoleAssignment",
+    "Room",
     "Section",
     "SimilarityOverride",
     "Submission",

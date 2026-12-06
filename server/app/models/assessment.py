@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Boolean, ForeignKey, Index, Integer, Numeric, SmallInteger, String, Text, UniqueConstraint, Uuid, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, SmallInteger, String, Text, UniqueConstraint, Uuid, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -94,3 +94,153 @@ class OutcomeRule(Base):
     max_marks: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     judged: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     evidence: Mapped[str] = mapped_column(Text, server_default=text("''"))
+
+
+# ---------- Rooms, panels and slots (Phase 4 step 2) ----------
+
+
+class Geofence(Base):
+    """Where a presentation photo should be taken: a centre and a radius (C15)."""
+
+    __tablename__ = "geofence"
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    name: Mapped[str] = mapped_column(Text)
+    lat: Mapped[Decimal] = mapped_column(Numeric(9, 6))
+    lng: Mapped[Decimal] = mapped_column(Numeric(9, 6))
+    radius_m: Mapped[int] = mapped_column(Integer)
+    active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    created_at: Mapped[datetime] = created_at()
+
+
+class Room(Base):
+    __tablename__ = "room"
+    __table_args__ = (UniqueConstraint("building", "name", name="uq_room_building_name"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    building: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    capacity: Mapped[int | None] = mapped_column(Integer)
+    geofence_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("geofence.id"))
+    created_at: Mapped[datetime] = created_at()
+
+
+class Panel(Base):
+    __tablename__ = "panel"
+    __table_args__ = (Index("ix_panel_phase", "phase_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    phase_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("phase.id"))
+    room_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("room.id"))
+    name: Mapped[str] = mapped_column(Text)
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at()
+    updated_at: Mapped[datetime] = updated_at()
+
+
+class PanelJudge(Base):
+    """A judge on a panel; it also gives them a judge role on the panel, which is what lets them mark its teams."""
+
+    __tablename__ = "panel_judge"
+
+    panel_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("panel.id"), primary_key=True)
+    person_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("person.id"), primary_key=True)
+    is_chair: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    role_assignment_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("role_assignment.id"))
+
+
+class PanelSlot(Base):
+    __tablename__ = "panel_slot"
+    __table_args__ = (UniqueConstraint("panel_id", "team_id", name="uq_panel_slot_panel_team"), Index("ix_panel_slot_team", "team_id"))
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    panel_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("panel.id"))
+    team_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("team.id"))
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sort: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
+
+
+# ---------- Marking (Phase 4 step 4) ----------
+
+
+class Attendance(Base):
+    """Three-state, as at InnoTech26: present, absent, or not yet marked."""
+
+    __tablename__ = "attendance"
+    __table_args__ = (one_of("status", ("present", "absent", "unmarked")),)
+
+    phase_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("phase.id"), primary_key=True)
+    person_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("person.id"), primary_key=True)
+    team_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("team.id"))
+    status: Mapped[str] = mapped_column(String(8), server_default=text("'unmarked'"))
+    marked_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("person.id"))
+    marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Mark(Base):
+    """One assessor's mark for one student on one criterion. Totals are computed (app/policy/marks.py), never stored."""
+
+    __tablename__ = "mark"
+    __table_args__ = (
+        UniqueConstraint("criterion_id", "student_id", "assessor_id", name="uq_mark_criterion_student_assessor"),
+        Index("ix_mark_team", "team_id"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    criterion_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("criterion.id"))
+    team_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("team.id"))
+    student_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("person.id"))
+    assessor_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("person.id"))
+    value: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    # Optimistic concurrency: a save names the version it read; a stale one is refused with both values.
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
+    created_at: Mapped[datetime] = created_at()
+    updated_at: Mapped[datetime] = updated_at()
+
+
+class MarkRevision(Base):
+    """Every change after the assessor submitted the team's sheet (CLAUDE.md: such a change needs a reason)."""
+
+    __tablename__ = "mark_revision"
+    __table_args__ = (Index("ix_mark_revision_mark", "mark_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    mark_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("mark.id"))
+    old_value: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    new_value: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    reason: Mapped[str] = mapped_column(Text)
+    changed_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("person.id"))
+    # A paper sheet keyed in by a coordinator for this judge.
+    entered_for: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("person.id"))
+    changed_at: Mapped[datetime] = created_at()
+
+
+class AssessorRemark(Base):
+    __tablename__ = "assessor_remark"
+    __table_args__ = (
+        UniqueConstraint("component_id", "team_id", "student_id", "assessor_id", name="uq_assessor_remark_component_team_student_assessor"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    phase_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("phase.id"))
+    component_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("component.id"))
+    team_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("team.id"))
+    # None: the remark is for the whole team.
+    student_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("person.id"))
+    assessor_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("person.id"))
+    remark: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at()
+    updated_at: Mapped[datetime] = updated_at()
+
+
+class AssessorSheet(Base):
+    """An assessor's sheet for a team in a phase: "Submit team" locks it; later edits need a reason."""
+
+    __tablename__ = "assessor_sheet"
+
+    phase_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("phase.id"), primary_key=True)
+    team_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("team.id"), primary_key=True)
+    assessor_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("person.id"), primary_key=True)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Mini §2.3: evaluation on a live demonstration; unticked needs a remark.
+    demo_shown: Mapped[bool | None] = mapped_column(Boolean)
