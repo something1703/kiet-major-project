@@ -71,6 +71,8 @@ class ValueOut(Output):
     key: str
     description: str
     kind: str
+    # For kind "choice".
+    options: list[str] | None = None
     value: float | str | None
     updated_at: datetime | None
 

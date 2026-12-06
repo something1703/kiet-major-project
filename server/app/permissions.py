@@ -26,9 +26,12 @@ class Reach(Enum):
     SCOPE = "scope"
     # For a kind of person rather than a role ("faculty", "student"): their own department only.
     OWN_DEPARTMENT = "own_department"
+    # For a kind of person: only what is their own, e.g. a student's own team. The service that knows (team membership)
+    # says so in Target.own.
+    OWN = "own"
 
 
-EVERYWHERE, SCOPE, OWN_DEPARTMENT = Reach.EVERYWHERE, Reach.SCOPE, Reach.OWN_DEPARTMENT
+EVERYWHERE, SCOPE, OWN_DEPARTMENT, OWN = Reach.EVERYWHERE, Reach.SCOPE, Reach.OWN_DEPARTMENT, Reach.OWN
 # Rule keys that are kinds of person, not roles: they apply through person.kind, without a role assignment.
 KINDS = ("faculty", "student")
 
@@ -73,6 +76,8 @@ class Target:
     programme: str | None = None
     # roles.assign: the role being granted or revoked.
     role: str | None = None
+    # The principal belongs to the target (a student of the team): what the OWN reach allows.
+    own: bool = False
 
 
 ANYTHING = Target()
@@ -136,6 +141,20 @@ RULES: dict[str, dict[str, Reach]] = {
     "teams.allocate": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
     "teams.assign_mentor": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
     "teams.confirm_interdisciplinary": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
+    # Change requests (Phase 2 step 7; Major §7.3). Students raise them for their own team; each step is decided by the
+    # role the chain names (services/change_requests), the department applies the approved change.
+    "change_request.raise": {"student": OWN},
+    "change_request.decide": {
+        "super_admin": EVERYWHERE,
+        "dean": SCOPE,
+        "dept_admin": SCOPE,
+        "project_coordinator": SCOPE,
+        "mentor": SCOPE,
+        "committee_member": SCOPE,
+    },
+    "change_request.apply": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
+    # Waiving or exempting a penalty: the competent authority (a Dean by default, C8) or a super admin, with a reason.
+    "penalties.waive": {"super_admin": EVERYWHERE, "dean": SCOPE},
     "log.view": {
         "super_admin": EVERYWHERE,
         "dean": SCOPE,
@@ -194,6 +213,8 @@ def granting(principal: Principal, action: str, target: Target = ANYTHING) -> Gr
         and target.department_id == principal.department_id
     ):
         allowed.append((2, Grant(None, principal.kind, "department", str(principal.department_id))))
+    if rule.get(principal.kind) is OWN and target.own:
+        allowed.append((2, Grant(None, principal.kind, "own", None)))
     for grant in principal.grants:
         reach = rule.get(grant.role)
         if reach is None:
@@ -236,6 +257,8 @@ def has_any(principal: Principal, action: str) -> bool:
     if principal.read_only and action not in READ_ACTIONS:
         return False
     if rule.get(principal.kind) is OWN_DEPARTMENT and principal.department_id is not None:
+        return True
+    if rule.get(principal.kind) is OWN:
         return True
     return any(grant.role in rule for grant in principal.grants)
 

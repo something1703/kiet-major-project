@@ -208,7 +208,7 @@ def flag_enabled(db: Session, key: str) -> bool:
 
 # Policy numbers and dates that are not tables of their own (CLAUDE.md: settings in the database, not constants in code).
 # key → (what it is, kind, (lowest, highest) for numbers). A value that is not listed here cannot be set.
-VALUES: dict[str, tuple[str, str, tuple[float, float] | None]] = {
+VALUES: dict[str, tuple[str, str, tuple[Any, ...] | None]] = {
     "bank.similarity_threshold": (
         "How alike two project titles must be (0 to 1, pg_trgm) before the repeat check asks for a justification.",
         "number",
@@ -218,6 +218,17 @@ VALUES: dict[str, tuple[str, str, tuple[float, float] | None]] = {
         "Last day students can send a Mini Project topic to a committee (before the Semester 5 end-semester exams).",
         "date",
         None,
+    ),
+    # C8: the "competent authority" of Major §7.3.
+    "change_request.final_approver_role": (
+        "Who gives the final approval of a Major Project change request (the competent authority, §7.3).",
+        "choice",
+        ("dean", "coordinator", "super_admin"),
+    ),
+    "change_request.mini_final_role": (
+        "Who gives the final approval of a Mini Project change request, after the committee.",
+        "choice",
+        ("coordinator", "dean", "super_admin"),
     ),
 }
 
@@ -230,10 +241,11 @@ def values(db: Session, principal: Principal) -> list[dict[str, Any]]:
             "key": key,
             "description": description,
             "kind": kind,
+            "options": list(bounds) if kind == "choice" and bounds else None,
             "value": stored[key].value if key in stored else None,
             "updated_at": stored[key].updated_at if key in stored else None,
         }
-        for key, (description, kind, _) in VALUES.items()
+        for key, (description, kind, bounds) in VALUES.items()
     ]
 
 
@@ -254,13 +266,16 @@ def set_value(db: Session, principal: Principal, key: str, new: Any, reason: str
                 raise ApiError("Enter a number.", 422)
             if bounds and not bounds[0] <= new <= bounds[1]:
                 raise ApiError(f"Enter a number from {bounds[0]} to {bounds[1]}.", 422)
+        elif kind == "choice":
+            if new not in (bounds or ()):
+                raise ApiError(f"Choose one of: {', '.join(bounds or ())}.", 422)
         elif kind == "date":
             try:
                 new = date.fromisoformat(str(new)).isoformat()
             except ValueError as exc:
                 raise ApiError("Enter a date like 2026-11-30.", 422) from exc
-    elif kind == "number":
-        raise ApiError("This setting needs a number.", 422)
+    elif kind in ("number", "choice"):
+        raise ApiError("This setting needs a value.", 422)
     row = db.get(AppSetting, key, with_for_update=True)
     before = row.value if row else None
     if before == new:

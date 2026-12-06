@@ -338,7 +338,7 @@ def _log(db: Session, grant: Grant, principal: Principal, team: Team, action: st
     )
 
 
-def change(db: Session, principal: Principal, team_id: uuid.UUID, changes: dict[str, Any], reason: str) -> Team:
+def change(db: Session, principal: Principal, team_id: uuid.UUID, changes: dict[str, Any], reason: str, commit: bool = True) -> Team:
     """Title, committee, status or the size reason, by an admin or coordinator, with a reason."""
     team = get_visible(db, principal, team_id, lock=True)
     grant = require(db, principal, "teams.edit", team)
@@ -359,7 +359,8 @@ def change(db: Session, principal: Principal, team_id: uuid.UUID, changes: dict[
         check_size(run, _size(db, team.id), team.size_exception_reason)
     db.flush()
     _log(db, grant, principal, team, "team.change", {k: before[k] for k in after}, after, reason)
-    db.commit()
+    if commit:
+        db.commit()
     return team
 
 
@@ -368,7 +369,13 @@ def _size(db: Session, team_id: uuid.UUID) -> int:
 
 
 def add_member(
-    db: Session, principal: Principal, team_id: uuid.UUID, person_id: uuid.UUID, reason: str, size_exception_reason: str | None = None
+    db: Session,
+    principal: Principal,
+    team_id: uuid.UUID,
+    person_id: uuid.UUID,
+    reason: str,
+    size_exception_reason: str | None = None,
+    commit: bool = True,
 ) -> Team:
     team = get_visible(db, principal, team_id, lock=True)
     grant = require(db, principal, "teams.edit", team)
@@ -383,11 +390,12 @@ def add_member(
     db.flush()
     _tell(db, principal, [person.id], team, "team.member.add", f"You were added to team {team.code}", reason)
     _log(db, grant, principal, team, "team.member.add", {}, {"member": person.name, "roll_no": person.roll_no}, reason)
-    db.commit()
+    if commit:
+        db.commit()
     return team
 
 
-def remove_member(db: Session, principal: Principal, team_id: uuid.UUID, person_id: uuid.UUID, reason: str) -> Team:
+def remove_member(db: Session, principal: Principal, team_id: uuid.UUID, person_id: uuid.UUID, reason: str, commit: bool = True) -> Team:
     team = get_visible(db, principal, team_id, lock=True)
     grant = require(db, principal, "teams.edit", team)
     _run(db, team.programme_run_id)
@@ -414,7 +422,8 @@ def remove_member(db: Session, principal: Principal, team_id: uuid.UUID, person_
     db.flush()
     _tell(db, principal, [person_id], team, "team.member.remove", f"You were removed from team {team.code}", reason)
     _log(db, grant, principal, team, "team.member.remove", {"member": name}, {}, reason)
-    db.commit()
+    if commit:
+        db.commit()
     return team
 
 
