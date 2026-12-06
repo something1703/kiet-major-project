@@ -49,7 +49,13 @@ const TOOLS: { href: string; title: string; text: string; Icon: LucideIcon; role
     Icon: Users,
     roles: ["super_admin", "dean", "dept_admin", "project_coordinator", "class_coordinator"],
   },
-  { href: "/staff/imports/", title: "Imports", text: "Add or update students, staff, sections and roles from Excel.", Icon: FileSpreadsheet, roles: ["super_admin", "dept_admin"] },
+  {
+    href: "/staff/imports/",
+    title: "Imports",
+    text: "Bring in students, staff, sections, roles and Project Bank lists from Excel.",
+    Icon: FileSpreadsheet,
+    roles: ["super_admin", "dean", "dept_admin", "project_coordinator"],
+  },
   { href: "/staff/log/", title: "Activity log", text: "Every change, who made it, when and why.", Icon: History, roles: ["super_admin", "dean", "dept_admin", "project_coordinator"] },
   { href: "/staff/settings/", title: "Settings", text: "Departments, terms, switches and the release freeze.", Icon: Settings, roles: ["super_admin"] },
 ];

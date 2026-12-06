@@ -1,4 +1,4 @@
-"""Imports: upload → preview → commit → (undo). Phase 1 step 7.
+"""Imports: upload → preview → commit → (undo). Phase 1 step 7; the Project Bank kind from Phase 2.
 
 - preview stores the file and reports what would happen, row by row. Nothing else is written.
 - commit reads the stored file again and plans again, against the database as it is now, so a preview that went stale
@@ -22,12 +22,14 @@ from sqlalchemy.orm import Session
 from .. import permissions
 from ..errors import ApiError
 from ..ids import uuid7
-from ..imports.kinds import KINDS, Kind
+from ..imports.kinds import Kind
 from ..imports.plan import Plan
+from ..imports.registry import KINDS
 from ..imports.sheet import read_sheet
-from ..models import AuditLog, Batch, Department, File, ImportBatch, Person, RoleAssignment, Section
+from ..models import AuditLog, BankEntry, BankTag, Batch, Department, File, ImportBatch, Person, RoleAssignment, Section, SimilarityOverride
 from ..permissions import Principal, Target
 from . import audit, files
+from . import bank as bank_service
 
 MAX_REPORTED_PROBLEMS = 1000
 SAMPLE_ROWS = 200
@@ -44,7 +46,7 @@ def kind_or_404(name: str) -> Kind:
 
 
 def require_import(principal: Principal, kind: Kind) -> None:
-    permissions.require_any(principal, "people.import")
+    permissions.require_any(principal, kind.action)
     if kind.name == "roles":
         permissions.require_any(principal, "roles.assign")
 
@@ -99,17 +101,22 @@ def preview(db: Session, principal: Principal, kind_name: str, filename: str, da
 
 
 def get_batch(db: Session, principal: Principal, batch_id: uuid.UUID, *, lock: bool = False) -> ImportBatch:
-    permissions.require_any(principal, "people.import")
+    if not any(permissions.has_any(principal, kind.action) for kind in KINDS.values()):
+        permissions.require_any(principal, "people.import")
     batch = db.get(ImportBatch, batch_id, with_for_update=lock)
     if batch is None:
         raise ApiError("This import was not found.", 404)
-    if batch.created_by != principal.person_id and not permissions.can(principal, "people.import", Target()):
+    kind = kind_or_404(batch.kind)
+    require_import(principal, kind)
+    if batch.created_by != principal.person_id and not permissions.can(principal, kind.action, Target()):
         raise ApiError("This import was made by someone else.", 403, code="forbidden")
     return batch
 
 
 def list_batches(db: Session, principal: Principal, limit: int = 20) -> list[ImportBatch]:
-    permissions.require_any(principal, "people.import")
+    """The caller's own imports; a super admin sees everyone's."""
+    if not any(permissions.has_any(principal, kind.action) for kind in KINDS.values()):
+        permissions.require_any(principal, "people.import")
     query = select(ImportBatch).order_by(ImportBatch.created_at.desc()).limit(limit)
     if not permissions.can(principal, "people.import", Target()):
         query = query.where(ImportBatch.created_by == principal.person_id)
@@ -197,6 +204,10 @@ def _apply(db: Session, principal: Principal, batch: ImportBatch, plan: Plan) ->
                 updated.append(
                     {"entity": "person", "id": str(person.id), "before": _jsonable(change.before), "after": _jsonable(change.values)}
                 )
+            case "bank_entry", "create":
+                entry = _create_bank_entry(db, principal, change.values)
+                change.target_id = entry.id
+                created["bank_entry"].append(str(entry.id))
             case "department", "update":
                 department = db.get(Department, change.target_id, with_for_update=True)
                 for field, value in change.values.items():
@@ -214,14 +225,50 @@ def _apply(db: Session, principal: Principal, batch: ImportBatch, plan: Plan) ->
     return {"created": dict(created), "updated": updated, "departments": departments}
 
 
+def _create_bank_entry(db: Session, principal: Principal, values: dict[str, Any]) -> BankEntry:
+    """One imported idea: numbered like any other, tagged, and with its repeat-check exceptions if imported approved."""
+    fields = {key: value for key, value in values.items() if key != "matches"}
+    fields["expert_faculty"] = [uuid.UUID(person_id) for person_id in fields["expert_faculty"]]
+    department = db.get(Department, fields["department_id"])
+    approved = fields["status"] == "approved"
+    entry = BankEntry(
+        id=uuid7(),
+        code=bank_service.next_code(db, department),
+        proposed_by=principal.person_id,
+        reviewed_by=principal.person_id if approved else None,
+        reviewed_at=datetime.now(UTC) if approved else None,
+        review_remark="Imported as already approved by the department." if approved else None,
+        **fields,
+    )
+    db.add(entry)
+    db.flush()
+    db.add_all(BankTag(bank_entry_id=entry.id, tag=tag) for tag in bank_service.tags_for(entry))
+    db.add_all(
+        SimilarityOverride(
+            id=uuid7(),
+            bank_entry_id=entry.id,
+            matched_title=match["title"],
+            matched_ref=match["ref"],
+            score=match["score"],
+            reason=fields["similarity_reason"],
+            approved_by=principal.person_id,
+        )
+        for match in values["matches"]
+    )
+    db.flush()
+    return entry
+
+
 def _jsonable(values: dict[str, Any]) -> dict[str, Any]:
     return {key: str(value) if isinstance(value, uuid.UUID) else value for key, value in values.items()}
 
 
 def _log(db: Session, principal: Principal, batch: ImportBatch, plan: Plan) -> None:
     """Written after every data change of the import, so the log lock is taken last and held briefly."""
-    actor = principal.audit_actor(permissions.granting(principal, "people.import", Target()) or None)
     departments = {change.department_id for change in plan.changes if change.action != "unchanged"}
+    action = kind_or_404(batch.kind).action
+    scope = Target(department_id=next(iter(departments))) if len(departments) == 1 else Target()
+    actor = principal.audit_actor(permissions.granting(principal, action, scope) or None)
     audit.record(
         db,
         actor,
@@ -260,6 +307,7 @@ def undo(db: Session, principal: Principal, batch_id: uuid.UUID) -> ImportBatch:
     _check_scope(principal, batch, applied.get("departments", []))
     blockers = (
         _people_in_use(db, [uuid.UUID(value) for value in created.get("person", [])])
+        + _bank_entries_in_use(db, created.get("bank_entry", []))
         + _changed_since(db, updated)
         + _scopes_in_use(db, created.get("section", []), created.get("department", []))
     )
@@ -278,6 +326,11 @@ def undo(db: Session, principal: Principal, batch_id: uuid.UUID) -> ImportBatch:
         for field, value in change["before"].items():
             setattr(row, field, uuid.UUID(value) if field in UUID_FIELDS and value is not None else value)
     try:
+        entry_ids = [uuid.UUID(value) for value in created.get("bank_entry", [])]
+        if entry_ids:
+            db.execute(delete(SimilarityOverride).where(SimilarityOverride.bank_entry_id.in_(entry_ids)))
+            db.execute(delete(BankTag).where(BankTag.bank_entry_id.in_(entry_ids)))
+            db.execute(delete(BankEntry).where(BankEntry.id.in_(entry_ids)))
         for model, key in ((Person, "person"), (Section, "section"), (Batch, "batch")):
             ids = [uuid.UUID(value) for value in created.get(key, [])]
             if ids:
@@ -314,12 +367,13 @@ def _row(db: Session, change: dict[str, Any], *, lock: bool = False) -> Person |
 
 def _check_scope(principal: Principal, batch: ImportBatch, departments: list[int]) -> None:
     """Undoing needs the same reach as importing: every department the import touched."""
-    if permissions.can(principal, "people.import", Target()):
+    action = kind_or_404(batch.kind).action
+    if permissions.can(principal, action, Target()):
         return
     if batch.kind in ("departments", "roles"):
         raise ApiError("Only a super admin can undo this import.", 403, code="forbidden")
     for department_id in departments:
-        permissions.require(principal, "people.import", Target(department_id=department_id))
+        permissions.require(principal, action, Target(department_id=department_id))
 
 
 def _people_in_use(db: Session, person_ids: list[uuid.UUID]) -> list[str]:
@@ -334,6 +388,21 @@ def _people_in_use(db: Session, person_ids: list[uuid.UUID]) -> list[str]:
     if with_roles:
         reasons.append(f"{with_roles} of the people it added have been given roles")
     return reasons
+
+
+def _bank_entries_in_use(db: Session, entry_ids: list[str]) -> list[str]:
+    """An imported idea that anyone has since reviewed, changed or retired stays."""
+    if not entry_ids:
+        return []
+    touched = (
+        db.scalar(
+            select(func.count(func.distinct(AuditLog.entity_id))).where(
+                AuditLog.entity_type == "bank_entry", AuditLog.entity_id.in_(entry_ids), AuditLog.action.not_like("import.%")
+            )
+        )
+        or 0
+    )
+    return [f"{touched} of the ideas it added have been reviewed or changed since"] if touched else []
 
 
 def _changed_since(db: Session, updated: list[dict[str, Any]]) -> list[str]:

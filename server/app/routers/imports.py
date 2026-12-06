@@ -7,11 +7,12 @@ from fastapi import APIRouter, Depends, Query, UploadFile
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
+from .. import permissions
 from ..auth import CurrentPrincipal
 from ..config import Settings, get_settings
 from ..db import get_db
 from ..errors import ApiError
-from ..imports.kinds import KINDS
+from ..imports.registry import KINDS
 from ..imports.templates import build_template
 from ..models import File
 from ..schemas.imports import ImportColumnOut, ImportKindOut, ImportOut, import_out
@@ -27,7 +28,7 @@ def _out(db: Session, batch) -> ImportOut:
 
 @router.get("/kinds")
 def kinds(principal: CurrentPrincipal) -> list[ImportKindOut]:
-    """What can be imported, with each column explained (the import screen shows this)."""
+    """What the caller may import, with each column explained (the import screen shows this)."""
     return [
         ImportKindOut(
             name=kind.name,
@@ -38,6 +39,7 @@ def kinds(principal: CurrentPrincipal) -> list[ImportKindOut]:
             instructions=kind.instructions,
         )
         for kind in KINDS.values()
+        if permissions.has_any(principal, kind.action)
     ]
 
 

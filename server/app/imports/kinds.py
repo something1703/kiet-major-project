@@ -1,4 +1,4 @@
-"""The five Phase 1 import kinds: departments, sections, faculty, students, roles (Phase 1 step 7).
+"""The Phase 1 import kinds: departments, sections, faculty, students, roles (Phase 1 step 7). Others: imports/registry.py.
 
 Each planner reads the sheet rows, checks every cell and the caller's scope, compares with the database and returns a
 Plan. Nothing is written here: services/imports.py applies a plan.
@@ -31,6 +31,8 @@ class Kind:
     columns: list[Column]
     instructions: list[str]
     plan: Planner
+    # The permission an importer needs (somewhere; each row then checks its own department).
+    action: str = "people.import"
 
 
 DEPARTMENT_COLUMN = Column("department", "Department code", True, "The department's code as the portal knows it, e.g. IT or CSE-AI.", "IT")

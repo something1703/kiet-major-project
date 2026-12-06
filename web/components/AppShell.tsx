@@ -108,7 +108,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
         roles: ["super_admin", "dean", "dept_admin", "project_coordinator", "class_coordinator", "mentor", "committee_member"],
         also: ["/staff/person"],
       },
-      { href: "/staff/imports/", label: "Imports", Icon: FileSpreadsheet, roles: ["super_admin", "dept_admin"] },
+      { href: "/staff/imports/", label: "Imports", Icon: FileSpreadsheet, roles: ["super_admin", "dean", "dept_admin", "project_coordinator"] },
     ],
   },
   {

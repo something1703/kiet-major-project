@@ -263,7 +263,7 @@ def _set_tags(db: Session, entry: BankEntry) -> None:
     db.add_all(BankTag(bank_entry_id=entry.id, tag=tag) for tag in tags_for(entry))
 
 
-def _next_code(db: Session, department: Department) -> str:
+def next_code(db: Session, department: Department) -> str:
     """BANK-<department>-<nnnn>, numbered per department. The department row is locked, so two proposers saving at once
     get different numbers."""
     db.execute(select(Department.id).where(Department.id == department.id).with_for_update())
@@ -298,7 +298,7 @@ def create(db: Session, principal: Principal, data: BankCreateInput) -> BankEntr
         max_teams=1,
     )
     _apply(db, principal, entry, data)
-    entry.code = _next_code(db, department)
+    entry.code = next_code(db, department)
     db.add(entry)
     db.flush()
     _set_tags(db, entry)

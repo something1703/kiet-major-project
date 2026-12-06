@@ -55,8 +55,13 @@ As built (step 2):
   with the same entry and form pages. The form warns about similar titles as the proposer types; sending asks for the
   justification only when the server finds a match. Expert faculty are chosen with `GET /api/bank/faculty?q=` (names and
   departments only). Only the proposer sends an entry for review.
-- Still to do in this step: the bank import (`/api/imports/bank`), and team titles of earlier batches in the repeat
-  check once teams exist (step 4).
+- Bank import (`/api/imports/bank/preview` + commit, Staff → Imports): reviewers in the department (`bank.review`)
+  import; each import kind now names its own permission. Rows enter review (outside sources to technical review) or,
+  marked Approved, as approved by the importer. A title already in the department's bank is skipped, so lists can be
+  re-imported. Similar titles, in the bank or higher up in the file (pg_trgm's measure, computed the same way in Python),
+  need a justification; approved repeats need `bank.override_similarity` and record their exceptions. Undo removes the
+  ideas nobody has reviewed or changed.
+- Still to do: team titles of earlier batches in the repeat check, once teams exist (step 4).
 
 Screens: Bank list (cards on phone, table on desktop), entry page, create/edit form in sections, review queue for
 reviewers, similarity panel, import wizard. Students see approved entries of their programme as a catalogue (if the

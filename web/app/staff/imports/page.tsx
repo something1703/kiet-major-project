@@ -24,7 +24,7 @@ export default function ImportsPage() {
   );
 }
 
-const ORDER: ImportKind["name"][] = ["students", "faculty", "sections", "roles", "departments"];
+const ORDER: ImportKind["name"][] = ["students", "faculty", "sections", "roles", "bank", "departments"];
 
 function Imports() {
   const me = useMe();
@@ -38,14 +38,15 @@ function Imports() {
   const available = (kinds.data ?? [])
     .filter((kind) => superAdmin || kind.name !== "departments")
     .sort((a, b) => ORDER.indexOf(a.name) - ORDER.indexOf(b.name));
-  const kind = available.find((item) => item.name === chosen);
+  // A coordinator may import only Project Bank lists: the first kind they may use is chosen until they pick one.
+  const kind = available.find((item) => item.name === chosen) ?? available[0];
 
   return (
     <>
       <PageHeader
         eyebrow="Data"
         title="Imports"
-        description={`Add or update ${superAdmin ? "departments, sections" : "sections"}, staff, students and roles from Excel. You see every change and every problem before anything is saved.`}
+        description={`Bring in ${available.length && available.every((item) => item.name === "bank") ? "Project Bank lists" : `${superAdmin ? "departments, sections" : "sections"}, staff, students, roles and Project Bank lists`} from Excel. You see every change and every problem before anything is saved.`}
       />
 
       {kinds.error && (
@@ -65,9 +66,9 @@ function Imports() {
               {available.map((item) => (
                 <label
                   key={item.name}
-                  className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-5 text-sm font-semibold ring-1 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-500 ${item.name === chosen ? "bg-navy-900 text-white ring-navy-900" : "bg-white text-navy-900 ring-line hover:ring-navy-900/30"}`}
+                  className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-5 text-sm font-semibold ring-1 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-500 ${item.name === kind?.name ? "bg-navy-900 text-white ring-navy-900" : "bg-white text-navy-900 ring-line hover:ring-navy-900/30"}`}
                 >
-                  <input type="radio" name="kind" value={item.name} checked={item.name === chosen} onChange={() => setChosen(item.name)} className="sr-only" />
+                  <input type="radio" name="kind" value={item.name} checked={item.name === kind?.name} onChange={() => setChosen(item.name)} className="sr-only" />
                   {item.title}
                 </label>
               ))}
