@@ -589,7 +589,7 @@ def _members_of(db: Session, team_ids: list[uuid.UUID], *, current: bool = True)
         .outerjoin(Section, Section.id == Person.section_id)
         .outerjoin(Batch, Batch.id == Person.batch_id)
         .where(TeamMember.team_id.in_(team_ids))
-        .order_by(TeamMember.role.desc(), Person.name)
+        .order_by(TeamMember.role != "leader", Person.name)
     )
     if current:
         query = query.where(TeamMember.left_at.is_(None))

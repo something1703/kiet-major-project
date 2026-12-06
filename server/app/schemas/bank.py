@@ -128,6 +128,8 @@ class BankEntryOut(Output):
     sdgs: list[int]
     tags: list[str]
     max_teams: int
+    # Live teams holding it now (capacity is max_teams per batch).
+    taken: int
     proposed_by: str | None
     updated_at: datetime
 

@@ -5,6 +5,11 @@
 
 import { clearSession, getSession } from "../auth/session";
 import type {
+  EligibleStudent,
+  InterdisciplinaryType,
+  TeamDetail,
+  TeamFilters,
+  TeamPage,
   PolicyValue,
   Batch,
   Committee,
@@ -176,6 +181,29 @@ export const api = {
     request<Committee>("POST", "/committees", input),
   changeCommittee: (id: string, input: { name?: string; domain?: string | null; reason: string }) =>
     request<Committee>("PATCH", `/committees/${encodeURIComponent(id)}`, input),
+  teams: (filters: TeamFilters = {}) => request<TeamPage>("GET", `/teams${query(filters)}`),
+  team: (id: string) => request<TeamDetail>("GET", `/teams/${encodeURIComponent(id)}`),
+  eligibleStudents: (run: string, q: string) => request<EligibleStudent[]>("GET", `/teams/eligible${query({ run, q })}`),
+  createTeam: (input: { programme_run_id: string; members: string[]; leader_id?: string | null; committee_id?: string | null; size_exception_reason?: string | null }) =>
+    request<TeamDetail>("POST", "/teams", input),
+  changeTeam: (id: string, input: { title?: string; committee_id?: string | null; status?: string; size_exception_reason?: string; reason: string }) =>
+    request<TeamDetail>("PATCH", `/teams/${encodeURIComponent(id)}`, input),
+  addMember: (id: string, person_id: string, reason: string, size_exception_reason?: string) =>
+    request<TeamDetail>("POST", `/teams/${encodeURIComponent(id)}/members`, { person_id, reason, ...(size_exception_reason ? { size_exception_reason } : {}) }),
+  removeMember: (id: string, person: string, reason: string) =>
+    request<TeamDetail>("POST", `/teams/${encodeURIComponent(id)}/members/${encodeURIComponent(person)}/remove`, { reason }),
+  setLeader: (id: string, person: string, reason: string) =>
+    request<TeamDetail>("POST", `/teams/${encodeURIComponent(id)}/members/${encodeURIComponent(person)}/leader`, { reason }),
+  assignMentor: (id: string, input: { person_id: string; kind: "supervisor" | "co_supervisor"; contribution?: string | null; reason?: string }) =>
+    request<TeamDetail>("POST", `/teams/${encodeURIComponent(id)}/mentors`, input),
+  endMentor: (id: string, mentor: string, reason: string) =>
+    request<TeamDetail>("POST", `/teams/${encodeURIComponent(id)}/mentors/${encodeURIComponent(mentor)}/end`, { reason }),
+  claimInterdisciplinary: (id: string, type: InterdisciplinaryType, claim: string) =>
+    request<TeamDetail>("POST", `/teams/${encodeURIComponent(id)}/interdisciplinary`, { type, claim }),
+  confirmInterdisciplinary: (id: string, reason: string) =>
+    request<TeamDetail>("POST", `/teams/${encodeURIComponent(id)}/interdisciplinary/confirm`, { reason }),
+  allocate: (id: string, input: { bank_entry_id: string; supervisor_id?: string | null; reason?: string; justification?: string }) =>
+    request<TeamDetail>("POST", `/teams/${encodeURIComponent(id)}/allocate`, input),
 };
 
 /** "?a=1&b=x" from the filters that are set; "" when none are. */

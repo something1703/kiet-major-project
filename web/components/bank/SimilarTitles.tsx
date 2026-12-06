@@ -12,7 +12,7 @@ export function SimilarTitles({ matches, limit }: { matches: SimilarTitle[]; lim
           <span className="min-w-0">
             <span className="block font-semibold text-ink">{match.title}</span>
             <span className="text-xs text-muted">
-              {match.code} · {match.department} · {STATUS[match.status].label}
+              {match.code} · {match.department} · {match.status === "team" ? "Earlier team" : STATUS[match.status].label}
             </span>
           </span>
           <span className="tabular text-sm font-semibold text-amber-900">{alike(match.score)}</span>

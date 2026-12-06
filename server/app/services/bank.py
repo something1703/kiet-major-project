@@ -686,6 +686,13 @@ def summaries(db: Session, entries: list[BankEntry]) -> list[dict[str, Any]]:
         return []
     departments = dict(db.execute(select(Department.id, Department.code)).all())
     names = _names(db, {entry.proposed_by for entry in entries})
+    taken = dict(
+        db.execute(
+            select(Team.bank_entry_id, func.count())
+            .where(Team.bank_entry_id.in_([entry.id for entry in entries]), Team.status.in_(("forming", "active")))
+            .group_by(Team.bank_entry_id)
+        ).all()
+    )
     tags: dict[uuid.UUID, list[str]] = {}
     for entry_id, tag in db.execute(
         select(BankTag.bank_entry_id, BankTag.tag).where(BankTag.bank_entry_id.in_([entry.id for entry in entries])).order_by(BankTag.tag)
@@ -707,6 +714,7 @@ def summaries(db: Session, entries: list[BankEntry]) -> list[dict[str, Any]]:
             "sdgs": list(entry.sdgs),
             "tags": tags.get(entry.id, []),
             "max_teams": entry.max_teams,
+            "taken": taken.get(entry.id, 0),
             "proposed_by": names.get(entry.proposed_by) if entry.proposed_by else None,
             "updated_at": entry.updated_at,
         }

@@ -140,6 +140,7 @@ export type BankEntry = {
   sdgs: number[];
   tags: string[];
   max_teams: number;
+  taken: number;
   proposed_by: string | null;
   updated_at: string;
 };
@@ -217,7 +218,8 @@ export type BankInput = {
   reason?: string;
 };
 
-export type SimilarTitle = { ref: string; code: string; title: string; department: string; status: BankStatus; score: number };
+/** status "team" marks a team title (earlier batches) rather than a bank entry. */
+export type SimilarTitle = { ref: string; code: string; title: string; department: string; status: BankStatus | "team"; score: number };
 
 export type FacultyChoice = { id: string; name: string; department: string | null };
 
@@ -260,3 +262,93 @@ export type Committee = {
 };
 
 export type PolicyValue = { key: string; description: string; kind: "number" | "date"; value: number | string | null; updated_at: string | null };
+
+// ---------- Teams (Phase 2 steps 4-6) ----------
+
+export type TeamStatus = "forming" | "active" | "withdrawn" | "completed";
+export type InterdisciplinaryType = "inter_dept_students" | "cross_dept_cosupervisor" | "cross_dept_adoption";
+
+export type Team = {
+  id: string;
+  code: string;
+  programme: "major" | "mini";
+  department_id: number;
+  department: string;
+  title: string;
+  status: TeamStatus;
+  bank_entry_id: string | null;
+  bank_code: string | null;
+  committee_id: string | null;
+  committee: string | null;
+  members: { name: string; roll_no: string | null; role: "leader" | "member"; department: string | null }[];
+  mentors: { name: string; kind: "supervisor" | "co_supervisor" }[];
+  interdisciplinary_type: InterdisciplinaryType | null;
+  interdisciplinary_confirmed: boolean;
+  updated_at: string;
+};
+
+export type TeamPage = { items: Team[]; total: number };
+
+export type TeamMemberDetail = {
+  person_id: string;
+  name: string;
+  roll_no: string | null;
+  department: string | null;
+  section: string | null;
+  role: "leader" | "member";
+  joined_at: string;
+  left_at: string | null;
+  left_reason: string | null;
+  email: string | null;
+  phone: string | null;
+};
+
+export type TeamMentorDetail = {
+  id: string;
+  person_id: string;
+  name: string;
+  kind: "supervisor" | "co_supervisor";
+  department: string | null;
+  from_at: string;
+  contribution: string | null;
+  email: string | null;
+  phone: string | null;
+};
+
+export type TeamDetail = Team & {
+  run_id: string;
+  run: string;
+  team_min: number;
+  team_max: number;
+  team_preferred: number | null;
+  size_exception_reason: string | null;
+  bank_entry: { id: string; code: string; title: string; domain: string; sdgs: number[] } | null;
+  member_details: TeamMemberDetail[];
+  past_members: TeamMemberDetail[];
+  mentor_details: TeamMentorDetail[];
+  interdisciplinary_claim: string | null;
+  interdisciplinary_confirmed_by: string | null;
+  interdisciplinary_confirmed_at: string | null;
+  interdisciplinary_remark: string | null;
+  created_at: string;
+  contacts_shown: boolean;
+  can_edit: boolean;
+  can_allocate: boolean;
+  can_assign_mentor: boolean;
+  can_confirm_interdisciplinary: boolean;
+};
+
+export type TeamFilters = {
+  programme?: string;
+  department?: number;
+  run?: string;
+  status?: string;
+  section?: string;
+  unallocated?: boolean;
+  mine?: boolean;
+  q?: string;
+  limit?: number;
+  offset?: number;
+};
+
+export type EligibleStudent = { id: string; name: string; roll_no: string | null; department: string | null; section: string | null };

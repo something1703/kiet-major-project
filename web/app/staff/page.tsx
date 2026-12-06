@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, ClipboardList, FileSpreadsheet, History, Lightbulb, Settings, Users, type LucideIcon } from "lucide-react";
+import { ArrowRight, ClipboardList, FileSpreadsheet, History, Lightbulb, Settings, Shuffle, Users, UsersRound, type LucideIcon } from "lucide-react";
 import { AppShell, useActiveRole } from "@/components/AppShell";
 import { SignedIn } from "@/components/SignedIn";
 import { Notice } from "@/components/ui/Notice";
@@ -48,6 +48,20 @@ const TOOLS: { href: string; title: string; text: string; Icon: LucideIcon; role
     text: "Find students and staff, see their details and give roles.",
     Icon: Users,
     roles: ["super_admin", "dean", "dept_admin", "project_coordinator", "class_coordinator"],
+  },
+  {
+    href: "/staff/teams/",
+    title: "Teams",
+    text: "Form teams, add members and mentors, and see every team you look after.",
+    Icon: UsersRound,
+    roles: ["super_admin", "dean", "dept_admin", "project_coordinator", "class_coordinator", "mentor", "committee_member"],
+  },
+  {
+    href: "/staff/allocation/",
+    title: "Allocation",
+    text: "Give each team an approved idea from the Project Bank.",
+    Icon: Shuffle,
+    roles: ["super_admin", "dept_admin", "project_coordinator"],
   },
   {
     href: "/staff/imports/",
