@@ -17,7 +17,7 @@ their programme in their department while the switch `bank.student_preferences` 
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from sqlalchemy import ColumnElement, Integer, and_, cast, delete, exists, false, func, or_, select
@@ -67,6 +67,7 @@ LABELS = {
     "sdgs": "the SDGs it serves (or Not applicable)",
     "external_source": "who outside KIET suggested it",
     "participating_departments": "the participating departments",
+    "committee_id": "the steering committee it goes to",
 }
 
 # §6.10 "Project Bank Identification", derived from what the entry says rather than typed in.
@@ -278,8 +279,12 @@ def create(db: Session, principal: Principal, data: BankCreateInput) -> BankEntr
     department = db.get(Department, department_id) if department_id is not None else None
     if department is None or not department.active:
         raise ApiError("Choose the department this project belongs to.", 422)
+    committees = frozenset({str(data.committee_id)}) if data.committee_id else frozenset()
     grant = permissions.require(
-        principal, "bank.create", Target(department_id=department.id, programme=data.programme), entity="bank_entry"
+        principal,
+        "bank.create",
+        Target(department_id=department.id, programme=data.programme, committee_ids=committees),
+        entity="bank_entry",
     )
     entry = BankEntry(
         id=uuid7(),
@@ -378,7 +383,19 @@ def missing_fields(entry: BankEntry) -> list[str]:
         missing.append("external_source")
     if entry.interdisciplinary and not entry.participating_departments:
         missing.append("participating_departments")
+    if entry.programme == "mini" and entry.committee_id is None:
+        missing.append("committee_id")
     return missing
+
+
+def _check_topic_deadline(db: Session) -> None:
+    """Mini guidelines: student topics reach the committee before the Semester 5 end-semester exams (a setting)."""
+    deadline = app_settings.value(db, "mini.topic_deadline")
+    if deadline and date.today() > date.fromisoformat(deadline):
+        shown = date.fromisoformat(deadline).strftime("%-d %B %Y")
+        raise ApiError(
+            f"Mini Project topics had to be sent by {shown}. Ask your committee about a pool problem instead.", 409, code="deadline"
+        )
 
 
 def submit(db: Session, principal: Principal, entry_id: uuid.UUID, similarity_reason: str | None) -> BankEntry:
@@ -389,6 +406,8 @@ def submit(db: Session, principal: Principal, entry_id: uuid.UUID, similarity_re
         # Sending is the proposer's decision, and the justification for a similar title is theirs to give (§15.2).
         raise ApiError("Only the person who proposed it sends it for review.", 403, code="not_proposer")
     grant = _edit_grant(db, principal, entry)
+    if is_mini_student_topic(entry):
+        _check_topic_deadline(db)
     missing = missing_fields(entry)
     if missing:
         raise ApiError("Fill in " + ", ".join(LABELS[field] for field in missing) + ", then send it for review.", 422, code="incomplete")
@@ -578,6 +597,7 @@ def list_entries(
     q: str | None = None,
     mine: bool = False,
     to_review: bool = False,
+    committee_id: uuid.UUID | None = None,
     limit: int = 50,
     offset: int = 0,
 ) -> tuple[list[dict[str, Any]], int]:
@@ -611,6 +631,8 @@ def list_entries(
         )
     if mine:
         conditions.append(BankEntry.proposed_by == principal.person_id)
+    if committee_id is not None:
+        conditions.append(BankEntry.committee_id == committee_id)
     if to_review:
         conditions.append(
             and_(BankEntry.status.in_(REVIEWABLE), reviewable_by(principal), BankEntry.proposed_by.is_distinct_from(principal.person_id))

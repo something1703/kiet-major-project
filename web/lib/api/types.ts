@@ -189,6 +189,7 @@ export type BankFilters = {
   q?: string;
   mine?: boolean;
   to_review?: boolean;
+  committee?: string;
   limit?: number;
   offset?: number;
 };
@@ -211,6 +212,7 @@ export type BankInput = {
   sdg_not_applicable?: boolean;
   expected_outcomes?: string[];
   external_source?: string | null;
+  committee_id?: string | null;
   max_teams?: number;
   reason?: string;
 };
@@ -218,3 +220,43 @@ export type BankInput = {
 export type SimilarTitle = { ref: string; code: string; title: string; department: string; status: BankStatus; score: number };
 
 export type FacultyChoice = { id: string; name: string; department: string | null };
+
+// ---------- Programmes and committees (Phase 2 step 1) ----------
+
+export type Batch = { id: string; department_id: number; admission_year: number; name: string };
+
+export type ProgrammeRun = {
+  id: string;
+  programme: "major" | "mini";
+  batch_id: string;
+  batch: string;
+  admission_year: number;
+  department_id: number;
+  department: string;
+  name: string;
+  team_min: number;
+  team_max: number;
+  team_preferred: number | null;
+  penalty_project_on: boolean;
+  penalty_members_on: boolean;
+  status: "planned" | "active" | "closed";
+  semester_now: number;
+};
+
+export type RunInput = Partial<Omit<ProgrammeRun, "id" | "batch" | "admission_year" | "department_id" | "department" | "semester_now">> & { reason?: string };
+
+export type PenaltyRule = { id: string; programme: string; semester: number; percent: string; applies_to: "project" | "title" | "members"; updated_at: string };
+
+export type Committee = {
+  id: string;
+  department_id: number;
+  department: string;
+  programme: "major" | "mini";
+  kind: "steering" | "department_project";
+  domain: string | null;
+  name: string;
+  members: { role_id: string; person_id: string; name: string; department: string | null }[];
+  pool: number;
+};
+
+export type PolicyValue = { key: string; description: string; kind: "number" | "date"; value: number | string | null; updated_at: string | null };

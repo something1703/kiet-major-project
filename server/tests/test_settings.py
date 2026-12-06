@@ -103,3 +103,17 @@ def test_the_freeze_is_the_same_switch_kpp_reads(client, admin):
     off = client.put("/api/settings/freeze", json={"on": False, "reason": "Panels are over, releases allowed."}, headers=bearer(admin))
     assert off.json()["on"] is False
     assert cli.main(["freeze", "status"]) == 0
+
+
+def test_policy_values_are_bounded_and_logged(client, admin, db):
+    values = {row["key"]: row for row in client.get("/api/settings/values", headers=bearer(admin)).json()}
+    assert values["bank.similarity_threshold"]["value"] == 0.6
+    url = "/api/settings/values/bank.similarity_threshold"
+    assert client.put(url, json={"value": 2, "reason": "Typo in the council minutes."}, headers=bearer(admin)).status_code == 422
+    assert client.put(url, json={"value": 0.65, "reason": "Council asked for fewer warnings."}, headers=bearer(admin)).status_code == 204
+    assert last(db, "settings.value").before == {"value": 0.6}
+    assert client.put(url, json={"value": 0.6, "reason": "Back to the policy number."}, headers=bearer(admin)).status_code == 204
+    assert (
+        client.put("/api/settings/values/no.such", json={"value": 1, "reason": "Does not exist at all."}, headers=bearer(admin)).status_code
+        == 404
+    )

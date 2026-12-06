@@ -21,6 +21,8 @@ from ..schemas.settings import (
     FreezeOut,
     TermCreateInput,
     TermOut,
+    ValueInput,
+    ValueOut,
 )
 from ..services import freeze, settings
 
@@ -91,3 +93,15 @@ def set_freeze(data: FreezeInput, principal: CurrentPrincipal, db: DB) -> Freeze
     """The same switch as `kpp freeze` on the server: production releases wait while it is on."""
     value = settings.set_release_freeze(db, principal, data.on, data.reason)
     return FreezeOut(on=value["on"], reason=value["reason"], by=value["by"], at=value["at"])
+
+
+@router.get("/values")
+def values(principal: CurrentPrincipal, db: DB) -> list[ValueOut]:
+    """Policy numbers and dates (the repeat-check threshold, the Mini topic deadline, and more as phases arrive)."""
+    return [ValueOut(**row) for row in settings.values(db, principal)]
+
+
+@router.put("/values/{key}", status_code=204)
+def set_value(key: str, data: ValueInput, principal: CurrentPrincipal, db: DB) -> Response:
+    settings.set_value(db, principal, key, data.value, data.reason)
+    return Response(status_code=204)

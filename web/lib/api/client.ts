@@ -5,6 +5,12 @@
 
 import { clearSession, getSession } from "../auth/session";
 import type {
+  PolicyValue,
+  Batch,
+  Committee,
+  PenaltyRule,
+  ProgrammeRun,
+  RunInput,
   BankEntryDetail,
   BankFilters,
   BankInput,
@@ -139,6 +145,9 @@ export const api = {
   makeTermCurrent: (id: string, reason: string) => request<Term>("POST", `/settings/terms/${encodeURIComponent(id)}/current`, { reason }),
   flags: () => request<Flag[]>("GET", "/settings/flags"),
   setFlag: (key: string, enabled: boolean, note: string) => request<void>("PUT", `/settings/flags/${encodeURIComponent(key)}`, { enabled, note }),
+  policyValues: () => request<PolicyValue[]>("GET", "/settings/values"),
+  setPolicyValue: (key: string, value: number | string | null, reason: string) =>
+    request<void>("PUT", `/settings/values/${encodeURIComponent(key)}`, { value, reason }),
   freeze: () => request<Freeze>("GET", "/settings/freeze"),
   setFreeze: (on: boolean, reason: string) => request<Freeze>("PUT", "/settings/freeze", { on, reason }),
   log: (filters: { action?: string; entity_type?: string; entity_id?: string; person?: string; department?: number; since?: string; limit?: number; offset?: number }) =>
@@ -154,6 +163,19 @@ export const api = {
   retireBankEntry: (id: string, reason: string) => request<BankEntryDetail>("POST", `/bank/${encodeURIComponent(id)}/retire`, { reason }),
   similarTitles: (title: string, exclude?: string) => request<SimilarTitle[]>("GET", `/bank/similar${query({ title, exclude })}`),
   facultyChoices: (q: string) => request<FacultyChoice[]>("GET", `/bank/faculty${query({ q })}`),
+  batches: (department?: number) => request<Batch[]>("GET", `/batches${query({ department })}`),
+  programmeRuns: (department?: number) => request<ProgrammeRun[]>("GET", `/programme-runs${query({ department })}`),
+  createRun: (input: RunInput) => request<ProgrammeRun>("POST", "/programme-runs", input),
+  changeRun: (id: string, input: RunInput) => request<ProgrammeRun>("PATCH", `/programme-runs/${encodeURIComponent(id)}`, input),
+  penaltyRules: () => request<PenaltyRule[]>("GET", "/penalty-rules"),
+  changePenaltyRule: (id: string, percent: string, reason: string) =>
+    request<PenaltyRule>("PATCH", `/penalty-rules/${encodeURIComponent(id)}`, { percent, reason }),
+  committees: (filters: { department?: number; programme?: string } = {}) => request<Committee[]>("GET", `/committees${query(filters)}`),
+  committee: (id: string) => request<Committee>("GET", `/committees/${encodeURIComponent(id)}`),
+  createCommittee: (input: { department_id: number; programme: string; kind: string; domain: string | null; name: string }) =>
+    request<Committee>("POST", "/committees", input),
+  changeCommittee: (id: string, input: { name?: string; domain?: string | null; reason: string }) =>
+    request<Committee>("PATCH", `/committees/${encodeURIComponent(id)}`, input),
 };
 
 /** "?a=1&b=x" from the filters that are set; "" when none are. */

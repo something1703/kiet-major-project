@@ -20,3 +20,11 @@ class SectionOut(Output):
     department_id: int
     # "IT 2024 · B"
     label: str
+
+
+class BatchOut(Output):
+    id: uuid.UUID
+    department_id: int
+    admission_year: int
+    # "IT 2024"
+    name: str

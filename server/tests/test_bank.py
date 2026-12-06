@@ -302,3 +302,32 @@ def test_retiring_needs_an_approved_entry_and_a_reason(client, make, dept, db):
     assert retired.json()["status"] == "retired"
     assert client.patch(url, json={"domain": "x"}, headers=bearer(admin)).status_code == 409
     assert last(db, "bank.retire", entry["id"]).reason == "The lab equipment was moved."
+
+
+def test_mini_topics_need_a_committee_and_respect_the_deadline(client, make, dept):
+    admin = make.super_admin()
+    committee = make._save(
+        Committee(id=uuid7(), department_id=dept.id, programme="mini", kind="steering", name=f"Web {uuid.uuid4().hex[:6]}")
+    )
+    student = make.person("student", dept)
+    assert [c["id"] for c in client.get("/api/committees", headers=bearer(student)).json()] == [str(committee.id)]
+    topic = create(client, student, **complete(programme="mini"))
+    no_committee = client.post(f"/api/bank/{topic['id']}/submit", json={}, headers=bearer(student))
+    assert no_committee.status_code == 422
+    assert "steering committee" in no_committee.json()["detail"]
+    client.patch(f"/api/bank/{topic['id']}", json={"committee_id": str(committee.id)}, headers=bearer(student))
+    set_deadline = client.put(
+        "/api/settings/values/mini.topic_deadline",
+        json={"value": "2020-01-31", "reason": "Semester 5 exams start in February."},
+        headers=bearer(admin),
+    )
+    assert set_deadline.status_code == 204, set_deadline.text
+    try:
+        late = client.post(f"/api/bank/{topic['id']}/submit", json={}, headers=bearer(student))
+        assert late.status_code == 409
+        assert late.json()["code"] == "deadline"
+    finally:
+        client.put(
+            "/api/settings/values/mini.topic_deadline", json={"value": None, "reason": "Cleared after the test run."}, headers=bearer(admin)
+        )
+    assert client.post(f"/api/bank/{topic['id']}/submit", json={}, headers=bearer(student)).status_code == 200

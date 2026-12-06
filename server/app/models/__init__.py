@@ -5,8 +5,10 @@ from .academics import AcademicTerm, Batch, Committee, Department, ProgrammeRun,
 from .bank import BankEntry, BankTag, SimilarityOverride
 from .people import PERSON_KINDS, ROLES, SCOPE_TYPES, Person, RoleAssignment
 from .platform import AppSetting, AuditLog, FeatureFlag, File, ImportBatch, Job, LogAnchor, RateLimit
+from .programmes import PENALTY_KINDS, PenaltyRule
 
 __all__ = [
+    "PENALTY_KINDS",
     "PERSON_KINDS",
     "ROLES",
     "SCOPE_TYPES",
@@ -24,6 +26,7 @@ __all__ = [
     "ImportBatch",
     "Job",
     "LogAnchor",
+    "PenaltyRule",
     "Person",
     "ProgrammeRun",
     "RateLimit",

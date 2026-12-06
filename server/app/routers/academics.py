@@ -14,7 +14,7 @@ from ..db import get_db
 from ..errors import ApiError
 from ..models import Batch, Department, Section
 from ..permissions import Principal
-from ..schemas.academics import DepartmentOut, SectionOut
+from ..schemas.academics import BatchOut, DepartmentOut, SectionOut
 
 router = APIRouter(prefix="/api", tags=["academics"])
 
@@ -45,3 +45,13 @@ def sections(principal: CurrentPrincipal, db: Annotated[Session, Depends(get_db)
         SectionOut(id=section_id, name=name, batch=batch, admission_year=year, department_id=department_id, label=f"{batch} · {name}")
         for section_id, name, batch, year, department_id in db.execute(query)
     ]
+
+
+@router.get("/batches")
+def batches(principal: CurrentPrincipal, db: Annotated[Session, Depends(get_db)], department: int | None = None) -> list[BatchOut]:
+    """Newest first: choosing the batch a programme run is for."""
+    _staff_only(principal)
+    query = select(Batch).order_by(Batch.admission_year.desc(), Batch.name)
+    if department is not None:
+        query = query.where(Batch.department_id == department)
+    return [BatchOut.model_validate(batch) for batch in db.scalars(query)]

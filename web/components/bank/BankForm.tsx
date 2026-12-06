@@ -38,6 +38,7 @@ type Values = {
   participating_departments: number[];
   external_source: string;
   max_teams: string;
+  committee_id: string;
 };
 
 function initial(entry: BankEntryDetail | null, area: BankArea): Values {
@@ -62,6 +63,7 @@ function initial(entry: BankEntryDetail | null, area: BankArea): Values {
     participating_departments: entry?.participating_departments ?? [],
     external_source: entry?.external_source ?? "",
     max_teams: String(entry?.max_teams ?? 1),
+    committee_id: entry?.committee_id ?? "",
   };
 }
 
@@ -89,6 +91,7 @@ function payload(values: Values, area: BankArea): BankInput {
     expert_faculty: values.expert_faculty.map((person) => person.id),
     industry_mentor: mentor,
     external_source: OUTSIDE_SOURCES.includes(values.source) ? values.external_source.trim() || null : null,
+    committee_id: values.programme === "mini" ? values.committee_id || null : null,
     ...(area === "staff"
       ? {
           interdisciplinary: values.interdisciplinary,
@@ -195,6 +198,7 @@ function Form({ area, entry }: { area: BankArea; entry: BankEntryDetail | null }
                 <option value="mini">Mini Project</option>
               </Select>
             </Field>
+            {values.programme === "mini" && <CommitteeField area={area} value={values.committee_id} onChange={(committee_id) => set({ committee_id })} />}
             {area === "staff" && (
               <Field id="source" label="Where the idea comes from">
                 <Select id="source" value={values.source} onChange={(event) => set({ source: event.target.value })}>
@@ -369,6 +373,25 @@ function Form({ area, entry }: { area: BankArea; entry: BankEntryDetail | null }
 function isHome(department: { id: number; code: string; name: string }, chosenId: string, ownLabel: string | null) {
   if (chosenId) return String(department.id) === chosenId;
   return ownLabel !== null && (department.code === ownLabel || department.name === ownLabel);
+}
+
+/** Mini Projects run through domain steering committees: a pool problem or a student topic goes to one. */
+function CommitteeField({ area, value, onChange }: { area: BankArea; value: string; onChange: (value: string) => void }) {
+  const committees = useQuery("committees-mini", () => api.committees({ programme: "mini" }));
+  const steering = (committees.data ?? []).filter((committee) => committee.kind === "steering");
+  return (
+    <Field id="committee" label="Steering committee" hint={area === "student" ? "The committee for your topic's domain. It recommends it to the Dean." : "Whose pool this problem is in."}>
+      <Select id="committee" value={value} onChange={(event) => onChange(event.target.value)} aria-describedby="committee-hint">
+        <option value="">Choose a committee</option>
+        {steering.map((committee) => (
+          <option key={committee.id} value={committee.id}>
+            {committee.department} · {committee.name}
+            {committee.domain ? ` (${committee.domain})` : ""}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
 }
 
 function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {

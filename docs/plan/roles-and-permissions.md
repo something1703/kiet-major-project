@@ -38,6 +38,7 @@ exempt the change from its penalty.
 | Settings: departments, terms, flags | `settings.edit` | ✔ | | | | | | | | |
 | Edit programme runs, phases, rubrics, bands | `settings.rubrics` | ✔ | | | | | | | | |
 | Penalty switches | `penalties.switch` | ✔ | | | | | | | | |
+| Create / edit committees | `committees.edit` | ✔ | S | S | | | | | | |
 | Waive / exempt a penalty | `penalties.waive` | ✔ (reason) | S as competent authority (reason) | | | | | | | |
 | Create bank entry | `bank.create` | ✔ | S | S | S | | S (faculty idea) | | | Mini/Major proposal (draft) |
 | Review / approve bank entry | `bank.review` | ✔ | S (Mini student topics: Dean step) | S | S | | Dept Project Committee (student-proposed, §6.6) | | | |

@@ -19,6 +19,17 @@ authority), C11 (Mini → Major extension), C12 (external mentors), C16 (data so
   tables in their own migrations as their steps arrive. (`programme_run` and `committee` already exist from
   `0001_foundation`.)
 
+As built (step 1):
+- Migration `0003_penalty_rules`: `penalty_rule` seeded 5/10/15 for project, title and members in Semesters 5-7 (no
+  row = no penalty, e.g. Semester 8). Programme runs and committees already existed.
+- `/staff/programmes/`: programme runs per batch (team sizes, penalty switches, status; changes need a reason) and the
+  penalty table, both read by staff and changed by super admins (`settings.rubrics`, `penalties.switch`). The semester a
+  batch is in follows the academic year (July starts an odd semester).
+- `/staff/committees/` and `/staff/committee/?id=`: committees (`committees.edit`: super admin, Dean, department admin),
+  members as `committee_member` roles on the committee, and a steering committee's problem pool.
+- Policy values (Settings → Policy numbers and dates): `bank.similarity_threshold`, `mini.topic_deadline`; later phases
+  add theirs to `services/settings.VALUES`.
+
 ## Step 2 — Project Bank
 API:
 | Method | Path | Does |
@@ -68,6 +79,9 @@ reviewers, similarity panel, import wizard. Students see approved entries of the
 department lets teams state preferences).
 
 ## Step 3 — Mini: committees, problem pool, student topics
+As built: a Mini entry names its steering committee before it is sent; students list their own department's committees
+in the form. Student topics are refused after `mini.topic_deadline`. The committee recommends, the Dean approves (step
+2). The outcome notification arrives with step 8.
 - Committee pages: members, domains, their pool (bank entries with `programme = mini`, `committee`).
 - Student topic proposal (Mini): a team or student submits a topic before the deadline (setting: "before Semester 5
   end-semester exams"); goes to the committee, then **Dean approval** step; outcome notified.

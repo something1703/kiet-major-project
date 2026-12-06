@@ -65,3 +65,16 @@ class FreezeOut(Output):
 class FreezeInput(Input):
     on: bool
     reason: str = Field(min_length=10, max_length=2000)
+
+
+class ValueOut(Output):
+    key: str
+    description: str
+    kind: str
+    value: float | str | None
+    updated_at: datetime | None
+
+
+class ValueInput(Input):
+    value: float | str | None
+    reason: str = Field(min_length=10, max_length=2000)

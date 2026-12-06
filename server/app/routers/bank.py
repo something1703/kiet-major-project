@@ -51,6 +51,7 @@ def list_entries(
     q: Annotated[str | None, Query(max_length=200)] = None,
     mine: bool = False,
     to_review: bool = False,
+    committee: uuid.UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> BankPage:
@@ -69,6 +70,7 @@ def list_entries(
         q=q,
         mine=mine,
         to_review=to_review,
+        committee_id=committee,
         limit=limit,
         offset=offset,
     )

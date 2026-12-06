@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { FileSpreadsheet, History, House, Lightbulb, LogOut, Menu, Settings, UserRound, Users, X, type LucideIcon } from "lucide-react";
+import { CalendarRange, FileSpreadsheet, History, House, Lightbulb, LogOut, Menu, Settings, UserRound, Users, UsersRound, X, type LucideIcon } from "lucide-react";
 import type { Me, Role, RoleName } from "@/lib/api/types";
 import { useAuth, useMe } from "@/lib/auth/AuthProvider";
 import { rememberRole, rememberedRole, roleLabel } from "@/lib/roles";
@@ -96,7 +96,16 @@ const NAV: { title: string; items: NavItem[] }[] = [
   { title: "Dashboard", items: [{ href: "/staff/", label: "Home", Icon: House, roles: "all" }] },
   {
     title: "Projects",
-    items: [{ href: "/staff/bank/", label: "Project Bank", Icon: Lightbulb, roles: "all" }],
+    items: [
+      { href: "/staff/bank/", label: "Project Bank", Icon: Lightbulb, roles: "all" },
+      {
+        href: "/staff/committees/",
+        label: "Committees",
+        Icon: UsersRound,
+        roles: ["super_admin", "dean", "dept_admin", "project_coordinator", "committee_member"],
+        also: ["/staff/committee"],
+      },
+    ],
   },
   {
     title: "People",
@@ -115,6 +124,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
     title: "Records",
     items: [
       { href: "/staff/log/", label: "Activity log", Icon: History, roles: ["super_admin", "dean", "dept_admin", "project_coordinator"] },
+      { href: "/staff/programmes/", label: "Programmes", Icon: CalendarRange, roles: ["super_admin", "dean", "dept_admin", "project_coordinator"] },
       { href: "/staff/settings/", label: "Settings", Icon: Settings, roles: ["super_admin"] },
     ],
   },

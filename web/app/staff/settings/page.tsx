@@ -3,14 +3,14 @@
 import { useState } from "react";
 import { CalendarDays, Lock, LockOpen, Plus } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { ReasonDialog } from "@/components/ReasonDialog";
+import { useReason } from "@/components/useReason";
 import { SignedIn } from "@/components/SignedIn";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/form";
 import { Loading, Notice } from "@/components/ui/Notice";
 import { PageHeader, Panel, Pill, TableFrame, tdClass, thClass } from "@/components/ui/Page";
 import { api, errorMessage } from "@/lib/api/client";
-import type { DepartmentSetting, Flag, Term } from "@/lib/api/types";
+import type { DepartmentSetting, Flag, PolicyValue, Term } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/format";
 import { useQuery } from "@/lib/use-query";
 
@@ -24,34 +24,12 @@ export default function SettingsPage() {
           <FreezePanel />
           <DepartmentsPanel />
           <TermsPanel />
+          <ValuesPanel />
           <FlagsPanel />
         </div>
       </AppShell>
     </SignedIn>
   );
-}
-
-/** One pending change waiting for its reason. */
-type Pending = { title: string; explanation: string; confirm: string; tone?: "primary" | "danger"; run: (reason: string) => Promise<unknown> };
-
-function useReason(onDone: () => void) {
-  const [pending, setPending] = useState<Pending | null>(null);
-  const dialog = (
-    <ReasonDialog
-      open={pending !== null}
-      title={pending?.title ?? ""}
-      explanation={pending?.explanation ?? ""}
-      confirmLabel={pending?.confirm ?? "Save"}
-      tone={pending?.tone}
-      onClose={() => setPending(null)}
-      onConfirm={async (reason) => {
-        if (!pending) return;
-        await pending.run(reason);
-        onDone();
-      }}
-    />
-  );
-  return { ask: setPending, dialog };
 }
 
 function Failed({ error, retry }: { error: string; retry: () => void }) {
@@ -375,5 +353,75 @@ function FlagsPanel() {
       )}
       {dialog}
     </Panel>
+  );
+}
+
+// ---------- Policy values ----------
+
+function ValuesPanel() {
+  const values = useQuery("policy-values", api.policyValues);
+  const { ask, dialog } = useReason(values.reload);
+  return (
+    <Panel title="Policy numbers and dates" id="values" description="Numbers and dates the policies set. Each change needs a reason and is kept in the activity log.">
+      {values.error && <Failed error={values.error} retry={values.reload} />}
+      {!values.data && !values.error && <Loading />}
+      {values.data && (
+        <ul className="divide-y divide-line">
+          {values.data.map((item) => (
+            <ValueRow
+              key={`${item.key}-${item.updated_at}`}
+              item={item}
+              onSave={(value) =>
+                ask({
+                  title: "Change this setting?",
+                  explanation: `${item.description} New value: ${value === null ? "none" : value}.`,
+                  confirm: "Save",
+                  run: (reason) => api.setPolicyValue(item.key, value, reason),
+                })
+              }
+            />
+          ))}
+        </ul>
+      )}
+      {dialog}
+    </Panel>
+  );
+}
+
+function ValueRow({ item, onSave }: { item: PolicyValue; onSave: (value: number | string | null) => void }) {
+  const [draft, setDraft] = useState(item.value === null ? "" : String(item.value));
+  const changed = draft !== (item.value === null ? "" : String(item.value));
+  return (
+    <li className="py-4 first:pt-0 last:pb-0">
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSave(draft === "" ? null : item.kind === "number" ? Number(draft) : draft);
+        }}
+      >
+        <Field
+          id={`value-${item.key}`}
+          label={item.description}
+          hint={item.updated_at ? `${item.key} · changed ${formatDateTime(item.updated_at)}` : item.key}
+          className="min-w-0 flex-1"
+        >
+          <Input
+            id={`value-${item.key}`}
+            type={item.kind === "date" ? "date" : "number"}
+            step={item.kind === "number" ? "0.01" : undefined}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            className="max-w-56"
+            aria-describedby={`value-${item.key}-hint`}
+          />
+        </Field>
+        {changed && (
+          <Button type="submit" size="sm" variant="secondary">
+            Save
+          </Button>
+        )}
+      </form>
+    </li>
   );
 }

@@ -100,6 +100,12 @@ RULES: dict[str, dict[str, Reach]] = {
     "people.import": {"super_admin": EVERYWHERE, "dept_admin": SCOPE},
     "roles.assign": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
     "settings.edit": {"super_admin": EVERYWHERE},
+    # Programme runs, penalty percentages (and phases and rubrics from Phase 3): policy numbers, a super admin's.
+    "settings.rubrics": {"super_admin": EVERYWHERE},
+    # A programme run's penalty switches (policy-rules §1.6 "Super admin switch").
+    "penalties.switch": {"super_admin": EVERYWHERE},
+    # Mini steering committees and the Department Project Committee; members are given as committee_member roles.
+    "committees.edit": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE},
     # Project Bank (Phase 2). Any faculty member may propose an idea for their own department, and a student may draft a
     # student-proposed entry for theirs (the service makes it source "student"); departments review.
     "bank.create": {
@@ -229,14 +235,16 @@ def log_denied(principal: Principal, action: str, target: Target, entity: str | 
     """Recorded in its own transaction: the request itself fails and rolls back."""
     from .db import get_sessionmaker  # here, not at the top: permissions must stay importable without a database
 
+    # Callers name what was refused as "<type>:<id>" or a bare id; the id column keeps the id, the entry keeps both.
+    entity_id = entity.rsplit(":", 1)[-1][:40] if entity else None
     with get_sessionmaker()() as session:
         audit.record(
             session,
             principal.audit_actor(),
             "denied",
             "permission",
-            entity,
-            after={"action": action, "department_id": target.department_id, "role": target.role},
+            entity_id,
+            after={"action": action, "entity": entity, "department_id": target.department_id, "role": target.role},
             department_id=target.department_id,
         )
         session.commit()

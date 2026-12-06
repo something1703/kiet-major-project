@@ -16,7 +16,7 @@ from .. import permissions
 from ..db import violated_constraint
 from ..errors import ApiError
 from ..ids import uuid7
-from ..models import AcademicTerm, Department, FeatureFlag, Person
+from ..models import AcademicTerm, AppSetting, Department, FeatureFlag, Person
 from ..permissions import Principal
 from . import audit, freeze
 
@@ -202,6 +202,85 @@ def flag_enabled(db: Session, key: str) -> bool:
     """For the features behind a switch."""
     flag = db.get(FeatureFlag, key)
     return bool(flag and flag.enabled)
+
+
+# ---------- Policy values ----------
+
+# Policy numbers and dates that are not tables of their own (CLAUDE.md: settings in the database, not constants in code).
+# key → (what it is, kind, (lowest, highest) for numbers). A value that is not listed here cannot be set.
+VALUES: dict[str, tuple[str, str, tuple[float, float] | None]] = {
+    "bank.similarity_threshold": (
+        "How alike two project titles must be (0 to 1, pg_trgm) before the repeat check asks for a justification.",
+        "number",
+        (0.3, 0.95),
+    ),
+    "mini.topic_deadline": (
+        "Last day students can send a Mini Project topic to a committee (before the Semester 5 end-semester exams).",
+        "date",
+        None,
+    ),
+}
+
+
+def values(db: Session, principal: Principal) -> list[dict[str, Any]]:
+    _require(principal)
+    stored = {row.key: row for row in db.scalars(select(AppSetting).where(AppSetting.key.in_(VALUES)))}
+    return [
+        {
+            "key": key,
+            "description": description,
+            "kind": kind,
+            "value": stored[key].value if key in stored else None,
+            "updated_at": stored[key].updated_at if key in stored else None,
+        }
+        for key, (description, kind, _) in VALUES.items()
+    ]
+
+
+def value(db: Session, key: str) -> Any:
+    """A policy value, or None when it is not set."""
+    row = db.get(AppSetting, key)
+    return row.value if row else None
+
+
+def set_value(db: Session, principal: Principal, key: str, new: Any, reason: str) -> None:
+    grant = _require(principal)
+    if key not in VALUES:
+        raise ApiError(f"There is no setting called {key!r}.", 404)
+    _, kind, bounds = VALUES[key]
+    if new is not None:
+        if kind == "number":
+            if isinstance(new, bool) or not isinstance(new, int | float):
+                raise ApiError("Enter a number.", 422)
+            if bounds and not bounds[0] <= new <= bounds[1]:
+                raise ApiError(f"Enter a number from {bounds[0]} to {bounds[1]}.", 422)
+        elif kind == "date":
+            try:
+                new = date.fromisoformat(str(new)).isoformat()
+            except ValueError as exc:
+                raise ApiError("Enter a date like 2026-11-30.", 422) from exc
+    elif kind == "number":
+        raise ApiError("This setting needs a number.", 422)
+    row = db.get(AppSetting, key, with_for_update=True)
+    before = row.value if row else None
+    if before == new:
+        raise ApiError("Nothing to change.", 422)
+    if row is None:
+        db.add(AppSetting(key=key, value=new, updated_by=principal.person_id))
+    else:
+        row.value, row.updated_by = new, principal.person_id
+    db.flush()
+    audit.record(
+        db,
+        principal.audit_actor(grant),
+        "settings.value",
+        "app_setting",
+        key,
+        before={"value": before},
+        after={"value": new},
+        reason=reason,
+    )
+    db.commit()
 
 
 # ---------- Freeze ----------

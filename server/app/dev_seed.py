@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from .config import get_settings
 from .db import get_sessionmaker
 from .ids import uuid7
-from .models import AcademicTerm, BankEntry, BankTag, Batch, Committee, Department, Person, RoleAssignment, Section
+from .models import AcademicTerm, BankEntry, BankTag, Batch, Committee, Department, Person, ProgrammeRun, RoleAssignment, Section
 from .services import audit
 from .services.bank import tags_for
 
@@ -62,6 +62,12 @@ FIRST = [
 ]
 LAST = ["Sharma", "Verma", "Gupta", "Singh", "Yadav", "Agarwal", "Mishra", "Tyagi", "Chauhan", "Saxena", "Jain", "Rastogi"]
 DOMAINS = ("Web and mobile applications", "Machine learning", "Internet of Things")
+
+MINI_PROBLEMS = [
+    "Lab booking calendar for shared equipment",
+    "Lost and found board for the campus",
+    "Attendance heat map for class coordinators",
+]
 
 # Made-up project ideas for CSE's Project Bank: (title, source, category, domain, SDGs, outcomes, status).
 # The first two are deliberately alike, so the repeat check has something to show.
@@ -215,6 +221,35 @@ def seed(db: Session, rng: random.Random) -> dict[str, int]:
             db.flush()
             db.add_all(BankTag(bank_entry_id=entry.id, tag=tag) for tag in tags_for(entry))
 
+    def mini_pool(department: Department, committee: Committee, faculty: list[Person]) -> None:
+        for number, title in enumerate(MINI_PROBLEMS, start=len(BANK_IDEAS) + 1):
+            entry = BankEntry(
+                id=uuid7(),
+                code=f"BANK-{department.code}-{number:04d}",
+                programme="mini",
+                title=title,
+                department_id=department.id,
+                source="faculty",
+                category="product_prototype",
+                problem_statement=f"Generated sample Mini Project problem: {title.lower()}.",
+                domain=committee.domain or "Web and mobile applications",
+                required_skills=["JavaScript"],
+                expert_faculty=[],
+                interdisciplinary=False,
+                participating_departments=[],
+                sdgs=[4],
+                sdg_not_applicable=False,
+                expected_outcomes=["product.prototype"],
+                committee_id=committee.id,
+                status="approved",
+                proposed_by=faculty[5].id,
+                reviewed_by=faculty[6].id,
+                max_teams=2,
+            )
+            db.add(entry)
+            db.flush()
+            db.add_all(BankTag(bank_entry_id=entry.id, tag=tag) for tag in tags_for(entry))
+
     db.add(AcademicTerm(id=uuid7(), name="2026-27 Odd", starts_on=date(2026, 7, 15), ends_on=date(2026, 12, 31), current=True))
     first_super_admin = True
     for code, name in DEPARTMENTS:
@@ -247,11 +282,28 @@ def seed(db: Session, rng: random.Random) -> dict[str, int]:
         role(faculty[6], "committee_member", "committee", committee.id, "mini")
         if code == "CSE":
             bank_entries(department, faculty)
+            mini_pool(department, committee, faculty)
         coordinators = iter(faculty[6:] + faculty[:6])
         for year in ADMISSION_YEARS:
             batch = Batch(id=uuid7(), department_id=department.id, admission_year=year, name=f"{code} {year}")
             db.add(batch)
             db.flush()
+            # 2026-27 Odd: the 2023 batch is in Semester 7 (Major), the 2024 batch in Semester 5 (Mini starts at its end).
+            programme = "major" if year == 2023 else "mini"
+            db.add(
+                ProgrammeRun(
+                    id=uuid7(),
+                    programme=programme,
+                    batch_id=batch.id,
+                    name=f"{'Major' if programme == 'major' else 'Mini'} Project 2026-27",
+                    team_min=3 if programme == "major" else 2,
+                    team_max=4 if programme == "major" else 3,
+                    team_preferred=4 if programme == "major" else 2,
+                    penalty_project_on=True,
+                    penalty_members_on=False,
+                    status="active",
+                )
+            )
             for section_name in SECTIONS:
                 section = Section(id=uuid7(), batch_id=batch.id, name=section_name)
                 db.add(section)
