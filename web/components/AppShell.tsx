@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { CalendarClock, MessageSquareHeart, ChartColumn, ClipboardCheck, Gauge, CalendarRange, FileSpreadsheet, GitPullRequestArrow, Grid3x3, History, House, Landmark, Lightbulb, LogOut, Menu, Settings, Shuffle, UserRound, Users, UsersRound, X, type LucideIcon } from "lucide-react";
+import { CalendarClock, CircleHelp, MessageSquareHeart, ChartColumn, ClipboardCheck, Gauge, CalendarRange, FileSpreadsheet, GitPullRequestArrow, Grid3x3, History, House, Landmark, Lightbulb, LogOut, Menu, Settings, Shuffle, UserRound, Users, UsersRound, X, type LucideIcon } from "lucide-react";
 import type { Me, Role, RoleName } from "@/lib/api/types";
 import { useAuth, useMe } from "@/lib/auth/AuthProvider";
 import { rememberRole, rememberedRole, roleLabel } from "@/lib/roles";
@@ -55,6 +55,9 @@ function StudentShell({ me, children }: { me: Me; children: ReactNode }) {
           </Link>
           <div className="flex items-center gap-3">
             <Bell href="/notifications/" />
+            <Link href="/help/" aria-label="Help" className="inline-flex size-11 items-center justify-center rounded-full text-navy-900 transition hover:bg-surface">
+              <CircleHelp aria-hidden="true" className="size-5" />
+            </Link>
             <span className="hidden max-w-56 truncate text-sm text-muted md:block">{me.person.email}</span>
             <button type="button" onClick={signOut} className="inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-sm font-semibold text-navy-900 transition hover:bg-surface">
               <LogOut aria-hidden="true" className="size-4" />
@@ -156,6 +159,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/staff/profile/", label: "Your profile", Icon: UserRound, roles: "all" },
       { href: "/staff/feedback/", label: "Feedback", Icon: MessageSquareHeart, roles: "all" },
+      { href: "/staff/help/", label: "Help", Icon: CircleHelp, roles: "all" },
     ],
   },
 ];

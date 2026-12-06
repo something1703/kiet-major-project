@@ -103,6 +103,12 @@ retention, server checks).
 - Test on low-end Android phones on campus Wi-Fi; fix layout and speed issues.
 - Dark mode for the staff area if time allows. Help pages per role (short, with screenshots) at `/help`.
 
+### As built (step 6, part)
+Help pages at `/help/` (students, linked from the header) and `/staff/help/` (staff menu): short numbered steps per
+topic from `web/lib/help.ts`, the acting role's topics first. Written from what the code does; a rule change updates
+them in the same commit. **Not done yet:** screenshots in the help pages, the axe checks in Playwright, the manual
+screen-reader pass, low-end phone testing, staff dark mode.
+
 ## Step 7 — Disaster-recovery rehearsal
 - On a spare machine: fresh Ubuntu → `bootstrap.sh` → `kpp restore-prod --from <latest off-site>` on a test tunnel →
   verify counts, sign-in, results. Time it; target ≈ 2 hours. Record it for the handover.
