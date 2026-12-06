@@ -15,6 +15,7 @@ from ..schemas.teams import (
     MemberInput,
     MentorInput,
     ReasonOnly,
+    SectionGridOut,
     TeamChangeInput,
     TeamCreateInput,
     TeamDetailOut,
@@ -68,6 +69,12 @@ def eligible(
 ) -> list[EligibleStudent]:
     """For forming teams: students of the run's batch year who are not in a team of this programme yet."""
     return [EligibleStudent(**row) for row in teams.eligible_students(db, principal, run, q)]
+
+
+@router.get("/sections/{section_id}")
+def section_grid(section_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> SectionGridOut:
+    """Class coordinator "My section": each student's Mini and Major team, mentor and status (Phase 2 step 6)."""
+    return SectionGridOut(**teams.section_grid(db, principal, section_id))
 
 
 @router.post("", status_code=201)

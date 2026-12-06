@@ -5,6 +5,7 @@
 
 import { clearSession, getSession } from "../auth/session";
 import type {
+  SectionGrid,
   EligibleStudent,
   InterdisciplinaryType,
   TeamDetail,
@@ -183,6 +184,7 @@ export const api = {
     request<Committee>("PATCH", `/committees/${encodeURIComponent(id)}`, input),
   teams: (filters: TeamFilters = {}) => request<TeamPage>("GET", `/teams${query(filters)}`),
   team: (id: string) => request<TeamDetail>("GET", `/teams/${encodeURIComponent(id)}`),
+  sectionGrid: (section: string) => request<SectionGrid>("GET", `/teams/sections/${encodeURIComponent(section)}`),
   eligibleStudents: (run: string, q: string) => request<EligibleStudent[]>("GET", `/teams/eligible${query({ run, q })}`),
   createTeam: (input: { programme_run_id: string; members: string[]; leader_id?: string | null; committee_id?: string | null; size_exception_reason?: string | null }) =>
     request<TeamDetail>("POST", "/teams", input),

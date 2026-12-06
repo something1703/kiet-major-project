@@ -245,3 +245,19 @@ def test_eligible_students_exclude_those_in_teams_and_other_years(client, make, 
     ids = {row["id"] for row in found}
     assert str(students[0].id) not in ids and str(students[3].id) in ids
     assert client.get("/api/teams/eligible", params={"run": str(run.id), "q": "Test"}, headers=bearer(students[3])).status_code == 403
+
+
+def test_class_coordinators_see_their_section_grid(client, make, school):
+    department, section, run, coordinator, students = school
+    team = form(client, coordinator, run, students[:2]).json()
+    class_coordinator = make.person("faculty", department)
+    make.role(class_coordinator, "class_coordinator", "section", section.id)
+    grid = client.get(f"/api/teams/sections/{section.id}", headers=bearer(class_coordinator))
+    assert grid.status_code == 200, grid.text
+    rows = {row["id"]: row for row in grid.json()["students"]}
+    assert rows[str(students[0].id)]["major"]["code"] == team["code"]
+    assert rows[str(students[3].id)]["major"] is None
+    # They also see their section's teams, but not other sections'.
+    assert client.get(f"/api/teams/{team['id']}", headers=bearer(class_coordinator)).status_code == 200
+    other = make.section(department, year=2023)
+    assert client.get(f"/api/teams/sections/{other.id}", headers=bearer(class_coordinator)).status_code == 403

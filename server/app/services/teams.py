@@ -903,3 +903,57 @@ def eligible_students(db: Session, principal: Principal, run_id: uuid.UUID, q: s
         .limit(25)
     )
     return [{"id": r[0], "name": r[1], "roll_no": r[2], "department": r[3], "section": r[4]} for r in rows]
+
+
+# ---------- Class coordinator grid (Phase 2 step 6) ----------
+
+
+def section_grid(db: Session, principal: Principal, section_id: uuid.UUID) -> dict[str, Any]:
+    """Every student of a section with their Mini and Major team, project, mentor and status: who is behind at a glance."""
+    row = db.execute(
+        select(Section.id, Section.name, Batch.name, Batch.department_id)
+        .join(Batch, Batch.id == Section.batch_id)
+        .where(Section.id == section_id)
+    ).first()
+    if row is None:
+        raise ApiError("This section was not found.", 404)
+    permissions.require(principal, "teams.view", Target(department_id=row.department_id, section_id=str(row.id)), entity=str(section_id))
+    students = list(
+        db.scalars(select(Person).where(Person.section_id == section_id, Person.kind == "student").order_by(Person.roll_no, Person.name))
+    )
+    memberships = db.execute(
+        select(TeamMember.person_id, Team)
+        .join(Team, Team.id == TeamMember.team_id)
+        .where(TeamMember.person_id.in_([s.id for s in students]), TeamMember.left_at.is_(None))
+    ).all()
+    teams = {team.id: team for _, team in memberships}
+    mentors = _mentors_of(db, list(teams))
+    committees = dict(
+        db.execute(
+            select(Committee.id, Committee.name).where(Committee.id.in_({t.committee_id for t in teams.values() if t.committee_id}))
+        ).all()
+    )
+    by_person: dict[uuid.UUID, dict[str, Any]] = {}
+    for person_id, team in memberships:
+        supervisor = next((m["name"] for m in mentors.get(team.id, []) if m["kind"] == "supervisor"), None)
+        by_person.setdefault(person_id, {})[team.programme] = {
+            "id": team.id,
+            "code": team.code,
+            "title": team.title,
+            "status": team.status,
+            "mentor": supervisor or committees.get(team.committee_id),
+        }
+    return {
+        "section": f"{row[2]} · {row[1]}",
+        "students": [
+            {
+                "id": student.id,
+                "name": student.name,
+                "roll_no": student.roll_no,
+                "active": student.active,
+                "mini": by_person.get(student.id, {}).get("mini"),
+                "major": by_person.get(student.id, {}).get("major"),
+            }
+            for student in students
+        ],
+    }

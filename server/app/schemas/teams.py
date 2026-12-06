@@ -160,3 +160,25 @@ class EligibleStudent(Output):
     roll_no: str | None
     department: str | None
     section: str | None
+
+
+class GridTeam(Output):
+    id: uuid.UUID
+    code: str
+    title: str
+    status: str
+    mentor: str | None
+
+
+class GridStudent(Output):
+    id: uuid.UUID
+    name: str
+    roll_no: str | None
+    active: bool
+    mini: GridTeam | None
+    major: GridTeam | None
+
+
+class SectionGridOut(Output):
+    section: str
+    students: list[GridStudent]
