@@ -243,6 +243,21 @@ RULES: dict[str, dict[str, Reach]] = {
     },
     # Rejecting a team's attempt at a phase (Phase 4 step 6), with a remark every member sees.
     # KPI dashboards (Phase 5): the University, a department, or a class coordinator's section.
+    # Feedback (Phase 5 step 2): everyone gives it; super admins read it.
+    "feedback.submit": {
+        "super_admin": EVERYWHERE,
+        "dean": EVERYWHERE,
+        "dept_admin": EVERYWHERE,
+        "project_coordinator": EVERYWHERE,
+        "class_coordinator": EVERYWHERE,
+        "mentor": EVERYWHERE,
+        "committee_member": EVERYWHERE,
+        "judge": EVERYWHERE,
+        "external_examiner": EVERYWHERE,
+        "faculty": EVERYWHERE,
+        "student": EVERYWHERE,
+    },
+    "feedback.view": {"super_admin": EVERYWHERE},
     "kpi.view": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE, "class_coordinator": SCOPE},
     "reject.create": {
         "super_admin": EVERYWHERE,
@@ -321,6 +336,8 @@ def granting(principal: Principal, action: str, target: Target = ANYTHING) -> Gr
         allowed.append((2, Grant(None, principal.kind, "department", str(principal.department_id))))
     if rule.get(principal.kind) is OWN and target.own:
         allowed.append((2, Grant(None, principal.kind, "own", None)))
+    if rule.get(principal.kind) is EVERYWHERE:
+        allowed.append((2, Grant(None, principal.kind, "university", None)))
     for grant in principal.grants:
         reach = rule.get(grant.role)
         if reach is None:
@@ -364,7 +381,7 @@ def has_any(principal: Principal, action: str) -> bool:
         return False
     if rule.get(principal.kind) is OWN_DEPARTMENT and principal.department_id is not None:
         return True
-    if rule.get(principal.kind) is OWN:
+    if rule.get(principal.kind) in (OWN, EVERYWHERE):
         return True
     return any(grant.role in rule for grant in principal.grants)
 

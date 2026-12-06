@@ -8,6 +8,7 @@ from sqlalchemy import (
     CHAR,
     BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     FetchedValue,
@@ -176,4 +177,25 @@ class KpiSnapshot(Base):
     key: Mapped[str] = mapped_column(String(32))
     numerator: Mapped[int] = mapped_column(Integer)
     denominator: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = created_at()
+
+
+class Feedback(Base):
+    """Feedback on a phase or the portal (Phase 5 step 2; Major Policy §13): one per person per phase."""
+
+    __tablename__ = "feedback"
+    __table_args__ = (
+        CheckConstraint("rating BETWEEN 1 AND 5", name="rating_range"),
+        UniqueConstraint("person_id", "phase_id", name="uq_feedback_person_phase"),
+    )
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    person_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("person.id"))
+    # The role they answered as: student, mentor, judge, coordinator...
+    role: Mapped[str] = mapped_column(String(24))
+    phase_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("phase.id"))
+    department_id: Mapped[int | None] = mapped_column(SmallInteger, ForeignKey("department.id"))
+    rating: Mapped[int] = mapped_column(SmallInteger)
+    worked: Mapped[str] = mapped_column(Text, server_default=text("''"))
+    improve: Mapped[str] = mapped_column(Text, server_default=text("''"))
     created_at: Mapped[datetime] = created_at()

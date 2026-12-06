@@ -42,7 +42,7 @@ from .mentoring import (
 )
 from .notifications import Notification
 from .people import PERSON_KINDS, ROLES, SCOPE_TYPES, Person, RoleAssignment
-from .platform import AppSetting, AuditLog, FeatureFlag, File, ImportBatch, Job, KpiSnapshot, LogAnchor, RateLimit
+from .platform import AppSetting, AuditLog, FeatureFlag, Feedback, File, ImportBatch, Job, KpiSnapshot, LogAnchor, RateLimit
 from .programmes import PENALTY_KINDS, PenaltyRule
 from .teams import INTERDISCIPLINARY_TYPES, MENTOR_KINDS, TEAM_STATUSES, BankPreference, Team, TeamMember, TeamMentor
 
@@ -80,6 +80,7 @@ __all__ = [
     "Criterion",
     "Department",
     "FeatureFlag",
+    "Feedback",
     "File",
     "GeoSnapshot",
     "Geofence",

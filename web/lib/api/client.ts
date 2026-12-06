@@ -272,6 +272,13 @@ export const api = {
     request<Awaited<ReturnType<typeof api.teamOutcomes>>>("POST", `/teams/${encodeURIComponent(team)}/outcomes`, input),
   verifyOutcome: (id: string, input: { decision: "verify" | "return"; marks: string | null; remark: string | null }) =>
     request<Awaited<ReturnType<typeof api.teamOutcomes>>>("POST", `/outcomes/${encodeURIComponent(id)}/verify`, input),
+  giveFeedback: (input: { phase_id?: string | null; role: string; rating: number; worked: string; improve: string }) => request<{ id: string }>("POST", "/feedback", input),
+  feedback: (filters: { role?: string; department?: number } = {}) =>
+    request<{ count: number; average: number | null; items: { id: string; name: string; department: string | null; phase: string | null; role: string; rating: number; worked: string; improve: string; created_at: string }[] }>(
+      "GET",
+      `/feedback${query(filters)}`,
+    ),
+  exportFeedback: () => download("/feedback/export.xlsx", "feedback.xlsx"),
   kpis: (department?: number) => request<KpiBoard>("GET", `/kpis${query({ department })}`),
   kpiTeams: (key: string, department?: number) =>
     request<{ team_id: string; code: string; title: string; department: string }[]>("GET", `/kpis/${encodeURIComponent(key)}/teams${query({ department })}`),

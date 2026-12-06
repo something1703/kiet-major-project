@@ -79,6 +79,7 @@ exempt the change from its penalty.
 | KPI dashboard | `kpi.view` | ✔ | S | S | S | S (section) | | | | |
 | Exports (Excel/PDF) | `export` | ✔ | S | S | S | S | own teams | own panel sheet | own sheet | own result PDF |
 | Feedback form | `feedback.submit` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Read feedback | `feedback.view` | ✔ | | | | | | | | |
 | View-as another person | `view_as` | ✔ (read-only) | | | | | | | | |
 | Developer console | `devconsole` | developers only (config list + Cloudflare Access) |
 

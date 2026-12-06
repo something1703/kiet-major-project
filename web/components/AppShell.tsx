@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { CalendarClock, ChartColumn, ClipboardCheck, Gauge, CalendarRange, FileSpreadsheet, GitPullRequestArrow, Grid3x3, History, House, Landmark, Lightbulb, LogOut, Menu, Settings, Shuffle, UserRound, Users, UsersRound, X, type LucideIcon } from "lucide-react";
+import { CalendarClock, MessageSquareHeart, ChartColumn, ClipboardCheck, Gauge, CalendarRange, FileSpreadsheet, GitPullRequestArrow, Grid3x3, History, House, Landmark, Lightbulb, LogOut, Menu, Settings, Shuffle, UserRound, Users, UsersRound, X, type LucideIcon } from "lucide-react";
 import type { Me, Role, RoleName } from "@/lib/api/types";
 import { useAuth, useMe } from "@/lib/auth/AuthProvider";
 import { rememberRole, rememberedRole, roleLabel } from "@/lib/roles";
@@ -38,6 +38,7 @@ const STUDENT_TABS = [
   { label: "Project ideas", href: "/bank/" },
   { label: "Results", href: "/results/" },
   { label: "Profile", href: "/profile/" },
+  { label: "Feedback", href: "/feedback/" },
 ];
 
 function StudentShell({ me, children }: { me: Me; children: ReactNode }) {
@@ -150,7 +151,13 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { href: "/staff/settings/", label: "Settings", Icon: Settings, roles: ["super_admin"] },
     ],
   },
-  { title: "You", items: [{ href: "/staff/profile/", label: "Your profile", Icon: UserRound, roles: "all" }] },
+  {
+    title: "You",
+    items: [
+      { href: "/staff/profile/", label: "Your profile", Icon: UserRound, roles: "all" },
+      { href: "/staff/feedback/", label: "Feedback", Icon: MessageSquareHeart, roles: "all" },
+    ],
+  },
 ];
 
 function NavLinks({ roles, onNavigate }: { roles: Role[]; onNavigate?: () => void }) {
