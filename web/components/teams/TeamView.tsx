@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ChevronLeft, Crown, Plus, Search, UserMinus } from "lucide-react";
 import { ContactCard } from "@/components/ContactCard";
 import { ChangeRequests } from "./ChangeRequests";
+import { PreferencesPanel } from "./PreferencesPanel";
 import { LogEntries } from "@/components/LogEntries";
 import { useReason } from "@/components/useReason";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -210,6 +211,7 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
           {team.can_assign_mentor && <AssignMentor team={team} hasSupervisor={Boolean(supervisor)} onDone={changed} />}
         </section>
 
+        {!team.bank_entry && <PreferencesPanel team={team} />}
         <ChangeRequests team={team} onApplied={reload} />
         <Interdisciplinary team={team} onDone={changed} />
         {area === "staff" && team.can_edit && <TeamStatus team={team} onDone={changed} />}

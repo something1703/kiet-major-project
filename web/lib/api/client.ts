@@ -5,6 +5,8 @@
 
 import { clearSession, getSession } from "../auth/session";
 import type {
+  Preferences,
+  Suggestion,
   ChangeKind,
   ChangeRequest,
   TeamChanges,
@@ -188,6 +190,9 @@ export const api = {
     request<Committee>("PATCH", `/committees/${encodeURIComponent(id)}`, input),
   teams: (filters: TeamFilters = {}) => request<TeamPage>("GET", `/teams${query(filters)}`),
   team: (id: string) => request<TeamDetail>("GET", `/teams/${encodeURIComponent(id)}`),
+  preferences: (team: string) => request<Preferences>("GET", `/teams/${encodeURIComponent(team)}/preferences`),
+  setPreferences: (team: string, entries: string[]) => request<Preferences>("PUT", `/teams/${encodeURIComponent(team)}/preferences`, { entries }),
+  suggestions: (run: string) => request<Suggestion[]>("GET", `/teams/suggestions${query({ run })}`),
   teamChanges: (team: string) => request<TeamChanges>("GET", `/teams/${encodeURIComponent(team)}/changes`),
   raiseChange: (team: string, kind: ChangeKind, payload: Record<string, unknown>, reason: string) =>
     request<ChangeRequest>("POST", `/teams/${encodeURIComponent(team)}/change-requests`, { kind, payload, reason }),

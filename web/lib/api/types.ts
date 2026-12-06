@@ -400,3 +400,13 @@ export type TeamChanges = {
   penalty_preview: Record<ChangeKind, { semester: number; percent: string | null; switch_on: boolean }>;
   can_waive: boolean;
 };
+
+export type Preferences = {
+  open: boolean;
+  max: number;
+  can_edit: boolean;
+  entries: { rank: number; id: string; code: string; title: string; max_teams: number }[];
+  saved_at: string | null;
+};
+
+export type Suggestion = { team_id: string; team_code: string; bank_entry_id: string | null; code: string | null; title: string | null; rank: number | null };

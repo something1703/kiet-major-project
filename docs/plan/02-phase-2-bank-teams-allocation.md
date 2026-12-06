@@ -168,7 +168,9 @@ As built (steps 4-6, 8):
   applies the change through the team service in one transaction, creating the penalty row. Team page section
   "Change requests" (ask, steps, decide, apply, withdraw, penalties and waiving); `/staff/change-requests/` lists what
   waits for the reader. Direct admin changes stay penalty-free (C22 default).
-- Not built yet: team preferences and "suggest allocation" (optional, behind `bank.student_preferences`).
+- Preferences (migration `0007_bank_preferences`, setting `bank.max_preferences` = 5, action `teams.preferences`): while
+  `bank.student_preferences` is on, a team ranks approved ideas of its department and programme on its page; the
+  allocation board suggests, first come first served, each team's best-ranked idea with room; the coordinator accepts each.
 
 ## Tests
 - Bank: required fields, similarity warning and override, outside-source review gate, retire.

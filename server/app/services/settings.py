@@ -219,6 +219,11 @@ VALUES: dict[str, tuple[str, str, tuple[Any, ...] | None]] = {
         "date",
         None,
     ),
+    "bank.max_preferences": (
+        "How many Project Bank ideas a team may rank when the department lets teams state preferences.",
+        "number",
+        (1, 20),
+    ),
     # C8: the "competent authority" of Major §7.3.
     "change_request.final_approver_role": (
         "Who gives the final approval of a Major Project change request (the competent authority, §7.3).",

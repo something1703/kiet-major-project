@@ -45,6 +45,7 @@ exempt the change from its penalty.
 | Override similarity warning | `bank.override_similarity` | ✔ | S (reason) | S (reason) | S (reason) | | | | | |
 | View teams | `teams.view` | ✔ | S | S | S | S (their sections) | S (own teams) | | | own team |
 | Create / edit team | `teams.edit` | ✔ | | S | S | | | | | |
+| Rank bank entries (preferences) | `teams.preferences` | | | | | | | | | own team |
 | Allocate bank entry to team | `teams.allocate` | ✔ | | S | S | | | | | |
 | Assign mentor / committee | `teams.assign_mentor` | ✔ | | S | S | | | | | |
 | Confirm interdisciplinary type | `teams.confirm_interdisciplinary` | ✔ | S | S | S | | | | | |

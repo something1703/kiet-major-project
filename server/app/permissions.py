@@ -144,6 +144,8 @@ RULES: dict[str, dict[str, Reach]] = {
     # Change requests (Phase 2 step 7; Major §7.3). Students raise them for their own team; each step is decided by the
     # role the chain names (services/change_requests), the department applies the approved change.
     "change_request.raise": {"student": OWN},
+    # Ranking Project Bank ideas for allocation: a team's own students, while the department allows it.
+    "teams.preferences": {"student": OWN},
     "change_request.decide": {
         "super_admin": EVERYWHERE,
         "dean": SCOPE,

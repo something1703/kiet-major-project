@@ -271,3 +271,33 @@ def test_students_read_the_idea_allocated_to_their_team(client, make, school):
     client.post(f"/api/teams/{team['id']}/allocate", json={"bank_entry_id": str(entry.id)}, headers=bearer(coordinator))
     assert client.get(f"/api/bank/{entry.id}", headers=bearer(students[0])).status_code == 200
     assert client.get(f"/api/bank/{entry.id}", headers=bearer(students[3])).status_code == 404
+
+
+def test_preferences_open_with_the_switch_and_suggestions_respect_capacity(client, make, school):
+    from app.models import FeatureFlag
+
+    department, _, run, coordinator, students = school
+    first = form(client, coordinator, run, students[:2]).json()
+    second = form(client, coordinator, run, students[2:4]).json()
+    popular, other = approved_entry(make, department), approved_entry(make, department)
+    url = f"/api/teams/{first['id']}/preferences"
+    closed = client.put(url, json={"entries": [str(popular.id)]}, headers=bearer(students[0]))
+    assert closed.status_code == 409
+    flag = make.session.get(FeatureFlag, "bank.student_preferences") or FeatureFlag(key="bank.student_preferences", note="")
+    flag.enabled = True
+    make._save(flag)
+    try:
+        assert client.put(url, json={"entries": [str(popular.id)]}, headers=bearer(students[2])).status_code == 404
+        assert client.put(url, json={"entries": [str(popular.id), str(other.id)]}, headers=bearer(students[0])).status_code == 200
+        client.put(
+            f"/api/teams/{second['id']}/preferences", json={"entries": [str(popular.id), str(other.id)]}, headers=bearer(students[2])
+        )
+        suggested = client.get("/api/teams/suggestions", params={"run": str(run.id)}, headers=bearer(coordinator)).json()
+        assert [(s["team_code"], s["code"], s["rank"]) for s in suggested] == [
+            (first["code"], popular.code, 1),
+            (second["code"], other.code, 2),
+        ]
+        assert client.get("/api/teams/suggestions", params={"run": str(run.id)}, headers=bearer(students[0])).status_code == 403
+    finally:
+        flag.enabled = False
+        make._save(flag)

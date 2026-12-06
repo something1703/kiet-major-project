@@ -182,3 +182,32 @@ class GridStudent(Output):
 class SectionGridOut(Output):
     section: str
     students: list[GridStudent]
+
+
+class PreferenceEntry(Output):
+    rank: int
+    id: uuid.UUID
+    code: str
+    title: str
+    max_teams: int
+
+
+class PreferencesOut(Output):
+    open: bool
+    max: int
+    can_edit: bool
+    entries: list[PreferenceEntry]
+    saved_at: datetime | None
+
+
+class PreferencesInput(Input):
+    entries: list[uuid.UUID] = Field(max_length=20)
+
+
+class Suggestion(Output):
+    team_id: uuid.UUID
+    team_code: str
+    bank_entry_id: uuid.UUID | None
+    code: str | None
+    title: str | None
+    rank: int | None

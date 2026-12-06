@@ -14,8 +14,11 @@ from ..schemas.teams import (
     InterdisciplinaryClaimInput,
     MemberInput,
     MentorInput,
+    PreferencesInput,
+    PreferencesOut,
     ReasonOnly,
     SectionGridOut,
+    Suggestion,
     TeamChangeInput,
     TeamCreateInput,
     TeamDetailOut,
@@ -69,6 +72,12 @@ def eligible(
 ) -> list[EligibleStudent]:
     """For forming teams: students of the run's batch year who are not in a team of this programme yet."""
     return [EligibleStudent(**row) for row in teams.eligible_students(db, principal, run, q)]
+
+
+@router.get("/suggestions")
+def suggestions(run: uuid.UUID, principal: CurrentPrincipal, db: DB) -> list[Suggestion]:
+    """Suggested allocation from teams' preferences (first come, best rank with room). Nothing is applied."""
+    return [Suggestion(**row) for row in teams.suggest(db, principal, run)]
 
 
 @router.get("/sections/{section_id}")
@@ -143,3 +152,13 @@ def allocate(team_id: uuid.UUID, data: AllocateInput, principal: CurrentPrincipa
         db, principal, team_id, data.bank_entry_id, reason=data.reason, justification=data.justification, supervisor_id=data.supervisor_id
     )
     return _out(db, principal, team)
+
+
+@router.get("/{team_id}/preferences")
+def get_preferences(team_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> PreferencesOut:
+    return PreferencesOut(**teams.preferences(db, principal, team_id))
+
+
+@router.put("/{team_id}/preferences")
+def set_preferences(team_id: uuid.UUID, data: PreferencesInput, principal: CurrentPrincipal, db: DB) -> PreferencesOut:
+    return PreferencesOut(**teams.set_preferences(db, principal, team_id, data.entries))

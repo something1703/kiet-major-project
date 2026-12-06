@@ -80,6 +80,7 @@ function Board() {
         }
       />
       {team && entry && <Allocate key={`${team.id}-${entry.id}`} team={team} entry={entry} />}
+      {!preselected && <Suggestions programme={programme} onAllocated={() => teams.reload()} />}
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel title="Teams without a project" id="teams">
           <SearchBox id="team-q" label="Team code or student" onSearch={setTeamQuery} />
@@ -263,6 +264,78 @@ function Allocate({ team, entry }: { team: Team; entry: BankEntry }) {
           Allocate
         </Button>
       </form>
+    </Panel>
+  );
+}
+
+/** Suggested from teams' preferences (only while the department takes them): accept each with one click. */
+function Suggestions({ programme, onAllocated }: { programme: "major" | "mini"; onAllocated: () => void }) {
+  const runs = useQuery("programme-runs", () => api.programmeRuns());
+  const [runId, setRunId] = useState("");
+  const suggestions = useQuery(runId ? `suggest-${runId}` : null, () => api.suggestions(runId));
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const live = (runs.data ?? []).filter((run) => run.programme === programme && run.status !== "closed");
+  if (live.length === 0) return null;
+  return (
+    <Panel title="Suggested from preferences" id="suggestions" className="mb-6" description="Teams that ranked ideas, first come first served, each with its best-ranked idea that has room. Nothing is allocated until you accept it.">
+      <Field id="suggest-run" label="Programme run" className="max-w-md">
+        <Select id="suggest-run" value={runId} onChange={(event) => setRunId(event.target.value)}>
+          <option value="">Choose</option>
+          {live.map((run) => (
+            <option key={run.id} value={run.id}>
+              {run.batch} · {PROGRAMMES[run.programme]}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      {message && (
+        <div className="mt-3">
+          <Notice tone="success">{message}</Notice>
+        </div>
+      )}
+      {error && (
+        <div className="mt-3">
+          <Notice tone="error">{error}</Notice>
+        </div>
+      )}
+      {suggestions.data && suggestions.data.length === 0 && <p className="mt-3 text-sm text-muted">No team of this run has ranked ideas yet.</p>}
+      {suggestions.data && suggestions.data.length > 0 && (
+        <ul className="mt-4 divide-y divide-line">
+          {suggestions.data.map((suggestion) => (
+            <li key={suggestion.team_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <span className="text-sm">
+                <span className="font-semibold text-navy-900">{suggestion.team_code}</span>{" "}
+                {suggestion.code ? (
+                  <>
+                    → {suggestion.title} <span className="text-muted">({suggestion.code}, their choice {suggestion.rank})</span>
+                  </>
+                ) : (
+                  <span className="text-muted">none of their choices has room</span>
+                )}
+              </span>
+              {suggestion.bank_entry_id && (
+                <Button
+                  size="sm"
+                  onClick={async () => {
+                    setError(null);
+                    try {
+                      await api.allocate(suggestion.team_id, { bank_entry_id: suggestion.bank_entry_id as string });
+                      setMessage(`${suggestion.team_code} allocated ${suggestion.code}.`);
+                      suggestions.reload();
+                      onAllocated();
+                    } catch (failure) {
+                      setError(errorMessage(failure));
+                    }
+                  }}
+                >
+                  Allocate
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </Panel>
   );
 }

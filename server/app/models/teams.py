@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, SmallInteger, String, Text, Uuid, text
+from sqlalchemy import DateTime, ForeignKey, Index, SmallInteger, String, Text, UniqueConstraint, Uuid, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..db import Base
@@ -89,3 +89,17 @@ class TeamMentor(Base):
     to_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # A co-supervisor's contribution, for the interdisciplinary rule (§6.7).
     contribution: Mapped[str | None] = mapped_column(Text)
+
+
+class BankPreference(Base):
+    """A team's ranking of approved ideas, if the department lets teams choose (Phase 2 step 5, switch
+    bank.student_preferences). "Suggest allocation" reads it; nothing is allocated automatically."""
+
+    __tablename__ = "bank_preference"
+    __table_args__ = (UniqueConstraint("team_id", "rank", name="uq_bank_preference_team_rank"),)
+
+    team_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("team.id"), primary_key=True)
+    bank_entry_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("bank_entry.id"), primary_key=True)
+    rank: Mapped[int] = mapped_column(SmallInteger)
+    saved_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("person.id"))
+    saved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))

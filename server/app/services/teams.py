@@ -14,7 +14,7 @@ import uuid
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, Integer, and_, cast, exists, func, or_, select
+from sqlalchemy import ColumnElement, Integer, and_, cast, delete, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -25,6 +25,7 @@ from ..ids import uuid7
 from ..models import (
     AuditLog,
     BankEntry,
+    BankPreference,
     Batch,
     Committee,
     Department,
@@ -39,6 +40,7 @@ from ..models import (
 )
 from ..permissions import Grant, Principal, Target
 from . import audit, notifications
+from . import settings as app_settings
 from .bank import similarity_threshold
 
 LIVE = ("forming", "active")
@@ -1002,3 +1004,113 @@ def section_grid(db: Session, principal: Principal, section_id: uuid.UUID) -> di
             for student in students
         ],
     }
+
+
+# ---------- Preferences and suggested allocation (Phase 2 step 5) ----------
+
+
+def _preferences_open(db: Session) -> bool:
+    return app_settings.flag_enabled(db, "bank.student_preferences")
+
+
+def preferences(db: Session, principal: Principal, team_id: uuid.UUID) -> dict[str, Any]:
+    team = get_visible(db, principal, team_id)
+    own = db.scalar(
+        select(exists().where(TeamMember.team_id == team.id, TeamMember.person_id == principal.person_id, TeamMember.left_at.is_(None)))
+    )
+    rows = db.execute(
+        select(BankPreference.rank, BankEntry.id, BankEntry.code, BankEntry.title, BankEntry.max_teams, BankPreference.saved_at)
+        .join(BankEntry, BankEntry.id == BankPreference.bank_entry_id)
+        .where(BankPreference.team_id == team.id)
+        .order_by(BankPreference.rank)
+    ).all()
+    target = Target(department_id=team.department_id, programme=team.programme, team_ids=frozenset({str(team.id)}), own=bool(own))
+    return {
+        "open": _preferences_open(db) and team.bank_entry_id is None and team.status in LIVE,
+        "max": int(app_settings.value(db, "bank.max_preferences") or 5),
+        "can_edit": permissions.can(principal, "teams.preferences", target),
+        "entries": [{"rank": r[0], "id": r[1], "code": r[2], "title": r[3], "max_teams": r[4]} for r in rows],
+        "saved_at": rows[0][5] if rows else None,
+    }
+
+
+def set_preferences(db: Session, principal: Principal, team_id: uuid.UUID, entry_ids: list[uuid.UUID]) -> dict[str, Any]:
+    team = get_visible(db, principal, team_id, lock=True)
+    own = db.scalar(
+        select(exists().where(TeamMember.team_id == team.id, TeamMember.person_id == principal.person_id, TeamMember.left_at.is_(None)))
+    )
+    target = Target(department_id=team.department_id, programme=team.programme, team_ids=frozenset({str(team.id)}), own=bool(own))
+    grant = permissions.require(principal, "teams.preferences", target, entity=str(team.id))
+    if not _preferences_open(db):
+        raise ApiError("Your department is not taking preferences now.", 409)
+    if team.bank_entry_id is not None or team.status not in LIVE:
+        raise ApiError("Your team already has a project.", 409)
+    limit = int(app_settings.value(db, "bank.max_preferences") or 5)
+    if len(entry_ids) > limit or len(set(entry_ids)) != len(entry_ids):
+        raise ApiError(f"Rank up to {limit} different ideas.", 422)
+    entries = {e.id: e for e in db.scalars(select(BankEntry).where(BankEntry.id.in_(entry_ids)))}
+    for entry_id in entry_ids:
+        entry = entries.get(entry_id)
+        if entry is None or entry.status != "approved" or entry.programme != team.programme or entry.department_id != team.department_id:
+            raise ApiError("Rank approved ideas of your department and programme only.", 422)
+    before = [
+        str(e)
+        for e in db.scalars(select(BankPreference.bank_entry_id).where(BankPreference.team_id == team.id).order_by(BankPreference.rank))
+    ]
+    db.execute(delete(BankPreference).where(BankPreference.team_id == team.id))
+    db.flush()
+    db.add_all(
+        BankPreference(team_id=team.id, bank_entry_id=entry_id, rank=rank, saved_by=principal.person_id)
+        for rank, entry_id in enumerate(entry_ids, start=1)
+    )
+    db.flush()
+    _log(db, grant, principal, team, "team.preferences", {"ranking": before}, {"ranking": [entries[e].code for e in entry_ids]}, None)
+    db.commit()
+    return preferences(db, principal, team.id)
+
+
+def suggest(db: Session, principal: Principal, run_id: uuid.UUID) -> list[dict[str, Any]]:
+    """A proposal, never applied by itself: teams without a project, in the order they saved their preferences
+    (first come), each get their best-ranked idea that still has room. The coordinator allocates the ones they accept."""
+    run = db.get(ProgrammeRun, run_id)
+    if run is None:
+        raise ApiError("This programme run was not found.", 404)
+    batch = db.get(Batch, run.batch_id)
+    permissions.require(principal, "teams.allocate", Target(department_id=batch.department_id, programme=run.programme), entity=str(run_id))
+    waiting = list(
+        db.execute(
+            select(Team, func.min(BankPreference.saved_at).label("saved"))
+            .join(BankPreference, BankPreference.team_id == Team.id)
+            .where(Team.programme_run_id == run.id, Team.bank_entry_id.is_(None), Team.status.in_(LIVE))
+            .group_by(Team.id)
+            .order_by("saved", Team.code)
+        ).all()
+    )
+    room: dict[uuid.UUID, int] = {}
+    proposals = []
+    for team, _ in waiting:
+        ranked = db.execute(
+            select(BankEntry, BankPreference.rank)
+            .join(BankPreference, BankPreference.bank_entry_id == BankEntry.id)
+            .where(BankPreference.team_id == team.id, BankEntry.status == "approved")
+            .order_by(BankPreference.rank)
+        ).all()
+        for entry, rank in ranked:
+            if entry.id not in room:
+                room[entry.id] = entry.max_teams - capacity_used(db, entry.id, run.id)
+            if room[entry.id] > 0:
+                room[entry.id] -= 1
+                proposals.append(
+                    {
+                        "team_id": team.id,
+                        "team_code": team.code,
+                        "bank_entry_id": entry.id,
+                        "code": entry.code,
+                        "title": entry.title,
+                        "rank": rank,
+                    }
+                )
+                break
+        else:
+            proposals.append({"team_id": team.id, "team_code": team.code, "bank_entry_id": None, "code": None, "title": None, "rank": None})
+    return proposals
