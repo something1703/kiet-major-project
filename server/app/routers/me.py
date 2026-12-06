@@ -11,8 +11,10 @@ from sqlalchemy.orm import Session
 
 from ..auth import CurrentPerson, CurrentPrincipal
 from ..db import get_db
+from ..schemas import Output
 from ..schemas.people import ConsentInput, MeOut
 from ..services import people
+from ..services import waiting as waiting_service
 
 router = APIRouter(prefix="/api/me", tags=["me"])
 
@@ -27,3 +29,16 @@ def consent(data: ConsentInput, person: CurrentPerson, principal: CurrentPrincip
     """Records that the person read the privacy notice (DPDP Act 2023), for the version they saw."""
     people.accept_consent(db, principal, person, data.version)
     return Response(status_code=204)
+
+
+class WaitingItem(Output):
+    key: str
+    count: int
+    title: str
+    link: str
+
+
+@router.get("/waiting")
+def waiting(principal: CurrentPrincipal, db: Annotated[Session, Depends(get_db)]) -> list[WaitingItem]:
+    """The staff home's "Waiting for you": the reader's decisions and overdue work, each with a link."""
+    return [WaitingItem(**item) for item in waiting_service.for_staff(db, principal)]

@@ -31,6 +31,9 @@ from ..models import (
     Department,
     Person,
     ProgrammeRun,
+    ProgressEntry,
+    Proposal,
+    Rejection,
     RoleAssignment,
     Section,
     SimilarityOverride,
@@ -994,6 +997,30 @@ def section_grid(db: Session, principal: Principal, section_id: uuid.UUID) -> di
             select(Committee.id, Committee.name).where(Committee.id.in_({t.committee_id for t in teams.values() if t.committee_id}))
         ).all()
     )
+    ids = list(teams)
+    latest = (
+        select(Proposal.team_id, func.max(Proposal.version).label("v"))
+        .where(Proposal.team_id.in_(ids))
+        .group_by(Proposal.team_id)
+        .subquery()
+    )
+    proposal_status = dict(
+        db.execute(
+            select(Proposal.team_id, Proposal.status).join(
+                latest, (latest.c.team_id == Proposal.team_id) & (latest.c.v == Proposal.version)
+            )
+        ).all()
+    )
+    last_reviews = dict(
+        db.execute(
+            select(ProgressEntry.team_id, func.max(ProgressEntry.review_date))
+            .where(ProgressEntry.team_id.in_(ids))
+            .group_by(ProgressEntry.team_id)
+        ).all()
+    )
+    rejection_counts = dict(
+        db.execute(select(Rejection.team_id, func.count()).where(Rejection.team_id.in_(ids)).group_by(Rejection.team_id)).all()
+    )
     by_person: dict[uuid.UUID, dict[str, Any]] = {}
     for person_id, team in memberships:
         supervisor = next((m["name"] for m in mentors.get(team.id, []) if m["kind"] == "supervisor"), None)
@@ -1003,6 +1030,9 @@ def section_grid(db: Session, principal: Principal, section_id: uuid.UUID) -> di
             "title": team.title,
             "status": team.status,
             "mentor": supervisor or committees.get(team.committee_id),
+            "proposal": proposal_status.get(team.id),
+            "last_review": last_reviews.get(team.id),
+            "rejections": rejection_counts.get(team.id, 0),
         }
     return {
         "section": f"{row[2]} · {row[1]}",

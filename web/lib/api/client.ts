@@ -140,6 +140,7 @@ export const api = {
   refresh: () => request<SessionResponse>("POST", "/auth/refresh"),
   logout: () => request<void>("POST", "/auth/logout"),
   me: () => request<Me>("GET", "/me"),
+  waiting: () => request<{ key: string; count: number; title: string; link: string }[]>("GET", "/me/waiting"),
   acceptConsent: (version: string) => request<void>("POST", "/me/consent", { version }),
   person: (id: string) => request<PersonDetail>("GET", `/people/${encodeURIComponent(id)}`),
   importKinds: () => request<ImportKind[]>("GET", "/imports/kinds"),

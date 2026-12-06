@@ -1,7 +1,7 @@
 """Teams (Phase 2 steps 4-6)."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import Field
@@ -168,6 +168,9 @@ class GridTeam(Output):
     title: str
     status: str
     mentor: str | None
+    proposal: str | None
+    last_review: date | None
+    rejections: int
 
 
 class GridStudent(Output):

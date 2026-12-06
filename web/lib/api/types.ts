@@ -353,7 +353,7 @@ export type TeamFilters = {
 
 export type EligibleStudent = { id: string; name: string; roll_no: string | null; department: string | null; section: string | null };
 
-export type GridTeam = { id: string; code: string; title: string; status: TeamStatus; mentor: string | null };
+export type GridTeam = { id: string; code: string; title: string; status: TeamStatus; mentor: string | null; proposal: string | null; last_review: string | null; rejections: number };
 export type SectionGrid = {
   section: string;
   students: { id: string; name: string; roll_no: string | null; active: boolean; mini: GridTeam | null; major: GridTeam | null }[];

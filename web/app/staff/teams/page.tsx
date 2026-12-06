@@ -36,7 +36,13 @@ function Teams() {
   const me = useMe();
   const former = me.person.roles.some((role) => FORMERS.includes(role.role));
   const [typed, setTyped] = useState("");
-  const [filters, setFilters] = useState({ q: "", programme: "", status: "", view: "all" });
+  // "?view=mine" (from reminders and the home page) opens the teams the reader mentors.
+  const [filters, setFilters] = useState(() => ({
+    q: "",
+    programme: "",
+    status: "",
+    view: typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "mine" ? "mine" : "all",
+  }));
   const [page, setPage] = useState(0);
   const [forming, setForming] = useState(false);
   const request = {

@@ -13,7 +13,7 @@ If the Annexures are late, build with the policy's section list (§8) and the pr
 ---
 
 ## Step 1 — Files and storage
-- Migration `0003_mentoring`: `phase` (submission slots belong to a phase; its rubric parts come in Phase 4),
+- Migration `0008_mentoring` (numbered per change; planned as 0003): `phase` (submission slots belong to a phase; its rubric parts come in Phase 4),
   `proposal_template`, `proposal`, `proposal_review`, `progress_entry`, `note`,
   `submission_slot`, `submission`, `rejection`.
 - The `file` table exists since Phase 1 (imports). Upload endpoint `POST /api/files` (multipart, 25 MB, magic-byte type check, sha256, stored content-addressed),
@@ -99,3 +99,25 @@ API: `GET /api/teams/{id}/submissions`, `POST /api/slots/{id}/submissions`, `POS
 - [ ] Rejections visible to every member and in the timeline.
 - [ ] Reminders and digests sent correctly; class coordinators can see and chase their sections.
 - [ ] Released to production through staging; logs complete.
+
+---
+
+## As built
+- `0008_mentoring` holds every Phase 3 table and seeds the two proposal templates (Major's 15 sections of §8, Mini's
+  topic and tech stack) and `progress.overdue_weeks` = 2. Templates are data: Annexure I becomes a new version (C4).
+- Files: uploads only through submission slots (`POST /api/slots/{id}/submissions`, multipart), checked by size and by
+  the first bytes of the file; downloads `GET /api/files/{id}` for whoever can see the team (others get "not found").
+- Proposal: any member edits (autosave every few seconds; each save is logged with the sections it changed), submits when
+  every required section is filled. Major: supervisor (not a co-supervisor) → coordinator or HOD; Mini: committee.
+  Return = new version on the next edit; reject = a rejection. Review queue `GET /api/proposals/queue`.
+- Progress: supervisor or committee writes, students read; edits after 24 h need a reason; Excel export; the printable
+  sheet is a web page (`/staff/progress-print/?id=`) the browser prints or saves as PDF.
+- Submissions: phases are added per run by a super admin; slots by the department (`submission.slots`, new matrix row);
+  changing a slot needs a reason. Code links must be GitHub, GitLab or Bitbucket. The live reachability check is not
+  built (it would make the server call outside sites).
+- Rejections: row + notification + red banner per member until opened (`/api/me/rejections`), then on the timeline.
+- Reminders: worker job `reminders.daily` at 08:00 IST (due in 3 days / 1 day to teams that have not submitted; a daily
+  review digest per reviewer; Monday progress-overdue digest). Per-kind email preferences for staff are not built yet.
+- Dashboards: staff home "Waiting for you" (`/api/me/waiting`), "Teams you mentor", the section grid with proposal, last
+  review and rejections. The "send reminder to selected teams" button is not built yet.
+- Team page tabs: Overview, Proposal, Progress, Submissions, Notes, Timeline (opened by `#hash` from notifications).

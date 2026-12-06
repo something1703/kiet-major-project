@@ -251,3 +251,13 @@ def test_students_see_a_filtered_timeline(client, team):
         e["action"] for e in client.get(f"/api/teams/{t['id']}/timeline", headers=bearer(team["coordinator"])).json()["events"]
     }
     assert "note.add" in staff_actions
+
+
+def test_the_staff_home_counts_what_waits(client, make, team):
+    t, students = team["team"], team["students"]
+    slot = slot_for(make, team["run"], title="Synopsis")
+    upload(client, students[0], slot, t["id"])
+    items = {item["key"]: item for item in client.get("/api/me/waiting", headers=bearer(team["supervisor"])).json()}
+    assert items["submissions"]["count"] == 1
+    assert items["progress"]["count"] == 1  # no review yet
+    assert client.get("/api/me/waiting", headers=bearer(students[0])).json() == []

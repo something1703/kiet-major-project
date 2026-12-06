@@ -8,7 +8,9 @@ import { Notice } from "@/components/ui/Notice";
 import { PageHeader, Panel } from "@/components/ui/Page";
 import type { RoleName } from "@/lib/api/types";
 import { useMe } from "@/lib/auth/AuthProvider";
+import { api } from "@/lib/api/client";
 import { roleLabel } from "@/lib/roles";
+import { useQuery } from "@/lib/use-query";
 
 /** Staff home per role (Phase 1 step 8): what is waiting, then the tools this role uses. */
 export default function StaffHomePage() {
@@ -78,6 +80,7 @@ function StaffHome() {
   const { person } = useMe();
   const active = useActiveRole();
   const tools = TOOLS.filter((tool) => active && tool.roles.includes(active.role));
+  const waiting = useQuery("waiting", api.waiting);
   return (
     <>
       <PageHeader eyebrow={active ? roleLabel(active) : "Staff"} title={`Hi ${person.name.split(" ")[0]}`} description={person.department ?? undefined} />
@@ -88,15 +91,28 @@ function StaffHome() {
       ) : (
         <div className="space-y-8">
           <Panel title="Waiting for you" id="waiting">
-            <div className="flex items-start gap-4">
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
-                <ClipboardList aria-hidden="true" className="size-5" />
-              </span>
-              <div>
-                <p className="font-semibold text-ink">Nothing waiting for you</p>
-                {active && <p className="mt-1 text-sm text-muted">Coming here as the portal grows: {COMING[active.role].charAt(0).toLowerCase() + COMING[active.role].slice(1)}</p>}
+            {waiting.data && waiting.data.length > 0 ? (
+              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {waiting.data.map((item) => (
+                  <li key={item.key}>
+                    <Link href={item.link} className="flex items-center gap-4 rounded-2xl bg-surface p-4 ring-1 ring-line transition hover:ring-navy-900/30">
+                      <span className="font-display text-3xl font-bold text-brand-600">{item.count}</span>
+                      <span className="text-sm font-semibold text-navy-900">{item.title}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="flex items-start gap-4">
+                <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+                  <ClipboardList aria-hidden="true" className="size-5" />
+                </span>
+                <div>
+                  <p className="font-semibold text-ink">{waiting.loading ? "Checking…" : "Nothing waiting for you"}</p>
+                  {active && <p className="mt-1 text-sm text-muted">What you look after: {COMING[active.role].charAt(0).toLowerCase() + COMING[active.role].slice(1)}</p>}
+                </div>
               </div>
-            </div>
+            )}
           </Panel>
           {tools.length > 0 && (
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

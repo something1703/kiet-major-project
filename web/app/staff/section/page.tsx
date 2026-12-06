@@ -108,6 +108,11 @@ function Cell({ team }: { team: GridTeam | null }) {
       <Pill tone={TEAM_STATUS[team.status].tone}>{TEAM_STATUS[team.status].label}</Pill>
       <span className="block text-ink">{team.title || <span className="text-muted">No project yet</span>}</span>
       <span className="block text-xs text-muted">{team.mentor ?? "No mentor yet"}</span>
+      <span className="mt-1 flex flex-wrap gap-1">
+        <Pill tone={team.proposal === "approved" ? "green" : team.proposal ? "sky" : "orange"}>{team.proposal ? `Proposal: ${team.proposal.replace("_", " ")}` : "No proposal"}</Pill>
+        <Pill tone={team.last_review ? "slate" : "orange"}>{team.last_review ? `Reviewed ${team.last_review}` : "No review yet"}</Pill>
+        {team.rejections > 0 && <Pill tone="red">{`${team.rejections} rejected`}</Pill>}
+      </span>
     </div>
   );
 }
