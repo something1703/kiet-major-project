@@ -55,6 +55,7 @@ def schedule(now: datetime | None = None) -> None:
             day = local.date().isoformat()
             jobs.enqueue(db, "log.anchor", {"date": day}, dedupe_key=f"log.anchor:{day}")
             jobs.enqueue(db, "cleanup", dedupe_key=f"cleanup:{day}")
+            jobs.enqueue(db, "kpi.snapshot", {"date": day}, dedupe_key=f"kpi.snapshot:{day}")
         if (local.hour, local.minute) >= MORNING_AT:
             # Reminders and digests (Phase 3 step 7), once a day in the morning.
             day = local.date().isoformat()

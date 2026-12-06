@@ -18,6 +18,7 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     func,
     text,
@@ -161,3 +162,18 @@ class LogAnchor(Base):
     last_hash: Mapped[str] = mapped_column(CHAR(64))
     sent_to: Mapped[str] = mapped_column(Text)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class KpiSnapshot(Base):
+    """A KPI's value for a department on a day (Phase 5 step 1): written nightly so dashboards show trends."""
+
+    __tablename__ = "kpi_snapshot"
+    __table_args__ = (UniqueConstraint("taken_on", "department_id", "key", name="uq_kpi_snapshot_day_department_key"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    taken_on: Mapped[date] = mapped_column(Date)
+    department_id: Mapped[int] = mapped_column(SmallInteger, ForeignKey("department.id"))
+    key: Mapped[str] = mapped_column(String(32))
+    numerator: Mapped[int] = mapped_column(Integer)
+    denominator: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = created_at()

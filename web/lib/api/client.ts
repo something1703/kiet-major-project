@@ -5,6 +5,7 @@
 
 import { clearSession, getSession } from "../auth/session";
 import type {
+  KpiBoard,
   JudgePanel,
   MarkingProgress,
   MarkingSheet,
@@ -271,6 +272,9 @@ export const api = {
     request<Awaited<ReturnType<typeof api.teamOutcomes>>>("POST", `/teams/${encodeURIComponent(team)}/outcomes`, input),
   verifyOutcome: (id: string, input: { decision: "verify" | "return"; marks: string | null; remark: string | null }) =>
     request<Awaited<ReturnType<typeof api.teamOutcomes>>>("POST", `/outcomes/${encodeURIComponent(id)}/verify`, input),
+  kpis: (department?: number) => request<KpiBoard>("GET", `/kpis${query({ department })}`),
+  kpiTeams: (key: string, department?: number) =>
+    request<{ team_id: string; code: string; title: string; department: string }[]>("GET", `/kpis/${encodeURIComponent(key)}/teams${query({ department })}`),
   myResults: () => request<MyResults>("GET", "/me/results"),
   rejectPhase: (phase: string, team: string, reason: string) =>
     request<void>("POST", `/phases/${encodeURIComponent(phase)}/teams/${encodeURIComponent(team)}/reject`, { reason }),

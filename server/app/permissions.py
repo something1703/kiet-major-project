@@ -242,6 +242,8 @@ RULES: dict[str, dict[str, Reach]] = {
         "external_examiner": SCOPE,
     },
     # Rejecting a team's attempt at a phase (Phase 4 step 6), with a remark every member sees.
+    # KPI dashboards (Phase 5): the University, a department, or a class coordinator's section.
+    "kpi.view": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE, "class_coordinator": SCOPE},
     "reject.create": {
         "super_admin": EVERYWHERE,
         "dept_admin": SCOPE,

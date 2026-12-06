@@ -609,3 +609,18 @@ export type MyResults = {
     phase_two?: { report: string | null; presentation: string | null; outcome: string; total: string | null; max_marks: number };
   };
 };
+
+// ---------- KPIs (Phase 5) ----------
+
+export type KpiTile = {
+  key: string;
+  label: string;
+  numerator: number;
+  denominator: number;
+  value: number | null;
+  target: number;
+  direction: "at_least" | "at_most";
+  status: "met" | "below" | "none";
+  trend: { date: string; value: number | null }[];
+};
+export type KpiBoard = { department_id: number | null; tiles: KpiTile[]; counts: Record<string, number> };
