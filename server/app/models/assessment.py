@@ -6,7 +6,21 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, Numeric, SmallInteger, String, Text, UniqueConstraint, Uuid, text
+from sqlalchemy import (
+    ARRAY,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    SmallInteger,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -244,3 +258,71 @@ class AssessorSheet(Base):
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Mini §2.3: evaluation on a live demonstration; unticked needs a remark.
     demo_shown: Mapped[bool | None] = mapped_column(Boolean)
+
+
+# ---------- Outcomes, geocam, published results (Phase 4 steps 5, 7, 8) ----------
+
+
+class Outcome(Base):
+    """A Semester 8 outcome the team claims (paper, patent, product, start-up); verified for marks by outcome_rule."""
+
+    __tablename__ = "outcome"
+    __table_args__ = (one_of("state", ("claimed", "verified", "returned")), Index("ix_outcome_team", "team_id"))
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("team.id"))
+    rule_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("outcome_rule.id"))
+    title: Mapped[str] = mapped_column(Text)
+    venue_or_number: Mapped[str | None] = mapped_column(Text)
+    url: Mapped[str | None] = mapped_column(Text)
+    evidence_file_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("file.id"))
+    state: Mapped[str] = mapped_column(String(10), server_default=text("'claimed'"))
+    claimed_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("person.id"))
+    verified_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("person.id"))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Fixed marks from the rule, or the assessor's judgement for products and start-ups.
+    marks: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    remark: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at()
+    updated_at: Mapped[datetime] = updated_at()
+
+
+class GeoSnapshot(Base):
+    """The presentation photo (Phase 4 step 5): where and when, with flags for review. Flags never block marks."""
+
+    __tablename__ = "geo_snapshot"
+    __table_args__ = (Index("ix_geo_snapshot_team_phase", "team_id", "phase_id"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    team_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("team.id"))
+    phase_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("phase.id"))
+    panel_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("panel.id"))
+    taken_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("person.id"))
+    client_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    server_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))
+    lat: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    lng: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    accuracy_m: Mapped[Decimal | None] = mapped_column(Numeric(8, 1))
+    distance_m: Mapped[Decimal | None] = mapped_column(Numeric(10, 1))
+    inside: Mapped[bool | None] = mapped_column(Boolean)
+    original_file_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("file.id"))
+    stamped_file_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("file.id"))
+    flags: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+
+
+class PublishedResult(Base):
+    """The frozen copy students see (Phase 4 step 7). A republish adds a new version; old versions stay."""
+
+    __tablename__ = "published_result"
+    __table_args__ = (UniqueConstraint("phase_id", "student_id", "version", name="uq_published_result_phase_student_version"),)
+
+    id: Mapped[uuid.UUID] = uuid_pk()
+    phase_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("phase.id"))
+    student_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("person.id"))
+    team_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("team.id"))
+    breakdown: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    total: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
+    complete: Mapped[bool] = mapped_column(Boolean)
+    version: Mapped[int] = mapped_column(Integer)
+    published_at: Mapped[datetime] = created_at()
+    published_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("person.id"))

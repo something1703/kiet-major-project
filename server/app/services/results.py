@@ -1,0 +1,311 @@
+"""Results (Phase 4 step 7): computed from stored marks with app/policy/marks.py, never typed in or stored by hand.
+
+- Live results for staff who may see unpublished marks: per team, per student, each criterion with its assessors' marks,
+  how many were required, and "awaiting marks" where any is missing.
+- Marking progress per phase: which teams are complete, partial or not started, per assessor.
+- Publish (super admin): a frozen snapshot per student (published_result), a new version on every republish; students are
+  notified. Students only ever read published snapshots, never live marks.
+Required assessors per criterion: panel components need every judge of the team's panel except one who mentors the team
+(conflict); the supervisor component needs one mark.
+"""
+
+import uuid
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from .. import permissions
+from ..errors import ApiError
+from ..ids import uuid7
+from ..models import (
+    AssessorRemark,
+    AssessorSheet,
+    Attendance,
+    Component,
+    Criterion,
+    Mark,
+    Panel,
+    PanelJudge,
+    PanelSlot,
+    Person,
+    Phase,
+    PublishedResult,
+    Team,
+    TeamMember,
+    TeamMentor,
+)
+from ..permissions import Principal
+from ..policy import marks as policy
+from . import assessment, audit, notifications, teams
+
+
+def _required(db: Session, phase: Phase, team: Team) -> tuple[int, set[uuid.UUID]]:
+    """(panel marks required, the judges whose panel marks count) for this team in this phase."""
+    judges = set(
+        db.scalars(
+            select(PanelJudge.person_id)
+            .join(PanelSlot, PanelSlot.panel_id == PanelJudge.panel_id)
+            .join(Panel, Panel.id == PanelSlot.panel_id)
+            .where(Panel.phase_id == phase.id, PanelSlot.team_id == team.id)
+        )
+    )
+    mentors = set(db.scalars(select(TeamMentor.person_id).where(TeamMentor.team_id == team.id, TeamMentor.to_at.is_(None))))
+    counted = judges - mentors
+    return max(1, len(counted)), counted
+
+
+def team_results(db: Session, phase: Phase, team: Team) -> list[dict[str, Any]]:
+    """Each current student's breakdown for the phase. Pure reading; permissions are the caller's."""
+    rubric = assessment.rubric(db, phase.id)
+    criteria_ids = [k["id"] for c in rubric for k in c["criteria"]]
+    marks = list(db.scalars(select(Mark).where(Mark.team_id == team.id, Mark.criterion_id.in_(criteria_ids))))
+    panel_required, counted_judges = _required(db, phase, team)
+    students = list(
+        db.scalars(
+            select(Person)
+            .join(TeamMember, TeamMember.person_id == Person.id)
+            .where(TeamMember.team_id == team.id, TeamMember.left_at.is_(None))
+            .order_by(Person.name)
+        )
+    )
+    absent = {
+        a.person_id
+        for a in db.scalars(
+            select(Attendance).where(Attendance.phase_id == phase.id, Attendance.team_id == team.id, Attendance.status == "absent")
+        )
+    }
+    remarks = list(db.scalars(select(AssessorRemark).where(AssessorRemark.phase_id == phase.id, AssessorRemark.team_id == team.id)))
+    assessors = {
+        p.id: p.name
+        for p in db.scalars(select(Person).where(Person.id.in_({m.assessor_id for m in marks} | {r.assessor_id for r in remarks})))
+    }
+    out = []
+    for student in students:
+        parts = []
+        for component in rubric:
+            kind = component["assessor_kind"]
+            required = 1 if kind == "supervisor" else panel_required
+            rows = []
+            for criterion in component["criteria"]:
+                given = [
+                    m
+                    for m in marks
+                    if m.criterion_id == criterion["id"]
+                    and m.student_id == student.id
+                    and (kind == "supervisor" or not counted_judges or m.assessor_id in counted_judges)
+                ]
+                rows.append((str(criterion["id"]), criterion["title"], criterion["max_marks"], required, [m.value for m in given]))
+            parts.append((str(component["id"]), component["name"], rows))
+        result = policy.phase_result(phase.code, parts, phase.aggregation, absent=student.id in absent)
+        out.append(
+            {
+                "student_id": student.id,
+                "name": student.name,
+                "roll_no": student.roll_no,
+                "absent": student.id in absent,
+                "complete": result.complete,
+                "total": result.score,
+                "max_marks": result.max_marks,
+                "components": [
+                    {
+                        "id": c.component_id,
+                        "name": c.name,
+                        "max_marks": c.max_marks,
+                        "score": c.score,
+                        "criteria": [
+                            {
+                                "id": k.criterion_id,
+                                "title": k.title,
+                                "max_marks": k.max_marks,
+                                "required": k.required,
+                                "given": len(k.marks),
+                                "score": k.score,
+                            }
+                            for k in c.criteria
+                        ],
+                        "remarks": [
+                            {
+                                "by": assessors.get(r.assessor_id, ""),
+                                "remark": r.remark,
+                                "at": r.updated_at,
+                                "for_student": r.student_id is not None,
+                            }
+                            for r in remarks
+                            if str(r.component_id) == c.component_id and r.student_id in (None, student.id)
+                        ],
+                    }
+                    for c in result.components
+                ],
+            }
+        )
+    return out
+
+
+def live(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.UUID) -> list[dict[str, Any]]:
+    phase = db.get(Phase, phase_id)
+    team = teams.get_visible(db, principal, team_id)
+    if phase is None or phase.programme_run_id != team.programme_run_id:
+        raise ApiError("This team is not assessed in this phase.", 404)
+    teams.require(db, principal, "marks.view_unpublished", team)
+    return team_results(db, phase, team)
+
+
+def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str, Any]:
+    """Marking progress: each team's state per phase, and which assessors have submitted."""
+    phase = db.get(Phase, phase_id)
+    if phase is None:
+        raise ApiError("This phase was not found.", 404)
+    target, _ = assessment.phase_target(db, phase)
+    permissions.require(principal, "marks.view_unpublished", target, entity=str(phase.id))
+    rows = []
+    for team in db.scalars(
+        select(Team)
+        .where(Team.programme_run_id == phase.programme_run_id, Team.status.in_(("forming", "active", "completed")))
+        .order_by(Team.code)
+    ):
+        results = team_results(db, phase, team)
+        complete = sum(1 for r in results if r["complete"])
+        started = (
+            db.scalar(select(func.count()).select_from(Mark).where(Mark.team_id == team.id, Mark.criterion_id.in_(_criteria(db, phase.id))))
+            or 0
+        )
+        submitted = list(
+            db.scalars(
+                select(Person.name)
+                .join(AssessorSheet, AssessorSheet.assessor_id == Person.id)
+                .where(AssessorSheet.phase_id == phase.id, AssessorSheet.team_id == team.id, AssessorSheet.submitted_at.is_not(None))
+            )
+        )
+        state = "complete" if results and complete == len(results) else "partial" if started else "missing"
+        rows.append(
+            {
+                "team_id": team.id,
+                "code": team.code,
+                "students": len(results),
+                "complete_students": complete,
+                "state": state,
+                "submitted_by": submitted,
+            }
+        )
+    return {"phase": {"id": phase.id, "code": phase.code, "name": phase.name, "state": phase.state}, "teams": rows}
+
+
+def _criteria(db: Session, phase_id: uuid.UUID) -> list[uuid.UUID]:
+    return list(
+        db.scalars(select(Criterion.id).join(Component, Component.id == Criterion.component_id).where(Component.phase_id == phase_id))
+    )
+
+
+def publish(db: Session, principal: Principal, phase_id: uuid.UUID, confirm_name: str, reason: str | None) -> dict[str, Any]:
+    """Freezes every student's result. Incomplete students are published as "awaiting marks", never with a partial total."""
+    grant = permissions.require(principal, "phase.publish", entity=str(phase_id))
+    phase = db.get(Phase, phase_id, with_for_update=True)
+    if phase is None:
+        raise ApiError("This phase was not found.", 404)
+    if confirm_name.strip() != phase.name:
+        raise ApiError(f'Type the phase name exactly ("{phase.name}") to publish.', 422, code="confirm")
+    if phase.state != "closed":
+        raise ApiError("Close marking before publishing.", 409)
+    republish = bool(db.scalar(select(func.count()).select_from(PublishedResult).where(PublishedResult.phase_id == phase.id)))
+    if republish and not reason:
+        raise ApiError("This phase was published before. Give the reason for publishing again.", 422, code="reason_required")
+    now = datetime.now(UTC)
+    count = incomplete = 0
+    students: list[uuid.UUID] = []
+    for team in db.scalars(
+        select(Team).where(Team.programme_run_id == phase.programme_run_id, Team.status.in_(("forming", "active", "completed")))
+    ):
+        for result in team_results(db, phase, team):
+            version = (
+                db.scalar(
+                    select(func.max(PublishedResult.version)).where(
+                        PublishedResult.phase_id == phase.id, PublishedResult.student_id == result["student_id"]
+                    )
+                )
+                or 0
+            ) + 1
+            db.add(
+                PublishedResult(
+                    id=uuid7(),
+                    phase_id=phase.id,
+                    student_id=result["student_id"],
+                    team_id=team.id,
+                    breakdown=_jsonable(result),
+                    total=result["total"],
+                    complete=result["complete"],
+                    version=version,
+                    published_by=principal.person_id,
+                )
+            )
+            students.append(result["student_id"])
+            count += 1
+            incomplete += 0 if result["complete"] else 1
+    phase.state, phase.published_at, phase.published_by = "published", now, principal.person_id
+    db.flush()
+    notifications.notify(
+        db,
+        students,
+        kind="results.published",
+        key=f"results.published:{phase.id}:{now.isoformat()}",
+        title=f"Your {phase.name} results are {'updated' if republish else 'out'}",
+        body="Each part, with your assessors' remarks, is on your results page.",
+        student_link="/results/",
+    )
+    _, department = assessment.phase_target(db, phase)
+    audit.record(
+        db,
+        principal.audit_actor(grant),
+        "phase.publish",
+        "phase",
+        phase.id,
+        before={"state": "closed"},
+        after={"state": "published", "students": count, "awaiting_marks": incomplete, "republish": republish},
+        reason=reason,
+        department_id=department,
+    )
+    db.commit()
+    return {"students": count, "awaiting_marks": incomplete}
+
+
+def _jsonable(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _jsonable(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_jsonable(v) for v in value]
+    if isinstance(value, Decimal | uuid.UUID | datetime):
+        return str(value)
+    return value
+
+
+def mine(db: Session, principal: Principal) -> list[dict[str, Any]]:
+    """A student's published results: the latest version of each phase. Live marks are never read here."""
+    if principal.kind != "student":
+        raise ApiError("Results pages for staff are per team.", 403, code="forbidden")
+    latest = (
+        select(PublishedResult.phase_id, func.max(PublishedResult.version).label("v"))
+        .where(PublishedResult.student_id == principal.person_id)
+        .group_by(PublishedResult.phase_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(PublishedResult, Phase.name, Phase.code)
+        .join(latest, (latest.c.phase_id == PublishedResult.phase_id) & (latest.c.v == PublishedResult.version))
+        .join(Phase, Phase.id == PublishedResult.phase_id)
+        .where(PublishedResult.student_id == principal.person_id)
+        .order_by(Phase.code)
+    ).all()
+    return [
+        {
+            "phase": name,
+            "code": code,
+            "total": r.total,
+            "complete": r.complete,
+            "version": r.version,
+            "published_at": r.published_at,
+            "breakdown": r.breakdown,
+        }
+        for r, name, code in rows
+    ]

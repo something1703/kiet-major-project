@@ -1,0 +1,161 @@
+"""An assessment day end to end (Phase 4): rubric, panel, marking, submit, revise with a reason, close, publish."""
+
+from decimal import Decimal
+
+import pytest
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
+
+from app.models import MarkRevision
+from conftest import bearer
+from test_mentoring import build_team
+
+
+@pytest.fixture
+def day(client, make):
+    setup = build_team(client, make)
+    admin = make.super_admin()
+    dept_admin = make.staff("dept_admin", setup["department"])
+    run_id = str(setup["run"].id)
+    phase = client.post(f"/api/programme-runs/{run_id}/phases", json={"code": "major_s5"}, headers=bearer(admin)).json()
+    plan = client.post(f"/api/phases/{phase['id']}/rubric", headers=bearer(admin)).json()
+    judges = [make.person("faculty", setup["department"]) for _ in range(2)]
+    plan = client.post(f"/api/phases/{phase['id']}/panels", json={"name": "Panel A"}, headers=bearer(setup["coordinator"])).json()
+    panel_id = plan["panels"][0]["id"]
+    for judge in judges:
+        client.post(f"/api/panels/{panel_id}/judges", json={"person_id": str(judge.id)}, headers=bearer(setup["coordinator"]))
+    client.put(f"/api/panels/{panel_id}/slots", json={"slots": [{"team_id": setup["team"]["id"]}]}, headers=bearer(setup["coordinator"]))
+    return {**setup, "admin": admin, "dept_admin": dept_admin, "phase": phase, "panel_id": panel_id, "judges": judges, "plan": plan}
+
+
+def mark_all(client, person, day, sheet, value_for):
+    for component in sheet["components"]:
+        for criterion in component["criteria"]:
+            for student in sheet["students"]:
+                if student["attendance"] == "absent":
+                    continue
+                body = {
+                    "phase_id": day["phase"]["id"],
+                    "team_id": day["team"]["id"],
+                    "criterion_id": criterion["id"],
+                    "student_id": student["id"],
+                    "value": str(value_for(criterion)),
+                }
+                assert client.put("/api/marks", json=body, headers=bearer(person)).status_code == 200
+
+
+def remark(client, person, day, component_id, text_="Clear problem, weak literature."):
+    body = {"phase_id": day["phase"]["id"], "team_id": day["team"]["id"], "component_id": component_id, "remark": text_}
+    assert client.put("/api/remarks", json=body, headers=bearer(person)).status_code == 204
+
+
+def test_a_full_assessment_day(client, day, db):
+    phase_id, team_id = day["phase"]["id"], day["team"]["id"]
+    sheet_url = f"/api/phases/{phase_id}/teams/{team_id}/sheet"
+    # Nothing can be marked before the phase opens.
+    judge = day["judges"][0]
+    sheet = client.get(sheet_url, headers=bearer(judge)).json()
+    assert [c["name"] for c in sheet["components"]] == ["Presentation"]
+    first = sheet["components"][0]["criteria"][0]
+    early = client.put(
+        "/api/marks",
+        json={
+            "phase_id": phase_id,
+            "team_id": team_id,
+            "criterion_id": first["id"],
+            "student_id": sheet["students"][0]["id"],
+            "value": "5",
+        },
+        headers=bearer(judge),
+    )
+    assert early.json()["code"] == "phase_not_open"
+    assert client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"])).status_code == 200
+    # One student is absent: no marks for them, never a zero.
+    absent = sheet["students"][2]
+    client.put(
+        "/api/attendance",
+        json={"phase_id": phase_id, "team_id": team_id, "student_id": absent["id"], "status": "absent"},
+        headers=bearer(judge),
+    )
+    sheet = client.get(sheet_url, headers=bearer(judge)).json()
+    assert (
+        client.put(
+            "/api/marks",
+            json={"phase_id": phase_id, "team_id": team_id, "criterion_id": first["id"], "student_id": absent["id"], "value": "3"},
+            headers=bearer(judge),
+        ).json()["code"]
+        == "absent"
+    )
+    too_high = client.put(
+        "/api/marks",
+        json={
+            "phase_id": phase_id,
+            "team_id": team_id,
+            "criterion_id": first["id"],
+            "student_id": sheet["students"][0]["id"],
+            "value": "7",
+        },
+        headers=bearer(judge),
+    )
+    assert too_high.status_code == 422
+    mark_all(client, judge, day, sheet, lambda c: Decimal(c["max_marks"]) - 1)
+    submit = f"/api/phases/{phase_id}/teams/{team_id}/submit"
+    assert client.post(submit, json={}, headers=bearer(judge)).json()["code"] == "remark_required"
+    remark(client, judge, day, sheet["components"][0]["id"])
+    assert client.post(submit, json={}, headers=bearer(judge)).status_code == 200
+    # After submitting, a change needs a reason and is kept as a revision.
+    body = {"phase_id": phase_id, "team_id": team_id, "criterion_id": first["id"], "student_id": sheet["students"][0]["id"], "value": "6"}
+    assert client.put("/api/marks", json=body, headers=bearer(judge)).json()["code"] == "reason_required"
+    assert client.put("/api/marks", json={**body, "reason": "Misread the slide on methodology."}, headers=bearer(judge)).status_code == 200
+    assert db.scalar(select(MarkRevision.reason).order_by(MarkRevision.changed_at.desc())) == "Misread the slide on methodology."
+    # Until the second judge and the supervisor mark, results await marks.
+    live = client.get(f"/api/phases/{phase_id}/teams/{team_id}/results", headers=bearer(day["coordinator"])).json()
+    assert not any(r["complete"] for r in live) and all(r["total"] is None for r in live)
+    other = day["judges"][1]
+    mark_all(client, other, day, client.get(sheet_url, headers=bearer(other)).json(), lambda c: Decimal(c["max_marks"]) - 2)
+    supervisor_sheet = client.get(sheet_url, headers=bearer(day["supervisor"])).json()
+    assert [c["name"] for c in supervisor_sheet["components"]] == ["Supervisor"]
+    mark_all(client, day["supervisor"], day, supervisor_sheet, lambda c: c["max_marks"])
+    live = {r["name"]: r for r in client.get(f"/api/phases/{phase_id}/teams/{team_id}/results", headers=bearer(day["coordinator"])).json()}
+    present = live[sheet["students"][1]["name"]]
+    # Presentation: two judges (5 and 4 of 6) average 4.5 on each of 5 criteria; supervisor full 20.
+    assert present["complete"] and Decimal(present["total"]) == Decimal("4.5") * 5 + 20
+    assert live[absent["name"]]["absent"] and live[absent["name"]]["total"] is None
+    # Students see nothing until publishing.
+    student = day["students"][0]
+    assert client.get("/api/me/results", headers=bearer(student)).json() == []
+    assert client.get(f"/api/phases/{phase_id}/teams/{team_id}/results", headers=bearer(student)).status_code == 403
+    client.post(f"/api/phases/{phase_id}/state", json={"action": "close"}, headers=bearer(day["dept_admin"]))
+    assert (
+        client.post(f"/api/phases/{phase_id}/publish", json={"confirm": "wrong"}, headers=bearer(day["admin"])).json()["code"] == "confirm"
+    )
+    published = client.post(f"/api/phases/{phase_id}/publish", json={"confirm": day["phase"]["name"]}, headers=bearer(day["admin"])).json()
+    assert published == {"students": 3, "awaiting_marks": 1}
+    mine = client.get("/api/me/results", headers=bearer(day["students"][1])).json()
+    assert len(mine) == 1 and Decimal(mine[0]["total"]) == Decimal("42.50")
+    assert mine[0]["breakdown"]["components"][0]["remarks"][0]["remark"] == "Clear problem, weak literature."
+
+
+def test_a_judge_who_mentors_the_team_does_not_mark_it(client, day):
+    client.post(f"/api/panels/{day['panel_id']}/judges", json={"person_id": str(day["supervisor"].id)}, headers=bearer(day["coordinator"]))
+    sheet = client.get(f"/api/phases/{day['phase']['id']}/teams/{day['team']['id']}/sheet", headers=bearer(day["supervisor"])).json()
+    assert [c["name"] for c in sheet["components"]] == ["Supervisor"]
+    plan = client.get(f"/api/phases/{day['phase']['id']}/plan", headers=bearer(day["coordinator"])).json()
+    assert any("mentors" in conflict for conflict in plan["conflicts"])
+
+
+def test_the_database_refuses_marks_out_of_range_or_outside_an_open_phase(client, day, db):
+    phase_id = day["phase"]["id"]
+    sheet = client.get(f"/api/phases/{phase_id}/teams/{day['team']['id']}/sheet", headers=bearer(day["judges"][0])).json()
+    criterion = sheet["components"][0]["criteria"][0]["id"]
+    insert = text(
+        "INSERT INTO mark (id, criterion_id, team_id, student_id, assessor_id, value) VALUES (gen_random_uuid(), :c, :t, :s, :a, :v)"
+    )
+    values = {"c": criterion, "t": day["team"]["id"], "s": sheet["students"][0]["id"], "a": str(day["judges"][0].id)}
+    with pytest.raises(DBAPIError, match="phase_not_open"):
+        db.execute(insert, {**values, "v": 3})
+    db.rollback()
+    client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"]))
+    with pytest.raises(DBAPIError, match="mark_out_of_range"):
+        db.execute(insert, {**values, "v": 99})
+    db.rollback()
