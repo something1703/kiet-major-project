@@ -1,13 +1,13 @@
 # Runtime dependencies (pinned). Install with: pip install -r requirements.txt
-fastapi==0.141.1
-uvicorn==0.54.0
-sqlalchemy==2.1.1
-psycopg==3.3.6
-psycopg-binary==3.3.6
-alembic==1.20.0
-pydantic==2.13.5
-pydantic-settings==2.15.0
-email-validator==2.3.0
+fastapi==0.165.1
+uvicorn==0.55.0
+sqlalchemy==2.1.9
+psycopg==3.3.9
+psycopg-binary==3.3.9
+alembic==1.20.1
+pydantic==2.14.4
+pydantic-settings==2.16.4
+email-validator==2.4.0
 pyjwt==2.15.1
 cryptography==50.0.1
 # Uploads (imports, submissions, geocam photos).
