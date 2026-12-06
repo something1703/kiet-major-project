@@ -15,6 +15,11 @@ LONG = " ".join(["word"] * 160)
 
 @pytest.fixture
 def team(client, make):
+    return build_team(client, make)
+
+
+def build_team(client, make):
+    """An allocated Major team of three, with a supervisor, a coordinator and a fourth student outside it."""
     department = make.department()
     section = make.section(department, year=2023)
     run = run_for(make, section)

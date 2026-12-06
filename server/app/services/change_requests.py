@@ -117,7 +117,7 @@ def _deciding_grant(db: Session, principal: Principal, team: Team, role: str) ->
     return None
 
 
-def _holders(db: Session, team: Team, role: str) -> list[uuid.UUID]:
+def step_holders(db: Session, team: Team, role: str) -> list[uuid.UUID]:
     """Who to tell that a step is theirs."""
     if role == "supervisor":
         return list(
@@ -150,7 +150,7 @@ def _holders(db: Session, team: Team, role: str) -> list[uuid.UUID]:
 
 
 def _appliers(db: Session, team: Team) -> list[uuid.UUID]:
-    return _holders(db, team, "coordinator")
+    return step_holders(db, team, "coordinator")
 
 
 def _members(db: Session, team_id: uuid.UUID) -> list[uuid.UUID]:
@@ -270,7 +270,7 @@ def raise_request(db: Session, principal: Principal, team_id: uuid.UUID, kind: s
         principal,
         request,
         team,
-        _holders(db, team, roles[0]),
+        step_holders(db, team, roles[0]),
         "change_request.decide",
         f"{team.code} asks for a change: your decision",
         reason,
@@ -381,7 +381,7 @@ def decide(
             principal,
             request,
             team,
-            _holders(db, team, upcoming.required_role),
+            step_holders(db, team, upcoming.required_role),
             "change_request.decide",
             f"{team.code} asks for a change: your decision",
             request.reason,

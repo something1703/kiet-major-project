@@ -34,6 +34,7 @@ MAX_ATTEMPTS = len(BACKOFF) + 1
 STALE_AFTER = timedelta(minutes=15)
 BATCH = 10
 # The nightly jobs run after this time of day (IST), when the campus is quiet; backups run at 02:00 (deployment §6).
+MORNING_AT = (8, 0)
 NIGHTLY_AT = (0, 10)
 
 
@@ -54,6 +55,10 @@ def schedule(now: datetime | None = None) -> None:
             day = local.date().isoformat()
             jobs.enqueue(db, "log.anchor", {"date": day}, dedupe_key=f"log.anchor:{day}")
             jobs.enqueue(db, "cleanup", dedupe_key=f"cleanup:{day}")
+        if (local.hour, local.minute) >= MORNING_AT:
+            # Reminders and digests (Phase 3 step 7), once a day in the morning.
+            day = local.date().isoformat()
+            jobs.enqueue(db, "reminders.daily", {"date": day}, dedupe_key=f"reminders.daily:{day}")
         db.commit()
 
 

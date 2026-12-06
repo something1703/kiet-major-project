@@ -101,7 +101,7 @@ def _reviewers(db: Session, team: Team, step: str) -> list[uuid.UUID]:
         )
     if step == "committee":
         return notifications.holders(db, "committee_member", "committee", team.committee_id) if team.committee_id else []
-    return change_requests._holders(db, team, "coordinator")
+    return change_requests.step_holders(db, team, "coordinator")
 
 
 # ---------- Writing ----------

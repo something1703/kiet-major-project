@@ -1,7 +1,7 @@
 """What each kind of background job does (architecture §7). A handler runs in its own transaction; raising means
 "try again later" (the worker retries with backoff, then marks the job failed and alerts).
 
-Phase 1 kinds: email.send, log.anchor, cleanup, heartbeat. Later phases add theirs here.
+Phase 1 kinds: email.send, log.anchor, cleanup, heartbeat. Phase 3: reminders.daily (jobs/reminders.py).
 """
 
 from collections.abc import Callable
@@ -16,6 +16,7 @@ from .. import emails
 from ..config import get_settings
 from ..models import AuditLog, Job, LogAnchor, RateLimit
 from ..services import audit
+from . import reminders
 
 IST = ZoneInfo("Asia/Kolkata")
 Handler = Callable[[Session, dict[str, Any]], None]
@@ -76,4 +77,5 @@ HANDLERS: dict[str, Handler] = {
     "log.anchor": anchor_log,
     "cleanup": cleanup,
     "heartbeat": heartbeat,
+    "reminders.daily": reminders.daily,
 }
