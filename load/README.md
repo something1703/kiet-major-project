@@ -14,10 +14,12 @@ Watch CPU (< 70%) and memory on the server while each runs (`kpp status`, `docke
 `pg_stat_statements` afterwards.
 
 ## Running
-1. Build the data on staging, inside the API container (it talks to the API on the same machine):
+1. Build the data on staging, in the worker container (same image, same database), pointed at the live API colour
+   (`kpp status` shows whether it is blue or green):
 
-       docker compose exec api python -m app.load_fixture --api http://127.0.0.1:8000 --out /tmp/load.json
-       docker compose cp api:/tmp/load.json load/fixture.json
+       docker compose exec worker python -m app.load_fixture --api http://api-blue:8000 --out /tmp/load.json
+       docker compose cp worker:/tmp/load.json load/fixture.json
+       docker compose exec worker rm /tmp/load.json
 
    It creates one department named `L…` with 2,000 students in 500 teams, 300 judges in 100 panels, a published phase,
    an open phase with an upload slot, and 10,000 people in all. Sizes: `--students`, `--judges`, `--people`.
