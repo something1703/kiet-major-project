@@ -66,15 +66,27 @@ def member_sections(db: Session, team_id: uuid.UUID) -> list[str]:
     ]
 
 
-def targets(db: Session, team: Team) -> list[Target]:
-    """The team as permission targets: one per member section, so a class coordinator of any of them is covered."""
+def targets(db: Session, team: Team, own: bool = False) -> list[Target]:
+    """The team as permission targets: one per member section, so a class coordinator of any of them is covered. `own`:
+    the principal is one of its students (the OWN reach)."""
     committees = frozenset({str(team.committee_id)}) if team.committee_id else frozenset()
-    base = dict(department_id=team.department_id, programme=team.programme, team_ids=frozenset({str(team.id)}), committee_ids=committees)
+    base = dict(
+        department_id=team.department_id, programme=team.programme, team_ids=frozenset({str(team.id)}), committee_ids=committees, own=own
+    )
     return [Target(**base, section_id=section) for section in member_sections(db, team.id)] or [Target(**base)]
 
 
+def is_member(db: Session, principal: Principal, team: Team) -> bool:
+    return bool(
+        db.scalar(
+            select(exists().where(TeamMember.team_id == team.id, TeamMember.person_id == principal.person_id, TeamMember.left_at.is_(None)))
+        )
+    )
+
+
 def granting(db: Session, principal: Principal, action: str, team: Team) -> Grant | None:
-    for target in targets(db, team):
+    own = principal.kind == "student" and is_member(db, principal, team)
+    for target in targets(db, team, own):
         grant = permissions.granting(principal, action, target)
         if grant is not None:
             return grant
@@ -84,7 +96,9 @@ def granting(db: Session, principal: Principal, action: str, team: Team) -> Gran
 def require(db: Session, principal: Principal, action: str, team: Team) -> Grant:
     grant = granting(db, principal, action, team)
     if grant is None:
-        permissions.require(principal, action, targets(db, team)[0], entity=str(team.id))
+        permissions.require(
+            principal, action, targets(db, team, principal.kind == "student" and is_member(db, principal, team))[0], entity=str(team.id)
+        )
     assert grant is not None
     return grant
 
