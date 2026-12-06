@@ -44,6 +44,24 @@ expires after 1 hour.
 | Releases | release history from the log, current/previous, freeze state (read only; actions stay on `kpp` and GitHub) |
 | Log verification | runs the hash-chain verify, shows anchors and any mismatch |
 
+### As built (steps 1–3)
+- **KPIs** (`services/kpis.py`, `/staff/kpi`): seven tiles (approved bank, repeated, interdisciplinary, progress up to
+  date, outcome defined, SDG mapped, final documentation) with target, status and a 30-day trend from `kpi_snapshot`
+  (nightly `kpi.snapshot` job); engagement counts beside them; each tile drills down to the teams behind it. University
+  and department views through `kpi.view`. **Not built yet:** section view, PDF/Excel reports, the annual review pack,
+  SDG/outcome charts, "assessment compliance" tile.
+- **Feedback** (`services/feedback.py`): one answer per person per phase (rating, what worked, what to improve), student
+  and staff forms, super-admin page with filters and CSV. **Not built yet:** industry feedback by link.
+- **Developer console** (`services/console.py`, `/console`): a one-hour console session (audience `devconsole`) exchanged
+  from a developer's web session; `DEVELOPER_EMAILS` and, in production, the Cloudflare Access email header must match.
+  Read runs as `kpp_console_ro` (read-only transaction, 10 s, 5,000 rows); data fix runs as `kpp_console_rw` with a
+  reason, preview (rolled back, row count, 50 rows), then commit with a token bound to the exact SQL, reason and count;
+  the commit is refused if the row count changed, and its log entry is in the same transaction. Several statements, DDL,
+  anything naming the activity log, its anchors or system catalogues, and any write naming `role_assignment` are refused
+  before running. Jobs (counts, failed jobs, retry/give up with reason), table sizes, log-chain verification. Queries
+  are logged in `audit_log` (`console.query`), not a separate `devconsole_query` table. **Not built yet:** view-as,
+  CSV/Excel export, history and snippets, flag editing in the console, releases view, versions/backup/tunnel health.
+
 ## Step 4 — Performance and load
 - k6 scripts: (a) 2,000 students opening results within 10 minutes of publish; (b) 300 judges saving a mark every 10 s
   for 30 minutes; (c) 500 uploads of 10 MB over an hour; (d) admin lists of 10,000 people.

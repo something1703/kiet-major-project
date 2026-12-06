@@ -16,12 +16,18 @@ from sqlalchemy.engine import make_url
 
 OWNER_URL = os.environ.get("TEST_DATABASE_URL", "postgresql+psycopg://kpp:kpp@localhost:5432/kpp_test")
 APP_URL = make_url(OWNER_URL).set(username="kpp_app", password="kpp_app").render_as_string(hide_password=False)
+CONSOLE_RO_URL = make_url(OWNER_URL).set(username="kpp_console_ro", password="kpp_console_ro").render_as_string(hide_password=False)
+CONSOLE_RW_URL = make_url(OWNER_URL).set(username="kpp_console_rw", password="kpp_console_rw").render_as_string(hide_password=False)
+DEVELOPER_EMAIL = "console.developer@kiet.edu"
 
 os.environ.update(
     ENVIRONMENT="development",
     APP_VERSION="test",
     DATABASE_URL=APP_URL,
     DATABASE_URL_OWNER=OWNER_URL,
+    DATABASE_URL_CONSOLE_RO=CONSOLE_RO_URL,
+    DATABASE_URL_CONSOLE_RW=CONSOLE_RW_URL,
+    DEVELOPER_EMAILS=DEVELOPER_EMAIL,
     SESSION_SECRET="test-session-secret-that-is-long-enough-for-hs256",
     GOOGLE_CLIENT_IDS="test-client.apps.googleusercontent.com",
     DEV_SIGN_IN="false",

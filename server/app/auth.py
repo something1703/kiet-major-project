@@ -140,10 +140,10 @@ def session_lifetime(person: Person, settings: Settings) -> int:
     return settings.staff_session_hours * 3600
 
 
-def issue_session(person: Person, settings: Settings, audience: Audience = "web") -> dict[str, str]:
-    """Our session token, returned to the browser as {token, expires_at}."""
+def issue_session(person: Person, settings: Settings, audience: Audience = "web", lifetime: int | None = None) -> dict[str, str]:
+    """Our session token, returned to the browser as {token, expires_at}. Console sessions pass a shorter lifetime."""
     now = int(time.time())
-    expires = now + session_lifetime(person, settings)
+    expires = now + (lifetime or session_lifetime(person, settings))
     claims = {
         "iss": SESSION_ISSUER,
         "aud": audience,

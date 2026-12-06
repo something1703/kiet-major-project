@@ -198,6 +198,12 @@ def set_flag(db: Session, principal: Principal, key: str, enabled: bool, note: s
     db.commit()
 
 
+def flags_for_console(db: Session) -> list[dict[str, Any]]:
+    """The switches, read without the super-admin check: the console has its own (developers only)."""
+    stored = {flag.key: flag for flag in db.scalars(select(FeatureFlag))}
+    return [{"key": key, "description": text, "enabled": stored[key].enabled if key in stored else False} for key, text in FLAGS.items()]
+
+
 def flag_enabled(db: Session, key: str) -> bool:
     """For the features behind a switch."""
     flag = db.get(FeatureFlag, key)
