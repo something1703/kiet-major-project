@@ -2,7 +2,7 @@
 # code and configuration never drift apart. `kpp update` pulls it, copies /release out and follows release.json.
 #   /release/compose.yml, /release/caddy/, /release/bin/kpp, /release/systemd/, /release/release.json
 # release.json: {"version", "commit", "api": "<image@sha256:...>", "web": "<image@sha256:...>"}, written by build.yml.
-FROM busybox:1.37
+FROM busybox:1.38
 COPY deploy/compose.yml /release/compose.yml
 COPY deploy/caddy/ /release/caddy/
 COPY deploy/bin/ /release/bin/
