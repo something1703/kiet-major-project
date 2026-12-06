@@ -157,6 +157,48 @@ RULES: dict[str, dict[str, Reach]] = {
     "change_request.apply": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
     # Waiving or exempting a penalty: the competent authority (a Dean by default, C8) or a super admin, with a reason.
     "penalties.waive": {"super_admin": EVERYWHERE, "dean": SCOPE},
+    # Mentoring and monitoring (Phase 3). Mentors and committee members act on their own teams (team and committee scopes);
+    # the department step of a proposal is the coordinator's or HOD's.
+    "proposal.write": {"student": OWN},
+    "proposal.review": {
+        "super_admin": EVERYWHERE,
+        "dept_admin": SCOPE,
+        "project_coordinator": SCOPE,
+        "mentor": SCOPE,
+        "committee_member": SCOPE,
+    },
+    "progress.write": {"super_admin": EVERYWHERE, "mentor": SCOPE, "committee_member": SCOPE},
+    "progress.read": {
+        "super_admin": EVERYWHERE,
+        "dean": SCOPE,
+        "dept_admin": SCOPE,
+        "project_coordinator": SCOPE,
+        "class_coordinator": SCOPE,
+        "mentor": SCOPE,
+        "committee_member": SCOPE,
+        "student": OWN,
+    },
+    "notes.staff": {
+        "super_admin": EVERYWHERE,
+        "dept_admin": SCOPE,
+        "project_coordinator": SCOPE,
+        "mentor": SCOPE,
+        "committee_member": SCOPE,
+    },
+    "notes.shared": {
+        **{"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE, "mentor": SCOPE, "committee_member": SCOPE},
+        "student": OWN,
+    },
+    "submission.upload": {"super_admin": EVERYWHERE, "student": OWN},
+    "submission.review": {
+        "super_admin": EVERYWHERE,
+        "dept_admin": SCOPE,
+        "project_coordinator": SCOPE,
+        "mentor": SCOPE,
+        "committee_member": SCOPE,
+    },
+    "submission.slots": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
+    "phase.open_close": {"super_admin": EVERYWHERE, "dept_admin": SCOPE},
     "log.view": {
         "super_admin": EVERYWHERE,
         "dean": SCOPE,
@@ -175,7 +217,7 @@ GRANTABLE: dict[str, frozenset[str]] = {
 }
 
 # Actions that only read. A read-only principal ("view as") may do nothing else.
-READ_ACTIONS = frozenset({"people.view", "people.contacts", "log.view", "teams.view"})
+READ_ACTIONS = frozenset({"people.view", "people.contacts", "log.view", "teams.view", "progress.read"})
 
 # Refusals of these are recorded in the activity log as "denied" (architecture §3); other refusals are noise.
 SENSITIVE_PREFIXES = ("settings.", "roles.", "devconsole.", "marks.")

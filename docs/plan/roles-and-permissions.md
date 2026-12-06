@@ -59,6 +59,7 @@ exempt the change from its penalty.
 | Notes: staff-only | `notes.staff` | ✔ | | S | S | | own teams | | | |
 | Notes: shared with team | `notes.shared` | ✔ | | S | S | | own teams (write) | | | own team (read) |
 | Upload submission | `submission.upload` | ✔ (reason) | | | | | | | | own team |
+| Define submission slots | `submission.slots` | ✔ | | S | S | | | | | |
 | Accept / return / reject submission | `submission.review` | ✔ | | S | S | | own teams | | | |
 | Rooms, panels, slots | `assessment.plan` | ✔ | | S | S | | | | | |
 | Open / close phase | `phase.open_close` | ✔ | | S (open/close only) | | | | | | |
