@@ -1,6 +1,6 @@
 # KIET Project Portal API. The same image runs the API, the worker (`python -m app.jobs.worker`) and migrations
 # (`alembic upgrade head`, as kpp_owner, run by the updater before the new API starts).
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /app
