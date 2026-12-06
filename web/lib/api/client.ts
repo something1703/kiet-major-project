@@ -5,6 +5,12 @@
 
 import { clearSession, getSession } from "../auth/session";
 import type {
+  JudgePanel,
+  MarkingProgress,
+  MarkingSheet,
+  MyResults,
+  PhasePlan,
+  StudentResult,
   PhaseItem,
   ProgressInput,
   ProgressSheet,
@@ -228,6 +234,57 @@ export const api = {
   myRejections: () => request<RejectionBanner[]>("GET", "/me/rejections"),
   seenRejection: (id: string) => request<void>("POST", `/rejections/${encodeURIComponent(id)}/seen`),
   timeline: (team: string) => request<Timeline>("GET", `/teams/${encodeURIComponent(team)}/timeline`),
+  phasePlan: (phase: string) => request<PhasePlan>("GET", `/phases/${encodeURIComponent(phase)}/plan`),
+  applyRubric: (phase: string) => request<PhasePlan>("POST", `/phases/${encodeURIComponent(phase)}/rubric`),
+  phaseState: (phase: string, action: "open" | "close" | "reopen", reason?: string) =>
+    request<PhasePlan>("POST", `/phases/${encodeURIComponent(phase)}/state`, { action, reason: reason ?? null }),
+  rooms: () => request<{ id: string; building: string; name: string; capacity: number | null }[]>("GET", "/rooms"),
+  createRoom: (input: { building: string; name: string; capacity?: number | null }) => request<unknown>("POST", "/rooms", input),
+  createPanel: (phase: string, input: { name: string; room_id?: string | null; starts_at?: string | null }) =>
+    request<PhasePlan>("POST", `/phases/${encodeURIComponent(phase)}/panels`, input),
+  addJudge: (panel: string, person_id: string, is_chair = false) => request<PhasePlan>("POST", `/panels/${encodeURIComponent(panel)}/judges`, { person_id, is_chair }),
+  removeJudge: (panel: string, person: string, reason: string) =>
+    request<PhasePlan>("POST", `/panels/${encodeURIComponent(panel)}/judges/${encodeURIComponent(person)}/remove`, { reason }),
+  setSlots: (panel: string, slots: { team_id: string; starts_at?: string | null }[]) => request<PhasePlan>("PUT", `/panels/${encodeURIComponent(panel)}/slots`, { slots }),
+  autoFill: (phase: string) => request<{ added: Record<string, string[]>; plan: PhasePlan }>("POST", `/phases/${encodeURIComponent(phase)}/auto-fill`),
+  judgePanels: () => request<JudgePanel[]>("GET", "/judge/panels"),
+  sheet: (phase: string, team: string) => request<MarkingSheet>("GET", `/phases/${encodeURIComponent(phase)}/teams/${encodeURIComponent(team)}/sheet`),
+  putMark: (input: { phase_id: string; team_id: string; criterion_id: string; student_id: string; value: string | null; version?: number | null; reason?: string | null }) =>
+    request<{ id: string | null; value: string | null; version: number }>("PUT", "/marks", input),
+  putAttendance: (input: { phase_id: string; team_id: string; student_id: string; status: string }) => request<void>("PUT", "/attendance", input),
+  putRemark: (input: { phase_id: string; team_id: string; component_id: string; student_id?: string | null; remark: string }) => request<void>("PUT", "/remarks", input),
+  submitSheet: (phase: string, team: string, demo_shown: boolean | null) =>
+    request<MarkingSheet>("POST", `/phases/${encodeURIComponent(phase)}/teams/${encodeURIComponent(team)}/submit`, { demo_shown }),
+  liveResults: (phase: string, team: string) => request<StudentResult[]>("GET", `/phases/${encodeURIComponent(phase)}/teams/${encodeURIComponent(team)}/results`),
+  markingProgress: (phase: string) => request<MarkingProgress>("GET", `/phases/${encodeURIComponent(phase)}/progress`),
+  publish: (phase: string, confirm: string, reason?: string) =>
+    request<{ students: number; awaiting_marks: number }>("POST", `/phases/${encodeURIComponent(phase)}/publish`, { confirm, reason: reason ?? null }),
+  teamOutcomes: (team: string) =>
+    request<{
+      outcomes: { id: string; rule: string; judged: boolean; title: string; venue_or_number: string | null; url: string | null; state: string; marks: string | null; remark: string | null; claimed_by: string | null; verified_by: string | null; verified_at: string | null }[];
+      counted: string;
+      can_claim: boolean;
+      can_verify: boolean;
+      rules: { id: string; label: string; judged: boolean; marks: string | null; max_marks: string | null; evidence: string }[];
+    }>("GET", `/teams/${encodeURIComponent(team)}/outcomes`),
+  claimOutcome: (team: string, input: { rule_id: string; title: string; venue_or_number: string | null; url: string | null }) =>
+    request<Awaited<ReturnType<typeof api.teamOutcomes>>>("POST", `/teams/${encodeURIComponent(team)}/outcomes`, input),
+  verifyOutcome: (id: string, input: { decision: "verify" | "return"; marks: string | null; remark: string | null }) =>
+    request<Awaited<ReturnType<typeof api.teamOutcomes>>>("POST", `/outcomes/${encodeURIComponent(id)}/verify`, input),
+  myResults: () => request<MyResults>("GET", "/me/results"),
+  rejectPhase: (phase: string, team: string, reason: string) =>
+    request<void>("POST", `/phases/${encodeURIComponent(phase)}/teams/${encodeURIComponent(team)}/reject`, { reason }),
+  snapshot: (input: { phase_id: string; team_id: string; photo: Blob; lat?: number; lng?: number; accuracy_m?: number; client_time: string }) => {
+    const form = new FormData();
+    form.append("phase_id", input.phase_id);
+    form.append("team_id", input.team_id);
+    form.append("photo", input.photo, "photo.jpg");
+    if (input.lat !== undefined) form.append("lat", String(input.lat));
+    if (input.lng !== undefined) form.append("lng", String(input.lng));
+    if (input.accuracy_m !== undefined) form.append("accuracy_m", String(input.accuracy_m));
+    form.append("client_time", input.client_time);
+    return request<{ id: string; flags: string[]; distance_m: string | null; inside: boolean | null }>("POST", "/snapshots", form);
+  },
   phases: (run: string) => request<PhaseItem[]>("GET", `/programme-runs/${encodeURIComponent(run)}/phases`),
   createPhase: (run: string, code: string, name?: string) => request<PhaseItem>("POST", `/programme-runs/${encodeURIComponent(run)}/phases`, { code, name: name || null }),
   slots: (phase: string) => request<SlotItem[]>("GET", `/phases/${encodeURIComponent(phase)}/slots`),

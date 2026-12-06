@@ -13,7 +13,7 @@ who/where). Defaults in [policy-rules](policy-rules.md) let the work start.
 ---
 
 ## Step 1 — Rubric and phase settings
-- Migration `0004_assessment`: `phase_template`, `component`, `criterion`, `band`, `outcome_rule`, `room`, `geofence`,
+- Migrations `0009_rubrics`, `0010_marking`, `0011_results` (numbered per change; planned as one `0004_assessment`): `phase_template`, `component`, `criterion`, `band`, `outcome_rule`, `room`, `geofence`,
   `panel`, `panel_judge`, `panel_slot`, `attendance`, `mark`, `mark_revision`, `assessor_remark`, `assessor_sheet`,
   `outcome`, `geo_snapshot`, `published_result` (`phase` exists since `0003_mentoring`); trigger for `mark.value` range; trigger blocking marks unless the phase is `open` (super admin path
   passes a session flag with a logged reason).
@@ -131,3 +131,30 @@ API: `GET /api/judge/panels`, `GET /api/judge/teams/{id}?phase=`, `PUT /api/mark
 - [ ] Penalties and Sem 8 outcomes computed per the rules; every number reproducible ("how calculated").
 - [ ] Every mark change after submit has a reason in the log.
 - [ ] Freeze on during the open phase; released to production through staging.
+
+---
+
+## As built
+- Rubric templates (`0009_rubrics`) add up to the policy totals: 50, 50, 150, Sem 8 40 + outcome 60, Mini 75 and 75;
+  Mini bands from §2.2, proportional where missing. A phase takes its rubric from the template; criteria are editable
+  (title, maximum, with a reason) until the first mark exists.
+- `mark_guard` (database trigger, `0010_marking`): a mark outside 0 to the criterion's maximum, or any mark while the
+  phase is not open, is refused unless a super admin's correction sets `kpp.mark_override` (with a logged reason).
+- Phase states: open and close by the department admin (`phase.open_close`), reopen by a super admin with a reason,
+  publish by a super admin typing the phase name. The automatic release freeze while a phase is open is not built yet.
+- Panels: judges get a `judge` role on the panel (that is what lets them mark and photograph its teams); slots are
+  ordered; auto-fill spreads unplaced teams evenly; a judge who mentors a team on their panel is reported as a conflict
+  and gives no panel marks for it (their marks are left out of the required count). Clash checks between rooms and
+  times are not built yet.
+- Marking: `/staff/judge/` and `/staff/score/?phase=&team=` (attendance, per-cell saves with versions, apply to all
+  members, band hints, team remark, Mini demo question, geocam, Submit team); supervisors open the same screen from the
+  team page. After submitting, every change needs a reason (mark_revision + log). The paper-sheet entry screen for
+  coordinators is not built yet.
+- Results: `app/policy/marks.py`; live results for staff with `marks.view_unpublished`; marking progress per phase;
+  publishing freezes `published_result` per student (new version on republish, with a reason); `/results/` for students
+  shows published phases only, each part with remarks, and the Phase I and Phase II totals. Result PDF and staff Excel
+  export are not built yet.
+- Geocam: `POST /api/snapshots`; flags `outside_fence`, `low_accuracy`, `no_location`, `clock_skew`; job `snapshot.stamp`
+  writes a stamped copy without EXIF. The coordinators' gallery per panel is not built yet.
+- Semester 8 outcomes: claimed by the team (`outcome.claim`), verified with the rule's marks or a judged 0-60 with a
+  remark; the best single outcome counts, capped at 60.

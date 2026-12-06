@@ -535,3 +535,77 @@ export type SlotItem = {
   late_allowed: boolean;
 };
 export type ProposalQueueItem = { proposal_id: string; team_id: string; team_code: string; title: string; version: number; step: string; submitted_at: string | null };
+
+// ---------- Assessment (Phase 4) ----------
+
+export type RubricCriterion = { id: string; title: string; max_marks: string; bands: { level: string; min: string; max: string }[] };
+export type RubricComponent = { id: string; name: string; assessor_kind: "panel" | "supervisor" | "external"; max_marks: string; criteria: RubricCriterion[] };
+
+export type PhasePlan = {
+  phase: { id: string; code: string; name: string; state: "draft" | "open" | "closed" | "published" };
+  rubric: RubricComponent[];
+  locked: boolean;
+  panels: {
+    id: string;
+    name: string;
+    room: string | null;
+    starts_at: string | null;
+    judges: { id: string; name: string; is_chair: boolean }[];
+    slots: { team_id: string; code: string; title: string; starts_at: string | null }[];
+  }[];
+  conflicts: string[];
+};
+
+export type JudgePanel = {
+  panel_id: string;
+  panel: string;
+  room: string | null;
+  phase_id: string;
+  phase: string;
+  state: string;
+  teams: { team_id: string; code: string; title: string; starts_at: string | null; submitted: boolean; conflict: boolean }[];
+};
+
+export type MarkingSheet = {
+  phase: { id: string; code: string; name: string; state: string };
+  team: { id: string; code: string; title: string; programme: "major" | "mini" };
+  components: RubricComponent[];
+  students: { id: string; name: string; roll_no: string | null; attendance: "present" | "absent" | "unmarked" }[];
+  marks: { id: string; criterion_id: string; student_id: string; value: string; version: number }[];
+  remarks: { component_id: string; student_id: string | null; remark: string }[];
+  submitted_at: string | null;
+  demo_shown: boolean | null;
+  can_attendance: boolean;
+};
+
+export type StudentResult = {
+  rejected: string | null;
+  student_id: string;
+  name: string;
+  roll_no: string | null;
+  absent: boolean;
+  complete: boolean;
+  total: string | null;
+  max_marks: string;
+  components: {
+    id: string;
+    name: string;
+    max_marks: string;
+    score: string | null;
+    criteria: { id: string; title: string; max_marks: string; required: number; given: number; score: string | null }[];
+    remarks: { by: string; remark: string; at: string; for_student: boolean }[];
+  }[];
+};
+
+export type MarkingProgress = {
+  phase: { id: string; code: string; name: string; state: string };
+  teams: { team_id: string; code: string; students: number; complete_students: number; state: "complete" | "partial" | "missing"; submitted_by: string[] }[];
+};
+
+export type MyResults = {
+  phases: { phase: string; code: string; total: string | null; complete: boolean; version: number; published_at: string; breakdown: StudentResult }[];
+  totals: {
+    phase_one?: { scores: Record<string, string | null>; penalties: string[]; penalty_marks: string[]; total: string | null; max_marks: number };
+    phase_two?: { report: string | null; presentation: string | null; outcome: string; total: string | null; max_marks: number };
+  };
+};

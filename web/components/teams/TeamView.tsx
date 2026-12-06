@@ -8,6 +8,7 @@ import { ChangeRequests } from "./ChangeRequests";
 import { PreferencesPanel } from "./PreferencesPanel";
 import { NotesTab, ProgressTab, SubmissionsTab, TimelineTab } from "./MonitoringTabs";
 import { ProposalTab } from "./ProposalTab";
+import { MarkingLinks, OutcomesPanel } from "./AssessmentPanels";
 import { RejectionBanner } from "@/components/RejectionBanner";
 import { LogEntries } from "@/components/LogEntries";
 import { useReason } from "@/components/useReason";
@@ -223,6 +224,8 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
           {team.can_assign_mentor && <AssignMentor team={team} hasSupervisor={Boolean(supervisor)} onDone={changed} />}
         </section>
 
+        {area === "staff" && <MarkingLinks team={team} />}
+        <OutcomesPanel team={team} />
         {!team.bank_entry && <PreferencesPanel team={team} />}
         <ChangeRequests team={team} onApplied={reload} />
         <Interdisciplinary team={team} onDone={changed} />
