@@ -136,7 +136,11 @@ def test_the_scheduler_queues_each_periodic_job_once():
     worker.schedule(at + timedelta(seconds=30))
     with get_sessionmaker()() as db:
         kinds = sorted(db.scalars(select(Job.kind)))
-    assert kinds == ["cleanup", "heartbeat", "log.anchor"]
+    assert kinds == ["cleanup", "heartbeat", "kpi.snapshot", "log.anchor"]
+    # The morning reminders wait for 08:00 IST.
+    worker.schedule(at + timedelta(hours=8))
+    with get_sessionmaker()() as db:
+        assert db.scalar(select(func.count()).select_from(Job).where(Job.kind == "reminders.daily")) == 1
     with get_sessionmaker()() as db:
         anchor = db.scalar(select(Job).where(Job.kind == "log.anchor"))
     assert anchor.payload == {"date": "2026-12-05"}
