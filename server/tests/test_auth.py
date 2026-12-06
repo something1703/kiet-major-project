@@ -176,8 +176,11 @@ def test_refresh_gives_a_new_token_and_logout_is_logged(client, make, db):
     response = client.post("/api/auth/refresh", headers=bearer(person))
     assert response.status_code == 200
     assert client.get("/api/me", headers={"Authorization": f"Bearer {response.json()['token']}"}).status_code == 200
+    other_device = bearer(person)
     assert client.post("/api/auth/logout", headers=bearer(person)).status_code == 204
     assert last_entry(db, "auth.sign_out").actor_id == person.id
+    # Signing out ends every session, so a token left on another machine stops working.
+    assert client.get("/api/me", headers=other_device).status_code == 401
 
 
 def test_a_revoked_role_stops_working_at_once(client, make):

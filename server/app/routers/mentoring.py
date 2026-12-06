@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from ..auth import CurrentPrincipal
 from ..config import Settings, get_settings
 from ..db import get_db
+from ..downloads import attachment
 from ..errors import ApiError
 from ..schemas.mentoring import (
     NoteChangeInput,
@@ -94,7 +95,7 @@ def change_progress(entry_id: uuid.UUID, data: ProgressChangeInput, principal: C
 @router.get("/teams/{team_id}/progress.xlsx")
 def export_progress(team_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Response:
     name, content = progress.export_xlsx(db, principal, team_id)
-    return Response(content=content, media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    return Response(content=content, media_type=XLSX, headers=attachment(name))
 
 
 # ---------- Notes ----------
@@ -187,10 +188,7 @@ def review_submission(submission_id: uuid.UUID, data: SubmissionReviewInput, pri
 def download(file_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Response:
     """Permission-checked download; files are never served from disk directly."""
     stored = submissions.download(db, principal, file_id)
-    safe_name = stored.name.replace('"', "").replace("\\", "")
-    return Response(
-        content=files.read(stored), media_type=stored.mime, headers={"Content-Disposition": f'attachment; filename="{safe_name}"'}
-    )
+    return Response(content=files.read(stored), media_type=stored.mime, headers=attachment(stored.name))
 
 
 # ---------- Rejections and timeline ----------

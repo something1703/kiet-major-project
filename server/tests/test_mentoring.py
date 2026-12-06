@@ -211,6 +211,11 @@ def test_uploads_are_checked_versioned_marked_late_and_downloaded_only_by_the_te
     assert client.get(file_url, headers=bearer(students[2])).content == PDF
     assert client.get(file_url, headers=bearer(students[3])).status_code == 404
     assert client.get(file_url, headers=bearer(team["supervisor"])).status_code == 200
+    # Any name downloads: the header carries an ASCII stand-in and the real name (RFC 5987).
+    named = upload(client, students[0], slot, t["id"], name="रिपोर्ट “final”.pdf").json()["phases"][0]["slots"][0]["versions"][0]
+    download = client.get(f"/api/files/{named['file_id']}", headers=bearer(students[0]))
+    assert download.status_code == 200
+    assert "filename*=UTF-8''%E0%A4%B0" in download.headers["content-disposition"]
     # Closed slots refuse late work.
     closed = slot_for(
         make, team["run"], title="Slides", kind="presentation", due_at=datetime.now(UTC) - timedelta(hours=1), late_allowed=False

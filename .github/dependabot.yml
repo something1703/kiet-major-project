@@ -1,0 +1,20 @@
+# Weekly dependency updates (Phase 5 security review). Every update is a pull request that runs CI like any other change;
+# nothing merges itself. Grouped so a week's minor and patch bumps arrive as one pull request per ecosystem.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /server
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Kolkata }
+    groups:
+      server-minor: { update-types: [minor, patch] }
+  - package-ecosystem: npm
+    directory: /web
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Kolkata }
+    groups:
+      web-minor: { update-types: [minor, patch] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Kolkata }
+  - package-ecosystem: docker
+    directories: [/server, /web, /deploy]
+    schedule: { interval: weekly, day: monday, time: "06:00", timezone: Asia/Kolkata }

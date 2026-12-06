@@ -22,10 +22,16 @@
 		Referrer-Policy strict-origin-when-cross-origin
 		# Google sign-in opens a popup that must be able to reply to this page.
 		Cross-Origin-Opener-Policy same-origin-allow-popups
-		# Camera and location are allowed from Phase 4 on the geocam pages only; nothing else needs them.
-		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
-		# Next.js static export puts small inline scripts in every page, hence 'unsafe-inline' for scripts until the Phase 5
-		# security review replaces it with hashes. Google Identity Services is the only outside script, style and frame.
+		# TLS ends at Cloudflare, but browsers take HSTS from whatever answers on https://projects.kiet.edu. No preload: that
+		# is KIET's decision for the whole domain.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# Camera and location are for the judges' geocam on /staff/score/. The site is one app with client-side navigation,
+		# so the policy of the first page loaded stays in force: a per-page policy would block geocam whenever a judge
+		# arrives from another page. Allowed for this origin only (never for frames), and the browser still asks first.
+		Permissions-Policy "camera=(self), geolocation=(self), microphone=(), payment=(), usb=(), serial=(), bluetooth=()"
+		# Next.js static export puts inline scripts in every page (each with its own data), so script hashes would mean
+		# hundreds of hashes per header. Kept as 'unsafe-inline' (security review, docs/security-review.md): the app
+		# never renders HTML from user input, and Google Identity Services is the only outside script, style and frame.
 		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com/gsi/; img-src 'self' data: blob: https://*.googleusercontent.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 	}
 }

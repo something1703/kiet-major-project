@@ -82,6 +82,15 @@ expires after 1 hour.
 - Privacy (DPDP): consent text approved by KIET, contact-view logging, data retention per C17, export/delete process for a
   person's data on request (with academic-record exceptions per KIET).
 
+### As built (step 5)
+The review and its status per item are in [`docs/security-review.md`](../security-review.md). Fixed during it: geocam was
+blocked by `Permissions-Policy` in production; sign-out did not end the session; non-Latin file names broke downloads;
+Next.js upgraded to 16.5.0 for its advisories. Added: HSTS, `pip-audit` and `npm audit` in CI, Dependabot, an
+access-control sweep test. Deviation: `Permissions-Policy` allows camera and location for the whole origin, not only
+the scoring page, because in-app navigation keeps the first page's policy. **Not done yet:** Trivy image scan, CSP
+without `'unsafe-inline'` scripts, rate limits beyond sign-in, ClamAV (optional), and the KIET items (consent text,
+retention, server checks).
+
 ## Step 6 — Accessibility and UX polish
 - axe checks in Playwright on every page (no serious violations), manual keyboard and screen-reader pass (NVDA/VoiceOver)
   on student home, team, results, judge scoring.

@@ -4,6 +4,7 @@ from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from .. import auth, request_context
@@ -64,7 +65,9 @@ def refresh(person: auth.CurrentPerson, settings: Annotated[Settings, Depends(ge
 
 @router.post("/logout", status_code=204)
 def logout(person: auth.CurrentPerson, db: Annotated[Session, Depends(get_db)]) -> Response:
-    """The browser forgets the token; this records the sign-out."""
+    """Signs the person out on every device: raising session_version makes every token issued so far stop working, so a
+    token copied from a shared lab machine is useless after sign-out. Tokens have no server-side list to remove one from."""
+    db.execute(update(Person).where(Person.id == person.id).values(session_version=Person.session_version + 1))
     audit.record(
         db, audit.Actor(person.id, person.name, person.kind), "auth.sign_out", "person", person.id, department_id=person.department_id
     )
