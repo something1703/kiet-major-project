@@ -241,6 +241,17 @@ RULES: dict[str, dict[str, Reach]] = {
         "judge": SCOPE,
         "external_examiner": SCOPE,
     },
+    # Rejecting a team's attempt at a phase (Phase 4 step 6), with a remark every member sees.
+    "reject.create": {
+        "super_admin": EVERYWHERE,
+        "dept_admin": SCOPE,
+        "project_coordinator": SCOPE,
+        "mentor": SCOPE,
+        "committee_member": SCOPE,
+        "judge": SCOPE,
+    },
+    # Semester 8: the team claims its outcomes.
+    "outcome.claim": {"student": OWN},
     "outcome.verify": {
         "super_admin": EVERYWHERE,
         "dept_admin": SCOPE,

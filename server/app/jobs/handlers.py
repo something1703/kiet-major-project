@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from .. import emails
 from ..config import get_settings
 from ..models import AuditLog, Job, LogAnchor, RateLimit
-from ..services import audit
+from ..services import audit, geocam
 from . import reminders
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -78,4 +78,5 @@ HANDLERS: dict[str, Handler] = {
     "cleanup": cleanup,
     "heartbeat": heartbeat,
     "reminders.daily": reminders.daily,
+    "snapshot.stamp": geocam.stamp,
 }

@@ -73,6 +73,7 @@ exempt the change from its penalty.
 | Geocam snapshot | `geocam.capture` | ✔ | | S | S | | | panel teams **[C15]** | assigned teams | own team **[C15]** |
 | View marks before publishing | `marks.view_unpublished` | ✔ | R | S | S | | own marks + own teams' panel marks **[C6]** | own marks | own marks | |
 | View published results | `results.view` | ✔ | S | S | S | S | own teams | | | own (each component, remark, time) |
+| Claim Sem 8 outcome | `outcome.claim` | | | | | | | | | own team |
 | Verify Sem 8 outcome | `outcome.verify` | ✔ | | S | S | | own teams | | assigned | claim own |
 | Activity log | `log.view` | ✔ | S | S | S | | own teams (timeline) | | | own team timeline (filtered) |
 | KPI dashboard | `kpi.view` | ✔ | S | S | S | S (section) | | | | |

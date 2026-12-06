@@ -123,7 +123,7 @@ def test_a_full_assessment_day(client, day, db):
     assert live[absent["name"]]["absent"] and live[absent["name"]]["total"] is None
     # Students see nothing until publishing.
     student = day["students"][0]
-    assert client.get("/api/me/results", headers=bearer(student)).json() == []
+    assert client.get("/api/me/results", headers=bearer(student)).json()["phases"] == []
     assert client.get(f"/api/phases/{phase_id}/teams/{team_id}/results", headers=bearer(student)).status_code == 403
     client.post(f"/api/phases/{phase_id}/state", json={"action": "close"}, headers=bearer(day["dept_admin"]))
     assert (
@@ -131,9 +131,13 @@ def test_a_full_assessment_day(client, day, db):
     )
     published = client.post(f"/api/phases/{phase_id}/publish", json={"confirm": day["phase"]["name"]}, headers=bearer(day["admin"])).json()
     assert published == {"students": 3, "awaiting_marks": 1}
-    mine = client.get("/api/me/results", headers=bearer(day["students"][1])).json()
-    assert len(mine) == 1 and Decimal(mine[0]["total"]) == Decimal("42.50")
-    assert mine[0]["breakdown"]["components"][0]["remarks"][0]["remark"] == "Clear problem, weak literature."
+    marked = next(p for p in day["students"] if str(p.id) == sheet["students"][1]["id"])
+    mine = client.get("/api/me/results", headers=bearer(marked)).json()
+    phases = mine["phases"]
+    assert len(phases) == 1 and Decimal(phases[0]["total"]) == Decimal("42.50")
+    assert phases[0]["breakdown"]["components"][0]["remarks"][0]["remark"] == "Clear problem, weak literature."
+    # Semesters 6 and 7 are not published yet: no Phase I total.
+    assert mine["totals"]["phase_one"]["total"] is None
 
 
 def test_a_judge_who_mentors_the_team_does_not_mark_it(client, day):
@@ -159,3 +163,76 @@ def test_the_database_refuses_marks_out_of_range_or_outside_an_open_phase(client
     with pytest.raises(DBAPIError, match="mark_out_of_range"):
         db.execute(insert, {**values, "v": 99})
     db.rollback()
+
+
+def test_a_phase_attempt_can_be_rejected_and_photos_are_flagged(client, day, db):
+    import io
+
+    from PIL import Image
+
+    phase_id, team_id = day["phase"]["id"], day["team"]["id"]
+    client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"]))
+    buffer = io.BytesIO()
+    Image.new("RGB", (64, 48), (200, 100, 50)).save(buffer, "JPEG")
+    form = {"phase_id": phase_id, "team_id": team_id, "accuracy_m": "250"}
+    shot = client.post(
+        "/api/snapshots", data=form, files={"photo": ("p.jpg", buffer.getvalue(), "image/jpeg")}, headers=bearer(day["judges"][0])
+    )
+    assert shot.status_code == 201, shot.text
+    assert shot.json()["flags"] == ["no_location"]
+    bogus = client.post(
+        "/api/snapshots", data=form, files={"photo": ("p.jpg", b"not an image", "image/jpeg")}, headers=bearer(day["judges"][0])
+    )
+    assert bogus.status_code == 422
+    assert (
+        client.post(
+            "/api/snapshots", data=form, files={"photo": ("p.jpg", buffer.getvalue(), "image/jpeg")}, headers=bearer(day["students"][0])
+        ).status_code
+        == 403
+    )
+    from app.services import geocam
+
+    geocam.stamp(db, {"snapshot_id": shot.json()["id"]})
+    db.commit()
+    rejected = client.post(
+        f"/api/phases/{phase_id}/teams/{team_id}/reject",
+        json={"reason": "No working demonstration was shown."},
+        headers=bearer(day["judges"][0]),
+    )
+    assert rejected.status_code == 204
+    live = client.get(f"/api/phases/{phase_id}/teams/{team_id}/results", headers=bearer(day["coordinator"])).json()
+    assert live[0]["rejected"] == "No working demonstration was shown."
+    assert client.get("/api/me/rejections", headers=bearer(day["students"][1])).json()[0]["label"] == day["phase"]["name"]
+
+
+def test_semester_8_outcomes_count_the_best_one(client, day):
+    team_id, students = day["team"]["id"], day["students"]
+    rules = {r["label"]: r for r in client.get(f"/api/teams/{team_id}/outcomes", headers=bearer(students[0])).json()["rules"]}
+    conference = rules["Scopus-indexed conference: accepted and registered"]["id"]
+    product = rules["Working product, deployed or working"]["id"]
+    claimed = client.post(
+        f"/api/teams/{team_id}/outcomes",
+        json={"rule_id": conference, "title": "Paper", "venue_or_number": "ICCCNT 2027"},
+        headers=bearer(students[0]),
+    ).json()
+    client.post(
+        f"/api/teams/{team_id}/outcomes",
+        json={"rule_id": product, "title": "App", "url": "https://example.org"},
+        headers=bearer(students[1]),
+    )
+    outcomes = client.get(f"/api/teams/{team_id}/outcomes", headers=bearer(day["supervisor"])).json()["outcomes"]
+    first, second = outcomes[0]["id"], outcomes[1]["id"]
+    assert (
+        client.post(
+            f"/api/outcomes/{second}/verify", json={"decision": "verify", "marks": "45"}, headers=bearer(day["supervisor"])
+        ).status_code
+        == 422
+    )
+    client.post(f"/api/outcomes/{first}/verify", json={"decision": "verify"}, headers=bearer(day["supervisor"]))
+    final = client.post(
+        f"/api/outcomes/{second}/verify",
+        json={"decision": "verify", "marks": "45", "remark": "Deployed to two farms; complete."},
+        headers=bearer(day["supervisor"]),
+    ).json()
+    assert Decimal(final["counted"]) == Decimal("45")
+    assert claimed["can_claim"] and not client.get(f"/api/teams/{team_id}/outcomes", headers=bearer(day["supervisor"])).json()["can_claim"]

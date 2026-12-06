@@ -42,7 +42,7 @@ from . import assessment, audit
 KIND_ACTION = {"panel": "marks.panel", "external": "marks.panel", "supervisor": "marks.supervisor"}
 
 
-def _target(db: Session, phase: Phase, team: Team) -> Target:
+def marking_target(db: Session, phase: Phase, team: Team) -> Target:
     panels = frozenset(
         str(p)
         for p in db.scalars(
@@ -70,7 +70,7 @@ def _mentors(db: Session, team: Team, person_id: uuid.UUID) -> bool:
 def may_mark(db: Session, principal: Principal, phase: Phase, team: Team, component: Component) -> Grant | None:
     """The grant to mark this component of this team, or None. A judge who mentors the team marks no panel component of
     it (a conflict of interest); the supervisor component is the team's supervisor's."""
-    grant = permissions.granting(principal, KIND_ACTION[component.assessor_kind], _target(db, phase, team))
+    grant = permissions.granting(principal, KIND_ACTION[component.assessor_kind], marking_target(db, phase, team))
     if grant is None:
         return None
     if grant.role == "judge" and _mentors(db, team, principal.person_id):
@@ -91,7 +91,7 @@ def may_mark(db: Session, principal: Principal, phase: Phase, team: Team, compon
     return grant
 
 
-def _load(db: Session, phase_id: uuid.UUID, team_id: uuid.UUID) -> tuple[Phase, Team]:
+def load(db: Session, phase_id: uuid.UUID, team_id: uuid.UUID) -> tuple[Phase, Team]:
     phase = db.get(Phase, phase_id)
     team = db.get(Team, team_id)
     if phase is None or team is None or team.programme_run_id != phase.programme_run_id:
@@ -168,7 +168,7 @@ def my_panels(db: Session, principal: Principal) -> list[dict[str, Any]]:
 
 
 def sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.UUID) -> dict[str, Any]:
-    phase, team = _load(db, phase_id, team_id)
+    phase, team = load(db, phase_id, team_id)
     components = [
         c
         for c in db.scalars(select(Component).where(Component.phase_id == phase.id).order_by(Component.sort))
@@ -206,7 +206,7 @@ def sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.
         "remarks": [{"component_id": r.component_id, "student_id": r.student_id, "remark": r.remark} for r in remarks],
         "submitted_at": own_sheet.submitted_at if own_sheet else None,
         "demo_shown": own_sheet.demo_shown if own_sheet else None,
-        "can_attendance": permissions.can(principal, "attendance.mark", _target(db, phase, team)),
+        "can_attendance": permissions.can(principal, "attendance.mark", marking_target(db, phase, team)),
     }
 
 
@@ -234,7 +234,7 @@ def put_mark(
 ) -> dict[str, Any]:
     """Saves one cell. value None removes the mark (a student marked by mistake). `version` is the one the screen read:
     if someone (or another tab) changed it since, both values come back and nothing is saved."""
-    phase, team = _load(db, phase_id, team_id)
+    phase, team = load(db, phase_id, team_id)
     criterion = db.get(Criterion, criterion_id)
     component = db.get(Component, criterion.component_id) if criterion else None
     if component is None or component.phase_id != phase.id:
@@ -326,8 +326,8 @@ def put_mark(
 
 
 def put_attendance(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.UUID, student_id: uuid.UUID, status: str) -> None:
-    phase, team = _load(db, phase_id, team_id)
-    grant = permissions.require(principal, "attendance.mark", _target(db, phase, team), entity=str(team.id))
+    phase, team = load(db, phase_id, team_id)
+    grant = permissions.require(principal, "attendance.mark", marking_target(db, phase, team), entity=str(team.id))
     if phase.state != "open":
         raise ApiError("Attendance is taken while the phase is open.", 409, code="phase_not_open")
     if student_id not in {s.id for s in _students(db, team)}:
@@ -362,7 +362,7 @@ def put_remark(
     student_id: uuid.UUID | None,
     remark: str,
 ) -> None:
-    phase, team = _load(db, phase_id, team_id)
+    phase, team = load(db, phase_id, team_id)
     component = db.get(Component, component_id)
     if component is None or component.phase_id != phase.id:
         raise ApiError("This component is not in this phase.", 422)
@@ -410,7 +410,7 @@ def submit_sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id
     """ "Submit team": every present student has a mark on each of the reader's criteria, each component has a team remark
     (Mini: a live demo, or a remark saying why not). Later changes need a reason."""
     data = sheet(db, principal, phase_id, team_id)
-    phase, team = _load(db, phase_id, team_id)
+    phase, team = load(db, phase_id, team_id)
     present = [s for s in data["students"] if s["attendance"] != "absent"]
     given = {(m["criterion_id"], m["student_id"]) for m in data["marks"]}
     missing = [

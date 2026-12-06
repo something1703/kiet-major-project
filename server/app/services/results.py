@@ -27,12 +27,15 @@ from ..models import (
     Component,
     Criterion,
     Mark,
+    Outcome,
     Panel,
     PanelJudge,
     PanelSlot,
+    Penalty,
     Person,
     Phase,
     PublishedResult,
+    Rejection,
     Team,
     TeamMember,
     TeamMentor,
@@ -82,6 +85,11 @@ def team_results(db: Session, phase: Phase, team: Team) -> list[dict[str, Any]]:
         p.id: p.name
         for p in db.scalars(select(Person).where(Person.id.in_({m.assessor_id for m in marks} | {r.assessor_id for r in remarks})))
     }
+    rejected = db.scalar(
+        select(Rejection.remark)
+        .where(Rejection.team_id == team.id, Rejection.target_kind == "phase", Rejection.target_id == phase.id)
+        .order_by(Rejection.rejected_at.desc())
+    )
     out = []
     for student in students:
         parts = []
@@ -102,6 +110,7 @@ def team_results(db: Session, phase: Phase, team: Team) -> list[dict[str, Any]]:
         result = policy.phase_result(phase.code, parts, phase.aggregation, absent=student.id in absent)
         out.append(
             {
+                "rejected": rejected,
                 "student_id": student.id,
                 "name": student.name,
                 "roll_no": student.roll_no,
@@ -280,7 +289,7 @@ def _jsonable(value: Any) -> Any:
     return value
 
 
-def mine(db: Session, principal: Principal) -> list[dict[str, Any]]:
+def mine(db: Session, principal: Principal) -> dict[str, Any]:
     """A student's published results: the latest version of each phase. Live marks are never read here."""
     if principal.kind != "student":
         raise ApiError("Results pages for staff are per team.", 403, code="forbidden")
@@ -297,7 +306,7 @@ def mine(db: Session, principal: Principal) -> list[dict[str, Any]]:
         .where(PublishedResult.student_id == principal.person_id)
         .order_by(Phase.code)
     ).all()
-    return [
+    phases = [
         {
             "phase": name,
             "code": code,
@@ -309,3 +318,49 @@ def mine(db: Session, principal: Principal) -> list[dict[str, Any]]:
         }
         for r, name, code in rows
     ]
+    return {"phases": phases, "totals": totals(db, principal.person_id, phases)}
+
+
+def totals(db: Session, student_id: uuid.UUID, phases: list[dict[str, Any]]) -> dict[str, Any]:
+    """Phase I (Semesters 5-7 minus penalties) and Phase II (Semester 8 report and presentation plus the best outcome),
+    from published results only; None while any part is unpublished or awaiting marks."""
+    by_code = {p["code"]: p for p in phases}
+    out: dict[str, Any] = {}
+    if any(code in by_code for code in ("major_s5", "major_s6", "major_s7")):
+        scores = {
+            code: (by_code[code]["total"] if code in by_code and by_code[code]["complete"] else None)
+            for code in ("major_s5", "major_s6", "major_s7")
+        }
+        team_id = db.scalar(
+            select(TeamMember.team_id)
+            .join(Team, Team.id == TeamMember.team_id)
+            .where(TeamMember.person_id == student_id, Team.programme == "major")
+            .order_by(TeamMember.joined_at.desc())
+        )
+        percents = tuple(db.scalars(select(Penalty.percent).where(Penalty.team_id == team_id, Penalty.active))) if team_id else ()
+        one = policy.PhaseOneTotal(scores, percents)
+        out["phase_one"] = {
+            "scores": scores,
+            "penalties": [str(p) for p in percents],
+            "penalty_marks": [str(m) for m in one.penalty_marks],
+            "total": one.total,
+            "max_marks": 250,
+        }
+    if "major_s8" in by_code:
+        s8 = by_code["major_s8"]
+        team_id = db.scalar(
+            select(PublishedResult.team_id).where(PublishedResult.student_id == student_id).order_by(PublishedResult.published_at.desc())
+        )
+        verified = list(
+            db.scalars(select(Outcome.marks).where(Outcome.team_id == team_id, Outcome.state == "verified", Outcome.marks.is_not(None)))
+        )
+        parts = {c["name"]: c["score"] for c in s8["breakdown"]["components"]}
+        report, presentation = parts.get("Project report"), parts.get("Presentation")
+        out["phase_two"] = {
+            "report": report,
+            "presentation": presentation,
+            "outcome": policy.best_outcome(verified),
+            "total": policy.phase_two_total(Decimal(report) if report else None, Decimal(presentation) if presentation else None, verified),
+            "max_marks": 100,
+        }
+    return out

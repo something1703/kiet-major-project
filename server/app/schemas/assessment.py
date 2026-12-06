@@ -87,3 +87,16 @@ class SubmitSheetInput(Input):
 class PublishInput(Input):
     confirm: str = Field(min_length=1, max_length=200)
     reason: str | None = Reason
+
+
+class OutcomeClaimInput(Input):
+    rule_id: uuid.UUID
+    title: str = Field(min_length=3, max_length=300)
+    venue_or_number: str | None = Field(default=None, max_length=300)
+    url: str | None = Field(default=None, max_length=2000)
+
+
+class OutcomeVerifyInput(Input):
+    decision: Literal["verify", "return"]
+    marks: Decimal | None = Field(default=None, ge=0, le=60, decimal_places=2)
+    remark: str | None = Field(default=None, max_length=2000)

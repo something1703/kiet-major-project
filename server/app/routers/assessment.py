@@ -1,18 +1,22 @@
 """Assessment (Phase 4): rubric and phase state, rooms and panels, marking, results and publishing."""
 
 import uuid
+from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Form, Response, UploadFile
 from sqlalchemy.orm import Session
 
 from ..auth import CurrentPrincipal
 from ..db import get_db
+from ..errors import ApiError
 from ..schemas.assessment import (
     AttendanceInput,
     CriterionChangeInput,
     JudgeInput,
     MarkInput,
+    OutcomeClaimInput,
+    OutcomeVerifyInput,
     PanelInput,
     PhaseStateInput,
     PublishInput,
@@ -22,7 +26,7 @@ from ..schemas.assessment import (
     SlotsInput,
     SubmitSheetInput,
 )
-from ..services import assessment, marking, results
+from ..services import assessment, geocam, marking, outcomes, results
 
 router = APIRouter(prefix="/api", tags=["assessment"])
 DB = Annotated[Session, Depends(get_db)]
@@ -167,6 +171,59 @@ def publish(phase_id: uuid.UUID, data: PublishInput, principal: CurrentPrincipal
 
 
 @router.get("/me/results")
-def my_results(principal: CurrentPrincipal, db: DB) -> list[Json]:
+def my_results(principal: CurrentPrincipal, db: DB) -> Json:
     """A student's published results only."""
     return results.mine(db, principal)
+
+
+# ---------- Rejection, geocam, outcomes ----------
+
+
+@router.post("/phases/{phase_id}/teams/{team_id}/reject", status_code=204)
+def reject_phase(phase_id: uuid.UUID, team_id: uuid.UUID, data: ReasonInput, principal: CurrentPrincipal, db: DB) -> Response:
+    """Rejects the team's attempt at the phase; the remark goes to every member (Phase 4 step 6)."""
+    outcomes.reject_phase(db, principal, phase_id, team_id, data.reason)
+    return Response(status_code=204)
+
+
+@router.post("/snapshots", status_code=201)
+def snapshot(
+    principal: CurrentPrincipal,
+    db: DB,
+    phase_id: Annotated[uuid.UUID, Form()],
+    team_id: Annotated[uuid.UUID, Form()],
+    photo: UploadFile,
+    lat: Annotated[float | None, Form(ge=-90, le=90)] = None,
+    lng: Annotated[float | None, Form(ge=-180, le=180)] = None,
+    accuracy_m: Annotated[float | None, Form(ge=0)] = None,
+    client_time: Annotated[datetime | None, Form()] = None,
+) -> Json:
+    data = photo.file.read(geocam.MAX_BYTES + 1)
+    if len(data) > geocam.MAX_BYTES:
+        raise ApiError("The photo must be under 10 MB.", 413)
+    shot = geocam.capture(
+        db, principal, phase_id=phase_id, team_id=team_id, data=data, lat=lat, lng=lng, accuracy_m=accuracy_m, client_time=client_time
+    )
+    return {"id": shot.id, "flags": shot.flags, "distance_m": shot.distance_m, "inside": shot.inside}
+
+
+@router.get("/phases/{phase_id}/teams/{team_id}/snapshots")
+def snapshots(phase_id: uuid.UUID, team_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> list[Json]:
+    return geocam.for_team(db, principal, phase_id, team_id)
+
+
+@router.get("/teams/{team_id}/outcomes")
+def team_outcomes(team_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Json:
+    return outcomes.for_team(db, principal, team_id)
+
+
+@router.post("/teams/{team_id}/outcomes", status_code=201)
+def claim_outcome(team_id: uuid.UUID, data: OutcomeClaimInput, principal: CurrentPrincipal, db: DB) -> Json:
+    outcomes.claim(db, principal, team_id, data.rule_id, data.title, data.venue_or_number, data.url)
+    return outcomes.for_team(db, principal, team_id)
+
+
+@router.post("/outcomes/{outcome_id}/verify")
+def verify_outcome(outcome_id: uuid.UUID, data: OutcomeVerifyInput, principal: CurrentPrincipal, db: DB) -> Json:
+    outcome = outcomes.verify(db, principal, outcome_id, data.decision, data.marks, data.remark)
+    return outcomes.for_team(db, principal, outcome.team_id)
