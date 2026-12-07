@@ -3,6 +3,7 @@
 - Due soon: a team that has not submitted to a slot due in 3 days, then in 1 day, is reminded (each member).
 - Reviews waiting: each mentor or coordinator gets one notification a day listing proposals and submissions that wait
   for them.
+- Events starting tomorrow: everyone they concern is reminded (services/events.remind).
 - Mondays: each supervisor hears which of their teams have no progress entry for `progress.overdue_weeks` weeks.
 
 Every notification has a key per day (or week), so a retried or doubled job never notifies twice.
@@ -17,7 +18,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from ..models import Phase, ProgressEntry, Proposal, Submission, SubmissionSlot, Team, TeamMember, TeamMentor
-from ..services import change_requests, notifications
+from ..services import change_requests, events, notifications
 from ..services.progress import overdue_weeks
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -29,6 +30,7 @@ def daily(db: Session, payload: dict[str, Any]) -> None:
     now = datetime.now(UTC)
     _due_soon(db, now, today)
     _reviews_waiting(db, today)
+    events.remind(db, today)
     if today.weekday() == 0:
         _progress_overdue(db, today)
 

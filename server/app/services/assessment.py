@@ -13,6 +13,7 @@ import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
@@ -44,6 +45,7 @@ from ..models import (
 from ..permissions import Grant, Principal, Target
 from . import audit, notifications
 
+IST = ZoneInfo("Asia/Kolkata")
 TRANSITIONS = {"open": ("draft", "closed"), "close": ("open",), "reopen": ("closed", "published")}
 
 
@@ -404,7 +406,8 @@ def set_slots(db: Session, principal: Principal, panel_id: uuid.UUID, slots: lis
             members,
             kind="panel.slot",
             key=f"panel.slot:{panel.id}:{team_id}:{when}",
-            title=f"Your {phase.name}: {panel.name}" + (f", {when:%a %-d %b, %-I:%M %p}" if isinstance(when, datetime) else ""),
+            title=f"Your {phase.name}: {panel.name}"
+            + (f", {when.astimezone(IST):%a %-d %b, %-I:%M %p}" if isinstance(when, datetime) else ""),
             body="Bring the team; every member presents.",
             student_link=f"/team/?id={team_id}",
         )
