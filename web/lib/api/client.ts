@@ -5,6 +5,14 @@
 
 import { clearSession, getSession } from "../auth/session";
 import type {
+  AgendaItem,
+  EventDetail,
+  EventInput,
+  EventItem,
+  EventOptions,
+  EventOverviewRow,
+  EventRoster,
+  MyEventMarks,
   KpiBoard,
   JudgePanel,
   MarkingProgress,
@@ -279,6 +287,29 @@ export const api = {
       `/feedback${query(filters)}`,
     ),
   exportFeedback: () => download("/feedback/export.xlsx", "feedback.xlsx"),
+
+  // Events and the schedule (docs/plan/06)
+  events: (filters: { when?: "upcoming" | "past"; department?: number } = {}) => request<EventItem[]>("GET", `/events${query(filters)}`),
+  event: (id: string) => request<EventDetail>("GET", `/events/${encodeURIComponent(id)}`),
+  eventOptions: () => request<EventOptions>("GET", "/events/options"),
+  createEvent: (input: EventInput) => request<EventDetail>("POST", "/events", input),
+  changeEvent: (id: string, input: Partial<EventInput> & { reason?: string }) => request<EventDetail>("PATCH", `/events/${encodeURIComponent(id)}`, input),
+  publishEvent: (id: string) => request<EventDetail>("POST", `/events/${encodeURIComponent(id)}/publish`),
+  cancelEvent: (id: string, reason: string) => request<EventDetail>("POST", `/events/${encodeURIComponent(id)}/cancel`, { reason }),
+  agenda: () => request<AgendaItem[]>("GET", "/me/agenda"),
+  eventsOverview: () => request<EventOverviewRow[]>("GET", "/events/overview"),
+  eventRubric: (id: string, input: { max_marks: number | null; criteria?: { title: string; max_marks: number }[] | null }) =>
+    request<EventDetail>("PUT", `/events/${encodeURIComponent(id)}/rubric`, input),
+  addAssessor: (id: string, person_id: string) => request<EventDetail>("POST", `/events/${encodeURIComponent(id)}/assessors`, { person_id }),
+  removeAssessor: (id: string, person: string, reason: string) =>
+    request<EventDetail>("POST", `/events/${encodeURIComponent(id)}/assessors/${encodeURIComponent(person)}/remove`, { reason }),
+  eventRoster: (id: string) => request<EventRoster>("GET", `/events/${encodeURIComponent(id)}/roster`),
+  setAttendance: (id: string, entries: { person_id: string; status: "present" | "absent" }[], reason?: string) =>
+    request<EventRoster>("POST", `/events/${encodeURIComponent(id)}/attendance`, { entries, ...(reason ? { reason } : {}) }),
+  saveEventMarks: (id: string, student: string, input: { values: Record<string, number>; remark?: string; reason?: string }) =>
+    request<{ changed: number }>("PUT", `/events/${encodeURIComponent(id)}/marks/${encodeURIComponent(student)}`, input),
+  releaseEventMarks: (id: string) => request<EventDetail>("POST", `/events/${encodeURIComponent(id)}/release`),
+  myEventMarks: () => request<MyEventMarks[]>("GET", "/me/event-marks"),
   kpis: (department?: number) => request<KpiBoard>("GET", `/kpis${query({ department })}`),
   kpiTeams: (key: string, department?: number) =>
     request<{ team_id: string; code: string; title: string; department: string }[]>("GET", `/kpis/${encodeURIComponent(key)}/teams${query({ department })}`),

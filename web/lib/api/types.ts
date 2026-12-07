@@ -624,3 +624,136 @@ export type KpiTile = {
   trend: { date: string; value: number | null }[];
 };
 export type KpiBoard = { department_id: number | null; tiles: KpiTile[]; counts: Record<string, number> };
+
+// ---------- Events and the schedule (docs/plan/06) ----------
+
+export type EventKind = "presentation" | "review" | "submission" | "workshop" | "orientation" | "meeting" | "other";
+export type EventStatus = "draft" | "published" | "cancelled";
+export type EventSlot = { phase_id: string; phase: string; team_id: string; team: string; panel: string; room: string | null; starts_at: string | null };
+export type EventItem = {
+  id: string;
+  department_id: number | null;
+  department: string | null;
+  programme: "major" | "mini" | null;
+  batch_id: string | null;
+  batch: string | null;
+  phase_id: string | null;
+  phase: string | null;
+  kind: EventKind;
+  title: string;
+  description: string;
+  starts_at: string;
+  ends_at: string | null;
+  room_id: string | null;
+  room: string | null;
+  venue: string;
+  link: string | null;
+  notify_staff: boolean;
+  status: EventStatus;
+  version: number;
+  published_at: string | null;
+  cancelled_at: string | null;
+  cancel_reason: string | null;
+  max_marks: string | null;
+  marks_released_at: string | null;
+  can_manage: boolean;
+};
+export type EventCriterion = { id: string; title: string; max_marks: string };
+export type EventAssessor = { id: string; name: string; department: string | null };
+export type MyEventResult = {
+  state: "complete" | "absent" | "not_marked";
+  total: string | null;
+  max_marks: string;
+  criteria: { title: string; max_marks: string; score: string | null }[];
+  remarks: { by: string; text: string }[];
+  released_at: string;
+};
+export type EventDetail = EventItem & {
+  my_slots: EventSlot[];
+  criteria: EventCriterion[];
+  assessors: EventAssessor[];
+  is_assessor: boolean;
+  my_attendance?: "present" | "absent" | null;
+  my_result?: MyEventResult | null;
+  audience?: { students: number; staff: number };
+  clashes?: string[];
+};
+export type RosterRow = {
+  id: string;
+  name: string;
+  roll_no: string | null;
+  department: string | null;
+  section: string | null;
+  team: string | null;
+  attendance: "present" | "absent" | null;
+  attendance_by: string | null;
+  attendance_at: string | null;
+  my_marks?: Record<string, string>;
+  my_remark?: string;
+  state?: "complete" | "absent" | "not_marked";
+  total?: string | null;
+  scores?: Record<string, string | null>;
+};
+export type EventRoster = {
+  event_id: string;
+  can_take_attendance: boolean;
+  can_mark: boolean;
+  sees_all_marks: boolean;
+  criteria: EventCriterion[];
+  assessors: EventAssessor[];
+  attendance: { present: number; absent: number; unmarked: number };
+  marked: number;
+  students: RosterRow[];
+};
+export type EventOverviewRow = {
+  id: string;
+  title: string;
+  kind: EventKind;
+  department: string | null;
+  starts_at: string;
+  status: EventStatus;
+  students: number;
+  present: number;
+  absent: number;
+  assessors: number;
+  max_marks: string | null;
+  marked: number | null;
+  released: boolean;
+};
+export type MyEventMarks = MyEventResult & { event_id: string; title: string; kind: EventKind; starts_at: string };
+export type EventInput = {
+  kind: EventKind;
+  title: string;
+  description: string;
+  department_id: number | null;
+  programme: "major" | "mini" | null;
+  batch_id: string | null;
+  phase_id: string | null;
+  starts_at: string;
+  ends_at: string | null;
+  room_id: string | null;
+  venue: string;
+  link: string | null;
+  notify_staff: boolean;
+  max_marks?: number | null;
+  criteria?: { title: string; max_marks: number }[] | null;
+};
+export type EventOptions = {
+  university: boolean;
+  departments: { id: number; code: string; name: string }[];
+  batches: { id: string; name: string; department_id: number }[];
+  phases: { id: string; name: string; run: string; programme: "major" | "mini"; department_id: number; state: string }[];
+  rooms: { id: string; label: string }[];
+};
+export type AgendaItem = {
+  kind: "event" | "slot" | "deadline";
+  id: string;
+  title: string;
+  label: string;
+  when: string | null;
+  ends_at: string | null;
+  where: string | null;
+  detail: string | null;
+  cancelled: boolean;
+  link: string;
+};
