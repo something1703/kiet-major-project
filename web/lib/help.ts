@@ -12,7 +12,7 @@ export const STUDENT_HELP: HelpTopic[] = [
     title: "Your team and project",
     steps: [
       "Your project coordinator forms teams and allocates projects. You cannot change your own team.",
-      "Home shows your team, your project, your mentor and what is due next.",
+      "Home shows your team, your project, your mentor and what is due next. Your team belongs to your leader's department.",
       "You see contact details only for your own team and your mentor.",
     ],
   },
@@ -24,6 +24,17 @@ export const STUDENT_HELP: HelpTopic[] = [
       "While preferences are open, your team ranks the ideas it wants. Any member can change the list until it closes.",
       "Your coordinator allocates from the preferences. An idea can only take as many teams as it allows.",
     ],
+  },
+  {
+    id: "schedule",
+    title: "Your schedule and presentations",
+    steps: [
+      "Home and Schedule list what is next: your presentation slot, deadlines and your department's events.",
+      "Open an event for its time, place and your team's slot. Add to calendar saves it on your phone or laptop.",
+      "You get a notification and an email when an event is published or changes, and a reminder the day before.",
+      "At a marked presentation or review, your assessors mark you present and give marks. You see them on the event and under Results once they are released.",
+    ],
+    note: "Your team belongs to your team leader's department: you are invited to that department's events.",
   },
   {
     id: "proposal",
@@ -144,6 +155,7 @@ export const STAFF_HELP: HelpTopic[] = [
     roles: ADMINS,
     steps: [
       "Teams, then New team: pick the programme run and the students. Team sizes come from the run's settings.",
+      "A team belongs to its leader's department, so the leader is a student of the run's department. Students of other departments can be members.",
       "Allocation shows each team's ranked preferences. Allocate a bank idea and a supervisor to each team.",
       "Teams can also be imported from a spreadsheet under Imports. An import can be undone.",
     ],
@@ -171,10 +183,36 @@ export const STAFF_HELP: HelpTopic[] = [
     note: "Marks are never filled in. A missing mark stays missing until its assessor enters it.",
   },
   {
+    id: "events",
+    title: "Scheduling presentations and other events",
+    roles: ["super_admin", "dean", "dept_admin", "project_coordinator"],
+    steps: [
+      "Events, then New event: choose the kind, the department and, for a presentation, its assessment phase. It saves as a draft.",
+      "The event page shows how many students it reaches and any room clash. Publish tells them all by notification and email.",
+      "Linked to a phase, each team is told its own panel, room and time. Everyone is reminded the day before.",
+      "Changing the time or place of a published event, or cancelling it, needs a reason. Everyone is told again with it.",
+    ],
+    note: "A team's members from other departments are invited to the events of the team's department.",
+  },
+  {
+    id: "event-attendance",
+    title: "Attendance and marks at an event",
+    steps: [
+      "To mark an event, tick Assessors give marks when you create it and choose the total (50, 80, 100 or any number). Criteria are optional and must add up to it.",
+      "Add the assessors on the event page. They are told, and the event appears in their Events.",
+      "The sheet opens an hour before the start: mark each student Present or Absent, or Mark the rest present. Download the attendance PDF for signing.",
+      "Each assessor gives every present student marks per criterion and an optional remark. Absent students get no marks.",
+      "Release marks when they are in: students are told and see their marks and remarks. Later changes need a reason.",
+      "Overview (All departments for the super admin) shows every event's attendance, assessors and marking progress.",
+    ],
+    note: "A presentation linked to an assessment phase is marked on the judging screen with the phase's rubric instead.",
+  },
+  {
     id: "records",
-    title: "KPIs, feedback and the activity log",
+    title: "Insights, KPIs, feedback and the activity log",
     roles: ADMINS,
     steps: [
+      "Insights shows teams, ideas, proposals, mentor load, events and activity as charts. Hover or tab to a bar for its numbers, or choose Show table.",
       "KPIs shows each policy target, its status and a 30-day trend. Open a tile to see the teams behind it.",
       "Feedback collects ratings and comments per phase. Download them as a spreadsheet.",
       "The activity log lists every change: who, what, when and why. Nobody can edit or delete it.",

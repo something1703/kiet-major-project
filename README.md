@@ -4,7 +4,13 @@ One portal for KIET Deemed to be University's B.Tech **Mini Projects** (Semester
 (Semesters 5 to 8), built to the two policies in `docs/reference/`. KIET Google accounts only. Hosted on a 24×7 Ubuntu
 server in a KIET lab, published on a KIET subdomain through a Cloudflare Tunnel.
 
-This folder is the starting point for the code. Right now it holds only the plan.
+The code follows the plan in `docs/plan/`: Phases 1 to 4 are built, Phase 5 is in progress (KPIs, feedback, developer
+console, load-test scripts, security review and help pages are done), and department events and the schedule
+([06](docs/plan/06-events-and-schedule.md)) were added on top. Each plan file ends with an "As built" note saying what
+exists and what does not yet.
+
+Run it locally: `make install`, `make dev` (database, API, worker, Mailpit in Docker), `make seed`, then `make web`.
+`make check` runs what CI runs.
 
 ## Read in this order
 
@@ -22,7 +28,8 @@ This folder is the starting point for the code. Right now it holds only the plan
 | 10 | [docs/plan/03-phase-3-mentoring-monitoring.md](docs/plan/03-phase-3-mentoring-monitoring.md) | Phase 3: proposals, progress sheet, notes, submissions, notifications |
 | 11 | [docs/plan/04-phase-4-assessment-results.md](docs/plan/04-phase-4-assessment-results.md) | Phase 4: rubrics, rooms and panels, scoring, geocam, rejection, publishing, Sem 8 outcomes |
 | 12 | [docs/plan/05-phase-5-dashboards-devconsole-launch.md](docs/plan/05-phase-5-dashboards-devconsole-launch.md) | Phase 5: KPIs, reports, developer console, hardening, load test, training, go-live, handover |
-| 13 | [docs/plan/open-questions.md](docs/plan/open-questions.md) | What KIET, ITSS and the lab must answer, and which phase each answer blocks |
+| 13 | [docs/plan/06-events-and-schedule.md](docs/plan/06-events-and-schedule.md) | Department events: presentations, reviews, workshops; who is told, and the student schedule |
+| 14 | [docs/plan/open-questions.md](docs/plan/open-questions.md) | What KIET, ITSS and the lab must answer, and which phase each answer blocks |
 
 `CLAUDE.md` holds the working rules for anyone (or any AI assistant) writing code here.
 
