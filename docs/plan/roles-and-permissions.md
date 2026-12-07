@@ -80,11 +80,20 @@ exempt the change from its penalty.
 | Exports (Excel/PDF) | `export` | ✔ | S | S | S | S | own teams | own panel sheet | own sheet | own result PDF |
 | Feedback form | `feedback.submit` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | Read feedback | `feedback.view` | ✔ | | | | | | | | |
+| Create, edit, publish, cancel events | `events.manage` | ✔ | S | S | S | | | | | |
+| Take attendance at an event | `events.attendance` | ✔ | S | S | S | | | assigned events (any staff named on the event) | assigned events | |
+| Give marks at a marked event | `events.mark` | | | | | | | assigned events (any staff named on the event) | assigned events | |
+| See an event's marks before release | `events.marks_view` | ✔ | S | S | S | | | own marks (assessor) | own marks | own, after release |
+| Release an event's marks to students | `events.release` | ✔ | S | S | S | | | | | |
 | View-as another person | `view_as` | ✔ (read-only) | | | | | | | | |
 | Developer console | `devconsole` | developers only (config list + Cloudflare Access) |
 
 ## 3. Rules that sit above the matrix
 
+- **Events** ([06-events-and-schedule](06-events-and-schedule.md)): who sees an event follows from its audience, not a
+  role. Students see published and cancelled events that concern them (their department, batch and programme, or the
+  department of a team they are in). Staff see published events of their department and University-wide ones, and
+  can open any published event they are told about. Drafts are seen only by those with `events.manage` on them.
 - **Phase gates**: judges and external examiners have no access outside an `open` phase, except reading their own past
   marks.
 - **Publish gate**: students never see marks of a phase that is not `published`, including through exports or the API.

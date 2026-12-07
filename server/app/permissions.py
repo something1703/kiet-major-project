@@ -258,6 +258,23 @@ RULES: dict[str, dict[str, Reach]] = {
         "student": EVERYWHERE,
     },
     "feedback.view": {"super_admin": EVERYWHERE},
+    # Events and the schedule (docs/plan/06): a department's presentations, reviews, workshops; University-wide ones are a
+    # super admin's. Who sees an event is decided by its audience (services/events), not by a role.
+    "events.manage": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
+    # Taking an event (docs/plan/06 §7): the staff named on it as assessors (any faculty or external examiner, not a role:
+    # services/event_marks puts "is an assessor of this event" into Target.own) mark attendance and give marks; the
+    # department's managers also take attendance, see the marks and release them to students.
+    "events.attendance": {
+        "super_admin": EVERYWHERE,
+        "dean": SCOPE,
+        "dept_admin": SCOPE,
+        "project_coordinator": SCOPE,
+        "faculty": OWN,
+        "external": OWN,
+    },
+    "events.mark": {"faculty": OWN, "external": OWN},
+    "events.marks_view": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
+    "events.release": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
     "kpi.view": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE, "class_coordinator": SCOPE},
     "reject.create": {
         "super_admin": EVERYWHERE,
