@@ -275,6 +275,25 @@ RULES: dict[str, dict[str, Reach]] = {
     "events.mark": {"faculty": OWN, "external": OWN},
     "events.marks_view": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
     "events.release": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
+    # Registration and messages (docs/plan/07).
+    "registration.windows": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
+    "registration.decide": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE, "class_coordinator": SCOPE},
+    "registration.track": {
+        "super_admin": EVERYWHERE,
+        "dean": SCOPE,
+        "dept_admin": SCOPE,
+        "project_coordinator": SCOPE,
+        "class_coordinator": SCOPE,
+    },
+    "team_request.create": {"student": OWN},
+    "team_request.decide": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
+    "messages.send": {
+        "super_admin": EVERYWHERE,
+        "dean": SCOPE,
+        "dept_admin": SCOPE,
+        "project_coordinator": SCOPE,
+        "class_coordinator": SCOPE,
+    },
     "kpi.view": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE, "class_coordinator": SCOPE},
     "reject.create": {
         "super_admin": EVERYWHERE,

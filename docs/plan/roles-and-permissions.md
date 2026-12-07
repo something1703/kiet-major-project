@@ -85,6 +85,12 @@ exempt the change from its penalty.
 | Give marks at a marked event | `events.mark` | | | | | | | assigned events (any staff named on the event) | assigned events | |
 | See an event's marks before release | `events.marks_view` | ✔ | S | S | S | | | own marks (assessor) | own marks | own, after release |
 | Release an event's marks to students | `events.release` | ✔ | S | S | S | | | | | |
+| Open / close registration windows | `registration.windows` | ✔ | S | S | S | | | | | |
+| Approve / reject a student's account registration | `registration.decide` | ✔ | | S | S | S | | | | |
+| Registration tracking and export | `registration.track` | ✔ | S | S | S | S | | | | |
+| Ask for a team, accept or decline an invitation | `team_request.create` | | | | | | | | | own (leader asks; invited members answer) |
+| Approve / reject a team request | `team_request.decide` | ✔ | | S | S | | | | | |
+| Send a message to a group of students | `messages.send` | ✔ | S | S | S | S | | | | |
 | View-as another person | `view_as` | ✔ (read-only) | | | | | | | | |
 | Developer console | `devconsole` | developers only (config list + Cloudflare Access) |
 
