@@ -411,6 +411,7 @@ function Teams({ runs }: { runs: RunWindows[] }) {
             <li key={request.id}>
               <TeamRequestCard
                 request={request}
+                departmentId={runs.find((option) => option.run_id === request.run_id)?.department_id ?? null}
                 onApproved={(team) => after(`Approved: team ${team} is created and its members are told.`)}
                 onReject={() =>
                   ask({
@@ -430,9 +431,24 @@ function Teams({ runs }: { runs: RunWindows[] }) {
   );
 }
 
-function TeamRequestCard({ request, onApproved, onReject }: { request: TeamRequest; onApproved: (code: string) => void; onReject: () => void }) {
+function TeamRequestCard({
+  request,
+  departmentId,
+  onApproved,
+  onReject,
+}: {
+  request: TeamRequest;
+  departmentId: number | null;
+  onApproved: (code: string) => void;
+  onReject: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A Mini team may get its steering committee as it is created (the department's Mini steering committees only).
+  const pickCommittee = request.status === "submitted" && request.programme === "mini" && departmentId !== null;
+  const committees = useQuery(pickCommittee ? `steering-${departmentId}` : null, () => api.committees({ department: departmentId ?? undefined, programme: "mini" }));
+  const steering = (committees.data ?? []).filter((committee) => committee.kind === "steering");
+  const [committee, setCommittee] = useState("");
   const status = REQUEST_STATUS[request.status];
   return (
     <div className="h-full rounded-3xl bg-white p-5 ring-1 ring-line">
@@ -470,6 +486,26 @@ function TeamRequestCard({ request, onApproved, onReject }: { request: TeamReque
           <Notice tone="error">{error}</Notice>
         </div>
       )}
+      {pickCommittee && steering.length > 0 && (
+        <div className="mt-4">
+          <Field id={`committee-${request.id}`} label="Steering committee" optional hint="Left empty, the team gets the committee of the project idea it is allocated.">
+            <Select id={`committee-${request.id}`} value={committee} onChange={(e) => setCommittee(e.target.value)}>
+              <option value="">Not yet</option>
+              {steering.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name}
+                  {option.domain ? ` (${option.domain})` : ""}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      )}
+      {committees.error && (
+        <div className="mt-3">
+          <Notice tone="error">{committees.error}</Notice>
+        </div>
+      )}
       {request.status === "submitted" && (
         <div className="mt-4 flex flex-wrap gap-2">
           <Button
@@ -479,7 +515,7 @@ function TeamRequestCard({ request, onApproved, onReject }: { request: TeamReque
               setBusy(true);
               setError(null);
               try {
-                const approved = await api.approveTeamRequest(request.id);
+                const approved = await api.approveTeamRequest(request.id, committee || undefined);
                 onApproved(approved.team_code ?? "");
               } catch (failure) {
                 setError(errorMessage(failure));
