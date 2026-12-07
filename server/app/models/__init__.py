@@ -26,6 +26,7 @@ from .assessment import (
 )
 from .bank import BankEntry, BankTag, SimilarityOverride
 from .changes import CHANGE_KINDS, CHANGE_STATUSES, ChangeRequest, ChangeRequestStep, Penalty
+from .events import EVENT_KINDS, EVENT_STATUSES, Event, EventAssessor, EventAttendance, EventCriterion, EventMark, EventRemark
 from .mentoring import (
     PHASE_CODES,
     PHASE_STATES,
@@ -51,6 +52,8 @@ __all__ = [
     "BAND_LEVELS",
     "CHANGE_KINDS",
     "CHANGE_STATUSES",
+    "EVENT_KINDS",
+    "EVENT_STATUSES",
     "INTERDISCIPLINARY_TYPES",
     "MENTOR_KINDS",
     "PENALTY_KINDS",
@@ -79,6 +82,12 @@ __all__ = [
     "Component",
     "Criterion",
     "Department",
+    "Event",
+    "EventAssessor",
+    "EventAttendance",
+    "EventCriterion",
+    "EventMark",
+    "EventRemark",
     "FeatureFlag",
     "Feedback",
     "File",

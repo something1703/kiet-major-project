@@ -103,6 +103,12 @@ nomination of assessors, and the default competent authority for change requests
 | `notification` | id, person → person, kind, title, body, link, idempotency_key (unique: no duplicate on job retry), created_at, read_at?, email_job → job? | 2 |
 | `kpi_snapshot` | date, department_id, batch_id, data {} | 5 |
 | `feedback` | id, person → person?, role, rating (1–5), liked, improve, created_at | 5 |
+| `event` | id, department → department? (empty: University-wide), programme?, batch → batch?, phase → phase? (a presentation's phase), kind (`presentation`·`review`·`submission`·`workshop`·`orientation`·`meeting`·`other`), title, description, starts_at, ends_at? (after starts_at), room → room?, venue, link? (https), notify_staff, status (`draft`·`published`·`cancelled`), version (raised by each change people are told about), published_at?, published_by?, cancelled_at?, cancel_reason?, created_by?, created_at, updated_at; max_marks? (a marked event's total), marks_released_at?, marks_released_by? | [06](06-events-and-schedule.md), migrations `0014_events`, `0015_event_assessment` |
+| `event_criterion` | id, event → event, title, max_marks (> 0), sort. A marked event's criteria add up to its max_marks | [06 §7](06-events-and-schedule.md), `0015_event_assessment` |
+| `event_assessor` | event → event, person → person (key: both), added_by?, added_at | [06 §7](06-events-and-schedule.md), `0015_event_assessment` |
+| `event_attendance` | event → event, person → person (key: both), status (`present`·`absent`), marked_by?, marked_at | [06 §7](06-events-and-schedule.md), `0015_event_assessment` |
+| `event_mark` | id, event → event, criterion → event_criterion, student → person, assessor → person, value (0 to the criterion's max, checked by trigger `event_mark_guard`), created_at, updated_at; unique (criterion, student, assessor) | [06 §7](06-events-and-schedule.md), `0015_event_assessment` |
+| `event_remark` | event → event, student → person, assessor → person (key: all three), text | [06 §7](06-events-and-schedule.md), `0015_event_assessment` |
 | `devconsole_query` | id, person → person, mode (`read`·`write`), sql, reason?, rows, duration_ms, status, at | 5 |
 
 ## 8. Integrity rules enforced by the database
