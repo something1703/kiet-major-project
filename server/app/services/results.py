@@ -9,11 +9,15 @@ Required assessors per criterion: panel components need every judge of the team'
 (conflict); the supervisor component needs one mark.
 """
 
+import io
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
+from openpyxl import Workbook
+from openpyxl.styles import Font
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -43,6 +47,8 @@ from ..models import (
 from ..permissions import Principal
 from ..policy import marks as policy
 from . import assessment, audit, notifications, teams
+
+IST = ZoneInfo("Asia/Kolkata")
 
 
 def _required(db: Session, phase: Phase, team: Team) -> tuple[int, set[uuid.UUID]]:
@@ -200,6 +206,56 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
             }
         )
     return {"phase": {"id": phase.id, "code": phase.code, "name": phase.name, "state": phase.state}, "teams": rows}
+
+
+def export_xlsx(db: Session, principal: Principal, phase_id: uuid.UUID) -> tuple[str, bytes]:
+    """The phase's live results, one row per student, for staff who may see unpublished marks. A part or total that is
+    not complete stays empty and the row says "Awaiting marks": nothing is filled in."""
+    phase = db.get(Phase, phase_id)
+    if phase is None:
+        raise ApiError("This phase was not found.", 404)
+    target, _ = assessment.phase_target(db, phase)
+    permissions.require(principal, "marks.view_unpublished", target, entity=str(phase.id))
+    rubric = assessment.rubric(db, phase.id)
+    workbook = Workbook()
+    page = workbook.active
+    page.title = "Results"
+    page.append([f"{phase.name} · {'published' if phase.state == 'published' else 'not published: live marks'}"])
+    page["A1"].font = Font(bold=True, size=13)
+    page.append([f"Exported {datetime.now(UTC).astimezone(IST).strftime('%d %b %Y %H:%M')} (India time) by {principal.name}"])
+    page.append([])
+    head = ["Team", "Roll number", "Name", *(f"{c['name']} (/{float(c['max_marks']):g})" for c in rubric), "Total", "Out of", "State"]
+    page.append(head)
+    for cell in page[4]:
+        cell.font = Font(bold=True)
+    for team in db.scalars(
+        select(Team)
+        .where(Team.programme_run_id == phase.programme_run_id, Team.status.in_(("forming", "active", "completed")))
+        .order_by(Team.code)
+    ):
+        for row in team_results(db, phase, team):
+            scores = {str(c["id"]): c["score"] for c in row["components"]}
+            state = "Absent" if row["absent"] else "Rejected" if row["rejected"] else "Complete" if row["complete"] else "Awaiting marks"
+            page.append(
+                [
+                    team.code,
+                    row["roll_no"],
+                    row["name"],
+                    *(_cell(scores.get(str(c["id"]))) for c in rubric),
+                    _cell(row["total"]) if row["complete"] else None,
+                    _cell(row["max_marks"]),
+                    state,
+                ]
+            )
+    for index, width in enumerate((14, 18, 30, *(16 for _ in rubric), 10, 8, 16), start=1):
+        page.column_dimensions[page.cell(row=4, column=index).column_letter].width = width
+    out = io.BytesIO()
+    workbook.save(out)
+    return f"results-{phase.code}-{str(phase.id)[:8]}.xlsx", out.getvalue()
+
+
+def _cell(value: Any) -> float | None:
+    return None if value is None else float(value)
 
 
 def _criteria(db: Session, phase_id: uuid.UUID) -> list[uuid.UUID]:

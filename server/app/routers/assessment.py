@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..auth import CurrentPrincipal
 from ..db import get_db
+from ..downloads import attachment
 from ..errors import ApiError
 from ..schemas.assessment import (
     AttendanceInput,
@@ -158,6 +159,17 @@ def submit_sheet(phase_id: uuid.UUID, team_id: uuid.UUID, data: SubmitSheetInput
 def live_results(phase_id: uuid.UUID, team_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> list[Json]:
     """Live, unpublished results for staff who may see them (marks.view_unpublished)."""
     return results.live(db, principal, phase_id, team_id)
+
+
+@router.get("/phases/{phase_id}/results.xlsx")
+def export_results(phase_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Response:
+    """The phase's results per student as Excel (marks.view_unpublished): blanks where marks are missing."""
+    name, content = results.export_xlsx(db, principal, phase_id)
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers=attachment(name),
+    )
 
 
 @router.get("/phases/{phase_id}/progress")

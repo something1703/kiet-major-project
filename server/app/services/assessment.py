@@ -10,8 +10,9 @@
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from itertools import pairwise
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -28,6 +29,8 @@ from ..models import (
     Batch,
     Component,
     Criterion,
+    Event,
+    EventAssessor,
     Mark,
     Panel,
     PanelJudge,
@@ -456,6 +459,102 @@ def auto_fill(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[st
     return {p.name: [t.code for t in added[p.id]] for p in panels}
 
 
+PANEL_LENGTH = timedelta(hours=1)
+SLOT_GAP = timedelta(minutes=15)
+
+
+def panel_window(panel: Panel, slot_starts: list[datetime]) -> tuple[datetime, datetime] | None:
+    """When a panel sits: from its start (or first slot) to its last slot plus the usual gap between its slots; an hour
+    when it has no timed slots. None without any time. An estimate for clash warnings only."""
+    times = sorted(t for t in slot_starts if t is not None)
+    start = min([t for t in (panel.starts_at, *times[:1]) if t is not None], default=None)
+    if start is None:
+        return None
+    if not times:
+        return start, start + PANEL_LENGTH
+    gaps = sorted(b - a for a, b in pairwise(times) if b > a)
+    gap = gaps[len(gaps) // 2] if gaps else SLOT_GAP
+    return start, max(times[-1] + gap, start + gap)
+
+
+def _windows(db: Session, panels: list[Panel]) -> dict[uuid.UUID, tuple[datetime, datetime]]:
+    starts: dict[uuid.UUID, list[datetime]] = {}
+    for panel_id, at in db.execute(select(PanelSlot.panel_id, PanelSlot.starts_at).where(PanelSlot.panel_id.in_([p.id for p in panels]))):
+        starts.setdefault(panel_id, []).append(at)
+    found = {}
+    for panel in panels:
+        window = panel_window(panel, starts.get(panel.id, []))
+        if window:
+            found[panel.id] = window
+    return found
+
+
+def clashes(db: Session, panels: list[Panel]) -> list[str]:
+    """Rooms and judges booked twice at once: these panels against every other panel (any phase or department) and
+    against live events in the same room or assessed by the same judge. Warnings: nothing is refused."""
+    mine = _windows(db, panels)
+    if not mine:
+        return []
+    low, high = min(w[0] for w in mine.values()) - timedelta(days=1), max(w[1] for w in mine.values()) + timedelta(days=1)
+    nearby = list(db.scalars(select(Panel).where(Panel.starts_at.is_not(None), Panel.starts_at.between(low, high))))
+    nearby += [
+        p
+        for p in db.scalars(select(Panel).where(Panel.id.in_(select(PanelSlot.panel_id).where(PanelSlot.starts_at.between(low, high)))))
+        if p not in nearby
+    ]
+    nearby = list({p.id: p for p in [*nearby, *panels]}.values())
+    windows = _windows(db, nearby)
+    judges: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for panel_id, person_id in db.execute(select(PanelJudge.panel_id, PanelJudge.person_id).where(PanelJudge.panel_id.in_(windows))):
+        judges.setdefault(panel_id, set()).add(person_id)
+    names = dict(db.execute(select(Person.id, Person.name).where(Person.id.in_(set().union(*judges.values()) if judges else set()))).all())
+    phases = dict(db.execute(select(Phase.id, Phase.name).where(Phase.id.in_({p.phase_id for p in nearby}))).all())
+    rooms = {r.id: f"{r.building} {r.name}" for r in db.scalars(select(Room).where(Room.id.in_({p.room_id for p in nearby if p.room_id})))}
+    by_id = {p.id: p for p in nearby}
+    found: list[str] = []
+    seen: set[tuple] = set()
+
+    def when(at: datetime) -> str:
+        return at.astimezone(IST).strftime("%d %b %H:%M")
+
+    for panel in panels:
+        if panel.id not in windows:
+            continue
+        start, end = windows[panel.id]
+        for other_id, (other_start, other_end) in windows.items():
+            if other_id == panel.id or not (start < other_end and other_start < end):
+                continue
+            other = by_id[other_id]
+            pair = tuple(sorted((str(panel.id), str(other_id))))
+            label = f"{other.name} of {phases.get(other.phase_id, 'another phase')} ({when(other_start)})"
+            if panel.room_id and panel.room_id == other.room_id and (pair, "room") not in seen:
+                seen.add((pair, "room"))
+                found.append(f"{panel.name} and {label} use {rooms.get(panel.room_id, 'the same room')} at the same time.")
+            for judge in sorted(judges.get(panel.id, set()) & judges.get(other_id, set()), key=lambda j: names.get(j, "")):
+                if (pair, judge) not in seen:
+                    seen.add((pair, judge))
+                    found.append(f"{names.get(judge, 'A judge')} sits on {panel.name} and {label} at the same time.")
+        live = select(Event).where(
+            Event.status != "cancelled", Event.starts_at < end, func.coalesce(Event.ends_at, Event.starts_at + PANEL_LENGTH) > start
+        )
+        if panel.room_id:
+            for event in db.scalars(live.where(Event.room_id == panel.room_id)):
+                found.append(
+                    f"{panel.name} and the event {event.title} ({when(event.starts_at)}) use {rooms.get(panel.room_id, 'the same room')}."
+                )
+        panel_judges = judges.get(panel.id, set())
+        if panel_judges:
+            for event, person_id in db.execute(
+                live.add_columns(EventAssessor.person_id)
+                .join(EventAssessor, EventAssessor.event_id == Event.id)
+                .where(EventAssessor.person_id.in_(panel_judges))
+            ):
+                found.append(
+                    f"{names.get(person_id, 'A judge')} sits on {panel.name} and assesses {event.title} ({when(event.starts_at)})."
+                )
+    return found
+
+
 def plan(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str, Any]:
     """The phase's panels with judges and slots, and the conflicts found."""
     phase = _phase(db, phase_id)
@@ -504,4 +603,5 @@ def plan(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str, An
             for p in panels
         ],
         "conflicts": conflicts,
+        "clashes": clashes(db, panels),
     }
