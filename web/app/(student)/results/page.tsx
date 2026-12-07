@@ -1,14 +1,19 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import { Download } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SignedIn } from "@/components/SignedIn";
+import { Button } from "@/components/ui/Button";
 import { Loading, Notice } from "@/components/ui/Notice";
 import { EmptyState, PageHeader, Panel, Pill } from "@/components/ui/Page";
 import { api } from "@/lib/api/client";
-import type { MyEventMarks } from "@/lib/api/types";
+import type { Me, MyEventMarks, MyResults } from "@/lib/api/types";
+import { useMe } from "@/lib/auth/AuthProvider";
 import { EVENT_KINDS } from "@/lib/events";
 import { formatDateTime } from "@/lib/format";
+import { downloadTablePdf } from "@/lib/pdf";
 import { useQuery } from "@/lib/use-query";
 
 const n = (value: string | number | null | undefined) => (value === null || value === undefined ? "—" : Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 }));
@@ -33,7 +38,12 @@ function Results() {
   const { phases, totals } = results.data;
   return (
     <>
-      <PageHeader eyebrow="Your projects" title="Results" description="Marks appear here once each phase is published, with your assessors' remarks." />
+      <PageHeader
+        eyebrow="Your projects"
+        title="Results"
+        description="Marks appear here once each phase is published, with your assessors' remarks."
+        actions={(phases.length > 0 || released.length > 0) && <PdfButton results={results.data} events={released} />}
+      />
       {events.error && <Notice tone="error">{events.error}</Notice>}
       {released.length > 0 && <EventMarks rows={released} />}
       {phases.length === 0 ? (
@@ -179,4 +189,78 @@ function EventMarks({ rows }: { rows: MyEventMarks[] }) {
       </ul>
     </Panel>
   );
+}
+
+/** The published marks as a PDF (docs/plan/07 §6): the same numbers as this page; a missing mark stays "Awaiting", never filled in. */
+function PdfButton({ results, events }: { results: MyResults; events: MyEventMarks[] }) {
+  const { person } = useMe();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      variant="secondary"
+      pending={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await downloadTablePdf(resultsPdf(person, results, events));
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <Download aria-hidden="true" className="size-4" />
+      Download PDF
+    </Button>
+  );
+}
+
+function resultsPdf(person: Me["person"], { phases, totals }: MyResults, events: MyEventMarks[]) {
+  const body: string[][] = [];
+  if (totals.phase_one) {
+    const one = totals.phase_one;
+    for (const [code, score] of Object.entries(one.scores)) body.push(["Major Project, Phase I", `Semester ${code.slice(-1)}`, score === null ? "Awaiting" : n(score)]);
+    one.penalties.forEach((penalty, i) => body.push(["Major Project, Phase I", "Penalty", `${n(penalty)}%${one.penalty_marks[i] ? ` (${n(one.penalty_marks[i])} marks)` : ""}`]));
+    body.push(["Major Project, Phase I", "Total", one.total === null ? "Awaiting" : `${n(one.total)} / ${n(one.max_marks)}`]);
+  }
+  if (totals.phase_two) {
+    const two = totals.phase_two;
+    body.push(["Major Project, Phase II", "Report", two.report === null ? "Awaiting" : n(two.report)]);
+    body.push(["Major Project, Phase II", "Presentation", two.presentation === null ? "Awaiting" : n(two.presentation)]);
+    body.push(["Major Project, Phase II", "Outcome", n(two.outcome)]);
+    body.push(["Major Project, Phase II", "Total", two.total === null ? "Awaiting" : `${n(two.total)} / ${n(two.max_marks)}`]);
+  }
+  for (const phase of phases) {
+    const b = phase.breakdown;
+    const label = `${phase.phase}${phase.version > 1 ? ` (version ${phase.version})` : ""}`;
+    if (b.absent) {
+      body.push([label, "Result", "Absent"]);
+      continue;
+    }
+    for (const component of b.components) {
+      body.push([label, component.name, component.score === null ? `Awaiting / ${n(component.max_marks)}` : `${n(component.score)} / ${n(component.max_marks)}`]);
+      for (const criterion of component.criteria)
+        body.push(["", `   ${criterion.title}`, criterion.score === null ? "Awaiting" : `${n(criterion.score)} / ${n(criterion.max_marks)}`]);
+    }
+    if (b.rejected) body.push([label, "Rejected", b.rejected]);
+    body.push([label, "Total", phase.complete ? `${n(phase.total)} / ${n(b.max_marks)}` : "Awaiting marks"]);
+  }
+  for (const event of events) {
+    const label = `${event.title} (${EVENT_KINDS[event.kind]})`;
+    if (event.state === "absent") {
+      body.push([label, "Result", "Absent"]);
+      continue;
+    }
+    for (const criterion of event.criteria) body.push([label, criterion.title, criterion.score === null ? "Not marked" : `${n(criterion.score)} / ${n(criterion.max_marks)}`]);
+    body.push([label, "Total", event.state === "complete" ? `${n(event.total)} / ${n(event.max_marks)}` : "Not marked"]);
+  }
+  return {
+    title: "Project results",
+    details: [
+      [person.name, person.roll_no && `Roll ${person.roll_no}`, person.department].filter(Boolean).join(" · "),
+      "Published marks only. A mark not yet given shows as Awaiting; nothing is estimated.",
+    ],
+    head: ["Phase or event", "Part", "Marks"],
+    body,
+    fileName: `results-${(person.roll_no ?? "student").replace(/[^\w-]+/g, "-")}.pdf`,
+  };
 }

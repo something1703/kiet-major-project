@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Plus, Shuffle } from "lucide-react";
+import { Download, Plus, Shuffle } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SignedIn } from "@/components/SignedIn";
 import { useReason } from "@/components/useReason";
@@ -116,6 +116,16 @@ function PhaseView({ phaseId, runId }: { phaseId: string; runId: string }) {
         <Notice tone="warning" title="Conflicts">
           <ul className="list-disc pl-5">
             {p.conflicts.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+        </Notice>
+      )}
+      {(p.clashes ?? []).length > 0 && (
+        <Notice tone="warning" title="Clashes in time">
+          <p>Panels or events that overlap in the same room or with the same judge. Slot lengths are estimated, so check these before the day.</p>
+          <ul className="mt-1 list-disc pl-5">
+            {(p.clashes ?? []).map((c) => (
               <li key={c}>{c}</li>
             ))}
           </ul>
@@ -304,7 +314,12 @@ function Progress({ phaseId, state }: { phaseId: string; state: string }) {
   if (!progress.data) return progress.error ? <Notice tone="error">{progress.error}</Notice> : null;
   const tone = { complete: "green", partial: "orange", missing: "red" } as const;
   return (
-    <Panel title="Marking progress" id="progress">
+    <Panel
+      title="Marking progress"
+      id="progress"
+      description="Results as Excel: one row per student, a column per part. A part not yet fully marked stays empty and the row says Awaiting marks."
+      actions={<ExcelButton phaseId={phaseId} />}
+    >
       {progress.data.teams.length === 0 ? (
         <p className="text-sm text-muted">No teams in this run.</p>
       ) : (
@@ -338,6 +353,35 @@ function Progress({ phaseId, state }: { phaseId: string; state: string }) {
         </TableFrame>
       )}
     </Panel>
+  );
+}
+
+function ExcelButton({ phaseId }: { phaseId: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="flex flex-col items-end gap-2">
+      <Button
+        size="sm"
+        variant="secondary"
+        pending={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            await api.phaseResultsXlsx(phaseId);
+          } catch (failure) {
+            setError(errorMessage(failure));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <Download aria-hidden="true" className="size-4" />
+        Results as Excel
+      </Button>
+      {error && <p className="text-sm text-critical">{error}</p>}
+    </div>
   );
 }
 
