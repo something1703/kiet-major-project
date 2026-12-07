@@ -53,7 +53,9 @@ students self-register and staff approve; students request teams and the coordin
    the team is too small). The project coordinators are notified.
 4. `team_request.decide`: super admin; department admin and project coordinator in their department. **Approve** runs
    the normal team creation (`teams.create`, with all its checks: sizes, batches, one team per programme) and sets the
-   working title; **reject** needs a reason. The leader and members are notified either way.
+   working title; for a Mini team the approver may also choose one of the department's Mini steering committees (left
+   empty, the team gets the committee of the project idea it is allocated). **Reject** needs a reason. The leader and
+   members are notified either way.
 5. The leader may change members (new members are invited again) or withdraw while the request is open; withdraw also
    while it waits for the coordinator.
 
@@ -78,7 +80,7 @@ their section): one notice to many students, in their notifications and by email
 | `run_no_team` | Students of a run's batch not in a live team of its programme |
 | `run_all` | Every student of a run's batch |
 | `section`, `batch`, `department` | Active students of that section, batch or department |
-| `teams` | Members of chosen teams (API only for now) |
+| `teams` | Members of chosen teams (found by code, title, or a member's name or roll number) |
 
 - The count is shown before sending. Title 5–120 characters, body up to 2000, optional portal link (starting with `/`).
 - At most 20 messages per sender per hour. Each is stored (`broadcast`) and logged.
@@ -108,5 +110,5 @@ Migrations `0016_registration` (`registration_window`, `student_registration`), 
   button and clash list on `/staff/assessment/`. The "Waiting for you" list links to account and team requests.
 - Development: `POST /api/dev/registration-start` and "Register as a new student" on the developer sign-in list open
   the form without Google (development only).
-- **Not built yet:** a team-picker for the `teams` audience on the Messages page; choosing a Mini steering committee
-  when approving a team request (set it on the team page afterwards).
+- Messages to chosen teams use a search-and-pick list; approving a Mini team request offers the department's steering
+  committees (`tests/test_registration.py` covers both).
