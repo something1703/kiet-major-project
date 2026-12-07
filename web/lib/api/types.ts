@@ -625,6 +625,25 @@ export type KpiTile = {
 };
 export type KpiBoard = { department_id: number | null; tiles: KpiTile[]; counts: Record<string, number> };
 
+// ---------- Insights (docs/plan/05 §"Insights") ----------
+
+export type TeamStatusRow = { label: string; forming: number; active: number; completed: number; withdrawn: number };
+export type Insights = {
+  department_id: number | null;
+  generated_at: string;
+  headline: { students: number; in_team: number; live_teams: number; without_supervisor: number; mentors: number; upcoming_events: number };
+  teams_by_status: TeamStatusRow[];
+  placement: { label: string; students: number; in_team: number }[];
+  bank: { status: string; count: number }[];
+  proposals: { status: string; count: number }[];
+  mentor_load: { teams: string; mentors: number }[];
+  events: { month: string; events: number; present: number; absent: number }[];
+  activity: { date: string; count: number }[] | null;
+  kpis: { department: string; name: string; kpis: Record<string, { numerator: number; denominator: number }> }[] | null;
+  kpi_labels: Record<string, string>;
+  kpi_targets: Record<string, { target: number; direction: "at_least" | "at_most" }>;
+};
+
 // ---------- Events and the schedule (docs/plan/06) ----------
 
 export type EventKind = "presentation" | "review" | "submission" | "workshop" | "orientation" | "meeting" | "other";

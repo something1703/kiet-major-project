@@ -13,6 +13,7 @@ import type {
   EventOverviewRow,
   EventRoster,
   MyEventMarks,
+  Insights,
   KpiBoard,
   JudgePanel,
   MarkingProgress,
@@ -311,6 +312,7 @@ export const api = {
   releaseEventMarks: (id: string) => request<EventDetail>("POST", `/events/${encodeURIComponent(id)}/release`),
   myEventMarks: () => request<MyEventMarks[]>("GET", "/me/event-marks"),
   kpis: (department?: number) => request<KpiBoard>("GET", `/kpis${query({ department })}`),
+  insights: (department?: number) => request<Insights>("GET", `/insights${query({ department })}`),
   kpiTeams: (key: string, department?: number) =>
     request<{ team_id: string; code: string; title: string; department: string }[]>("GET", `/kpis/${encodeURIComponent(key)}/teams${query({ department })}`),
   myResults: () => request<MyResults>("GET", "/me/results"),

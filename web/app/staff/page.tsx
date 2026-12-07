@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, ClipboardList, FileSpreadsheet, History, Lightbulb, Settings, Shuffle, Users, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowRight, ChartPie, ClipboardList, FileSpreadsheet, History, Lightbulb, Settings, Shuffle, Users, UsersRound, type LucideIcon } from "lucide-react";
 import { AppShell, useActiveRole } from "@/components/AppShell";
 import { SignedIn } from "@/components/SignedIn";
 import { Notice } from "@/components/ui/Notice";
@@ -70,6 +70,13 @@ const TOOLS: { href: string; title: string; text: string; Icon: LucideIcon; role
     title: "Imports",
     text: "Bring in students, staff, sections, roles and Project Bank lists from Excel.",
     Icon: FileSpreadsheet,
+    roles: ["super_admin", "dean", "dept_admin", "project_coordinator"],
+  },
+  {
+    href: "/staff/insights/",
+    title: "Insights",
+    text: "Teams, ideas, proposals, mentors, events and activity as charts.",
+    Icon: ChartPie,
     roles: ["super_admin", "dean", "dept_admin", "project_coordinator"],
   },
   { href: "/staff/log/", title: "Activity log", text: "Every change, who made it, when and why.", Icon: History, roles: ["super_admin", "dean", "dept_admin", "project_coordinator"] },
