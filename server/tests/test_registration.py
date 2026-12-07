@@ -12,7 +12,8 @@ from test_events import told
 
 from app.auth import GoogleIdentity
 from app.errors import ApiError
-from app.models import AuditLog, Job, Person, Team, TeamMember
+from app.ids import uuid7
+from app.models import AuditLog, Committee, Job, Person, Team, TeamMember
 from app.services import registration
 from conftest import bearer
 from test_teams import run_for
@@ -240,6 +241,36 @@ def test_a_rejected_or_withdrawn_request_frees_its_members(client, make, db):
     assert client.post(f"/api/team-requests/{again['id']}/withdraw", headers=bearer(mate)).json()["status"] == "withdrawn"
     mine = client.get("/api/team-requests/mine", headers=bearer(mate)).json()
     assert {r["status"] for r in mine["requests"]} == {"rejected", "withdrawn"} and mine["runs"][0]["open"] is True
+
+
+def test_approving_a_mini_team_can_set_its_steering_committee(client, make, db):
+    department, elsewhere = make.department(), make.department()
+    section = make.section(department, year=2024)
+    run = run_for(make, section, programme="mini", team_min=2, team_max=3)
+    coordinator = make.staff("project_coordinator", department)
+    leader, mate = make.person("student", department, section), make.person("student", department, section)
+    ours, theirs = (
+        make._save(Committee(id=uuid7(), department_id=d.id, programme="mini", kind="steering", name=f"Steering {d.code}"))
+        for d in (department, elsewhere)
+    )
+    open_window(client, coordinator, run, "team")
+    request = client.post("/api/team-requests", json={"run_id": str(run.id), "members": [mate.roll_no]}, headers=bearer(leader)).json()
+    client.post(f"/api/team-requests/{request['id']}/respond", json={"accept": True}, headers=bearer(mate))
+    client.post(f"/api/team-requests/{request['id']}/submit", headers=bearer(leader))
+    # Only one of the team's department's Mini steering committees; another department's is refused and nothing changes.
+    refused = client.post(f"/api/team-requests/{request['id']}/approve", json={"committee_id": str(theirs.id)}, headers=bearer(coordinator))
+    assert refused.status_code == 422
+    assert client.get("/api/team-requests", headers=bearer(coordinator)).json()[0]["status"] == "submitted"
+    approved = client.post(f"/api/team-requests/{request['id']}/approve", json={"committee_id": str(ours.id)}, headers=bearer(coordinator))
+    assert approved.status_code == 200, approved.text
+    db.expire_all()
+    assert db.get(Team, approved.json()["team_id"]).committee_id == ours.id
+
+    # A message to chosen teams reaches their members; another department's admin cannot send to them.
+    audience = {"kind": "teams", "team_ids": [approved.json()["team_id"]]}
+    preview = client.post("/api/messages/preview", json=audience, headers=bearer(coordinator)).json()
+    assert preview["recipients"] == 2 and preview["label"] == f"Teams {approved.json()['team_code']}"
+    assert client.post("/api/messages/preview", json=audience, headers=bearer(make.staff("dept_admin", elsewhere))).status_code == 403
 
 
 def test_closing_a_window_stops_registration(client, make):
