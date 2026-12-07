@@ -23,6 +23,7 @@ from .routers import (
     feedback,
     health,
     imports,
+    insights,
     kpis,
     log,
     me,
@@ -99,6 +100,7 @@ def create_app() -> FastAPI:
     app.include_router(changes.router)
     app.include_router(mentoring.router)
     app.include_router(assessment.router)
+    app.include_router(insights.router)
     app.include_router(kpis.router)
     app.include_router(feedback.router)
     app.include_router(events.router)

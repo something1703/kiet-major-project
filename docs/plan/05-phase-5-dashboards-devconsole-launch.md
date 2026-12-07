@@ -50,6 +50,16 @@ expires after 1 hour.
   (nightly `kpi.snapshot` job); engagement counts beside them; each tile drills down to the teams behind it. University
   and department views through `kpi.view`. **Not built yet:** section view, PDF/Excel reports, the annual review pack,
   SDG/outcome charts, "assessment compliance" tile.
+- **Insights** (`services/insights.py`, `GET /api/insights`, `/staff/insights`; added 2026-12-07 at the project owner's
+  request for graphs and charts): the same reach as KPIs (`kpi.view`; University view for super admins, otherwise the
+  reader's department). Stat tiles (students in a team, teams working, teams without a supervisor, events in the next 30
+  days) and charts: teams by status per department (University) or programme (department); share of active students in a
+  forming or active team per department or batch; Project Bank ideas by status; each working team's latest proposal by
+  status; mentor load (working teams per current mentor); published events per month with attendance; activity-log
+  entries per day over 30 days (only for readers who also have `log.view` in that scope); and, in the University view,
+  every KPI for every department as a shaded grid. All counts are of the records as they are when the page loads; nothing
+  is stored, estimated or filled in. Charts are plain HTML (`components/charts/Charts.tsx`) in a validated colour-blind-
+  safe order, each with hover/focus readouts and a "Show table" view. Test: `tests/test_insights.py`.
 - **Feedback** (`services/feedback.py`): one answer per person per phase (rating, what worked, what to improve), student
   and staff forms, super-admin page with filters and CSV. **Not built yet:** industry feedback by link.
 - **Developer console** (`services/console.py`, `/console`): a one-hour console session (audience `devconsole`) exchanged

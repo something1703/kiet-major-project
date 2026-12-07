@@ -76,7 +76,7 @@ exempt the change from its penalty.
 | Claim Sem 8 outcome | `outcome.claim` | | | | | | | | | own team |
 | Verify Sem 8 outcome | `outcome.verify` | ✔ | | S | S | | own teams | | assigned | claim own |
 | Activity log | `log.view` | ✔ | S | S | S | | own teams (timeline) | | | own team timeline (filtered) |
-| KPI dashboard | `kpi.view` | ✔ | S | S | S | S (section) | | | | |
+| KPI dashboard and Insights charts | `kpi.view` | ✔ | S | S | S | S (section) | | | | |
 | Exports (Excel/PDF) | `export` | ✔ | S | S | S | S | own teams | own panel sheet | own sheet | own result PDF |
 | Feedback form | `feedback.submit` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | Read feedback | `feedback.view` | ✔ | | | | | | | | |
