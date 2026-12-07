@@ -89,7 +89,8 @@ in the form. Student topics are refused after `mini.topic_deadline`. The committ
 
 ## Step 4 — Teams and formation
 - Teams are created by admins/coordinators (form or **import teams sheet**: roll numbers per team, title, bank code,
-  mentor email). Students cannot create or change teams.
+  mentor email). Students cannot create or change teams themselves: they may *ask* for a team in a team-registration
+  window, and a coordinator's approval creates it through the same checks ([07 §3](07-registration-and-messages.md)).
 - Checks: each student in one active team per programme; size within limits; Mini team of 3 requires
   `size_exception_reason`; members from the same admission year. Students from other departments may join (the
   interdepartmental type of §6.7): the team belongs to its **owning department** (`team.department`, whose run, phases,

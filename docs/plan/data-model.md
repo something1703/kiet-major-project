@@ -109,6 +109,11 @@ nomination of assessors, and the default competent authority for change requests
 | `event_attendance` | event → event, person → person (key: both), status (`present`·`absent`), marked_by?, marked_at | [06 §7](06-events-and-schedule.md), `0015_event_assessment` |
 | `event_mark` | id, event → event, criterion → event_criterion, student → person, assessor → person, value (0 to the criterion's max, checked by trigger `event_mark_guard`), created_at, updated_at; unique (criterion, student, assessor) | [06 §7](06-events-and-schedule.md), `0015_event_assessment` |
 | `event_remark` | event → event, student → person, assessor → person (key: all three), text | [06 §7](06-events-and-schedule.md), `0015_event_assessment` |
+| `registration_window` | id, programme_run → programme_run, kind (`account`·`team`), opens_at, closes_at (after opens_at), note, created_by?, created_at; unique (run, kind) | [07 §1](07-registration-and-messages.md), `0016_registration` |
+| `student_registration` | id, email (citext, unique, lower case), google_name, name, roll_no, phone? (+91 and 10 digits), department → department, batch → batch, section → section?, status (`pending`·`approved`·`rejected`), submitted_at, decided_by?, decided_at?, decision_reason?, person → person? (set on approval) | [07 §2](07-registration-and-messages.md), `0016_registration` |
+| `team_request` | id, programme_run → programme_run, leader → person, title, size_exception_reason?, status (`open`·`submitted`·`approved`·`rejected`·`withdrawn`), submitted_at?, decided_by?, decided_at?, decision_reason?, team → team? (set on approval), created_at; one live (open or submitted) request per leader per run (partial unique index) | [07 §3](07-registration-and-messages.md), `0017_team_requests` |
+| `team_request_member` | request → team_request, person → person (key: both), status (`invited`·`accepted`·`declined`; the leader is `accepted`), responded_at? | [07 §3](07-registration-and-messages.md), `0017_team_requests` |
+| `broadcast` | id, sent_by → person, department → department?, audience {}, audience_label, title, body, link?, recipients, created_at | [07 §5](07-registration-and-messages.md), `0018_broadcasts` |
 | `devconsole_query` | id, person → person, mode (`read`·`write`), sql, reason?, rows, duration_ms, status, at | 5 |
 
 ## 8. Integrity rules enforced by the database

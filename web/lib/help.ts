@@ -11,7 +11,9 @@ export const STUDENT_HELP: HelpTopic[] = [
     id: "team",
     title: "Your team and project",
     steps: [
-      "Your project coordinator forms teams and allocates projects. You cannot change your own team.",
+      "While team registration is open, open My team (or Home, then Form your team). Your leader starts a team request with the other members' roll numbers.",
+      "Each member accepts the invitation. When everyone has, the leader sends it, and your project coordinator approves it and creates the team.",
+      "Once your team exists, only your coordinator can change it, through a change request.",
       "Home shows your team, your project, your mentor and what is due next. Your team belongs to your leader's department.",
       "You see contact details only for your own team and your mentor.",
     ],
@@ -80,6 +82,7 @@ export const STUDENT_HELP: HelpTopic[] = [
       "Results appear only after the department publishes them. You get a notification when they do.",
       "Each total is worked out from your assessors' marks. A missing mark shows as awaiting marks, never as zero.",
       "If you were absent, the result says absent.",
+      "Download PDF saves your published marks. Anything not yet marked shows as awaiting.",
     ],
   },
   {
@@ -87,6 +90,7 @@ export const STUDENT_HELP: HelpTopic[] = [
     title: "Signing in and out",
     steps: [
       "Sign in with your KIET Google account. Personal Google accounts are refused.",
+      "No account yet? Sign in anyway: while your department has registration open, you can choose Register for an account. Fill in your roll number, batch and section; your class coordinator or department checks them and you get an email when your account opens.",
       "Signing out ends your session on every device. Do that on shared lab computers.",
       "Notifications (the bell) list everything that needs you. Important ones are also emailed.",
     ],
@@ -161,6 +165,29 @@ export const STAFF_HELP: HelpTopic[] = [
     ],
   },
   {
+    id: "registration",
+    title: "Student registration and team requests",
+    roles: [...ADMINS, "class_coordinator"],
+    steps: [
+      "Registration, then Windows: set when account registration and team registration open and close for each programme run. Close now ends one early.",
+      "Account requests: check each student's name, roll number, batch and section against the University's records. Choose several and approve them together; reject with a reason so the student can correct it.",
+      "Team requests: a leader's request reaches you once every member has accepted. Approve it to create the team, or say what to change.",
+      "Tracking shows who is in a team, in a request or in neither. Download it as Excel, or message the students without a team.",
+    ],
+    note: "Class coordinators see and decide only their own section's account requests. Excel imports still work for whole batches.",
+  },
+  {
+    id: "messages",
+    title: "Messages to students",
+    roles: [...ADMINS, "class_coordinator"],
+    steps: [
+      "Messages: choose who gets it (a run, the students of a run without a team, a section, a batch or the department). The count shows before you send.",
+      "Write a subject and what students should do next. Add a portal link such as /team/ if it helps.",
+      "Each student gets it under notifications and by email. Sent lists what was sent, by whom and to how many.",
+    ],
+    note: "You can send up to 20 messages an hour.",
+  },
+  {
     id: "change-requests",
     title: "Change requests",
     roles: ["super_admin", "dean", "dept_admin", "project_coordinator", "mentor", "committee_member"],
@@ -179,6 +206,8 @@ export const STAFF_HELP: HelpTopic[] = [
       "Assessment: apply the rubric, make panels, add judges and assign teams (Auto-fill helps).",
       "Open the phase to start marking and close it when marking is done. Watch the progress view in between.",
       "Publishing (super admin) asks you to type the phase name. Students are notified and see only what was published.",
+      "Results as Excel, beside the marking progress, downloads every student's parts and total. Incomplete totals are left empty.",
+      "Clashes in time warns when two panels or an event share a room or a judge at the same time.",
     ],
     note: "Marks are never filled in. A missing mark stays missing until its assessor enters it.",
   },

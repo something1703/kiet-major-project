@@ -1,0 +1,112 @@
+# 07 · Student registration, team requests and messages
+
+**Goal:** a department can start a new batch without typing anyone in. Students register their own accounts and ask
+for their own teams, inside dates the department sets; staff check and approve; the department sees who is still
+missing and can message them. Results can be downloaded (students: PDF; staff: Excel) and panel clashes are flagged.
+
+Asked for by the project owner on 2026-12-07 ("make the system ready to start student registration"), choosing:
+students self-register and staff approve; students request teams and the coordinator approves. Excel imports
+([01 step 9](01-phase-1-foundation.md)) keep working for whole batches.
+
+---
+
+## 1. Registration windows
+
+| Field | Meaning |
+|---|---|
+| Programme run | Whose window. One window of each kind per run. |
+| Kind | `account` (students register an account) or `team` (students ask for a team). |
+| Opens, closes | Closes after opens. Shown and entered in IST. |
+| Note | Optional text for students. |
+
+- `registration.windows`: super admin everywhere; Dean, department admin and project coordinator in their department.
+- An account window open on **any** run of a batch lets that whole batch register (an account is per student, not
+  per programme). A team window is per run.
+- "Close now" ends a window at once; an upcoming one is closed before it opens. Every change is logged.
+- Without an open window students cannot register or ask for teams; staff can still import and form teams.
+
+## 2. Accounts
+
+1. A student signs in with Google. If their KIET email is not on the list, the refusal screen offers **Register for an
+   account**. Only `@kiet.edu` (Workspace `hd`) emails get this far, as for sign-in.
+2. The same Google credential is exchanged for a **registration token** (JWT, audience `register`, 2 hours). It is
+   not a session: it opens only the registration form. It is kept in the tab's session storage.
+3. The form asks for full name, university roll number, department and batch (from the batches open now), section
+   (optional) and mobile (optional, normalised to +91). Roll numbers are upper-cased and must be unused, by an account
+   or by another request.
+4. The request waits as `pending`. The student can correct it while the window is open.
+5. `registration.decide`: super admin; department admin and project coordinator in their department; class coordinator
+   for their own section. They approve in bulk or reject with a reason (at least 10 characters).
+6. Approving creates the student person (kind `student`, department, batch, section, roll number, phone). Nobody is
+   created at sign-in, and a rejected request creates nobody. The student is emailed either way, and signs in as usual
+   (accepting the consent text on first sign-in).
+
+## 3. Team requests
+
+1. While the run's team window is open, a student of the run's batch opens **My team** (no team chosen) and starts a
+   request: the other members' roll numbers, an optional working title, and, for a Mini team larger than the preferred
+   size, the reason. The starter is the **leader**, and must be a student of the run's department (C25: a team belongs
+   to its leader's department). Members of other departments may be listed.
+2. Each member is notified and **accepts** or **declines**. A student is in at most one live request per run and is
+   not already in a live team of that programme.
+3. When everyone has accepted, the leader **sends** the request (refused while anyone is waiting or has declined, or if
+   the team is too small). The project coordinators are notified.
+4. `team_request.decide`: super admin; department admin and project coordinator in their department. **Approve** runs
+   the normal team creation (`teams.create`, with all its checks: sizes, batches, one team per programme) and sets the
+   working title; **reject** needs a reason. The leader and members are notified either way.
+5. The leader may change members (new members are invited again) or withdraw while the request is open; withdraw also
+   while it waits for the coordinator.
+
+This keeps the rule "students cannot create or change teams" (policy-rules §3): a student only *asks*; the team is
+created by staff, and once it exists it changes only through change requests.
+
+## 4. Tracking
+
+Per programme run (`registration.track`: super admin; Dean, department admin, project coordinator in their department;
+class coordinator for their section): the batch's students with an account, each **in a team**, **in a request**
+(forming, invited, or waiting for approval) or **neither**; whether they have signed in; account requests and team
+requests waiting. Download as Excel. Students who have not registered at all are not listed: compare with the class
+lists.
+
+## 5. Messages
+
+`messages.send` (super admin; Dean, department admin, project coordinator in their department; class coordinator for
+their section): one notice to many students, in their notifications and by email.
+
+| Audience | Who |
+|---|---|
+| `run_no_team` | Students of a run's batch not in a live team of its programme |
+| `run_all` | Every student of a run's batch |
+| `section`, `batch`, `department` | Active students of that section, batch or department |
+| `teams` | Members of chosen teams (API only for now) |
+
+- The count is shown before sending. Title 5–120 characters, body up to 2000, optional portal link (starting with `/`).
+- At most 20 messages per sender per hour. Each is stored (`broadcast`) and logged.
+
+## 6. Results downloads and clash checks
+
+- Students: **Download PDF** on Results, made in the browser from the published results only. A mark not yet given
+  reads "Awaiting"; nothing is estimated.
+- Staff with `marks.view_unpublished`: **Results as Excel** on the assessment page: one row per student, a column per
+  part, the total and its state. An incomplete part or total is left empty and the row says "Awaiting marks".
+- Assessment plans list **clashes in time**: two panels in the same room or with the same judge whose times overlap,
+  and events in the same room or assessed by the same judge. A panel's length is estimated from its slots (median gap
+  between slots, or one hour without slots), so clashes are warnings only.
+
+## 7. Data
+
+Migrations `0016_registration` (`registration_window`, `student_registration`), `0017_team_requests` (`team_request`,
+`team_request_member`), `0018_broadcasts` (`broadcast`). All add-only. See [data-model §7](data-model.md).
+
+## As built (2026-12-07)
+
+- API: `app/routers/registration.py`; services `registration.py`, `team_requests.py`, `broadcasts.py`; results Excel in
+  `services/results.py`; clashes in `services/assessment.py` (`clashes`, returned by the plan). Tests:
+  `tests/test_registration.py`, plus the permission matrix rows.
+- Web: `/register/`, the register button on `/sign-in/`, `/team/` without an id (team requests), `/staff/registration/`
+  (Windows, Account requests, Team requests, Tracking), `/staff/messages/`, the PDF button on `/results/`, the Excel
+  button and clash list on `/staff/assessment/`. The "Waiting for you" list links to account and team requests.
+- Development: `POST /api/dev/registration-start` and "Register as a new student" on the developer sign-in list open
+  the form without Google (development only).
+- **Not built yet:** a team-picker for the `teams` audience on the Messages page; choosing a Mini steering committee
+  when approving a team request (set it on the team page afterwards).

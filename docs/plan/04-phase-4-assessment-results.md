@@ -144,16 +144,16 @@ API: `GET /api/judge/panels`, `GET /api/judge/teams/{id}?phase=`, `PUT /api/mark
   publish by a super admin typing the phase name. The automatic release freeze while a phase is open is not built yet.
 - Panels: judges get a `judge` role on the panel (that is what lets them mark and photograph its teams); slots are
   ordered; auto-fill spreads unplaced teams evenly; a judge who mentors a team on their panel is reported as a conflict
-  and gives no panel marks for it (their marks are left out of the required count). Clash checks between rooms and
-  times are not built yet.
+  and gives no panel marks for it (their marks are left out of the required count). Clash checks between rooms, judges
+  and times are warnings on the plan ([07 §6](07-registration-and-messages.md)).
 - Marking: `/staff/judge/` and `/staff/score/?phase=&team=` (attendance, per-cell saves with versions, apply to all
   members, band hints, team remark, Mini demo question, geocam, Submit team); supervisors open the same screen from the
   team page. After submitting, every change needs a reason (mark_revision + log). The paper-sheet entry screen for
   coordinators is not built yet.
 - Results: `app/policy/marks.py`; live results for staff with `marks.view_unpublished`; marking progress per phase;
   publishing freezes `published_result` per student (new version on republish, with a reason); `/results/` for students
-  shows published phases only, each part with remarks, and the Phase I and Phase II totals. Result PDF and staff Excel
-  export are not built yet.
+  shows published phases only, each part with remarks, and the Phase I and Phase II totals, with a PDF download; staff
+  download a phase's results as Excel ([07 §6](07-registration-and-messages.md)).
 - Geocam: `POST /api/snapshots`; flags `outside_fence`, `low_accuracy`, `no_location`, `clock_skew`; job `snapshot.stamp`
   writes a stamped copy without EXIF. The coordinators' gallery per panel is not built yet.
 - Semester 8 outcomes: claimed by the team (`outcome.claim`), verified with the rule's marks or a judged 0-60 with a

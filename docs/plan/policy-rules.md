@@ -198,7 +198,7 @@ Poor below) **[C10]**.
 | Rule | Setting / behaviour |
 |---|---|
 | KIET Google only | `hd` must equal `kiet.edu`; externals only through invite logins **[C12]** |
-| Students cannot change teams | No student endpoint mutates team membership or title; only change requests |
+| Students cannot change teams | No student endpoint mutates team membership or title; only change requests. A student's team request ([07 §3](07-registration-and-messages.md)) creates nothing until staff approve it |
 | Member/title change deducts marks | `penalty_rule` switches; see 1.6 |
 | Scores visible to students | Only after the phase is **published**; per component with remark, assessor role, time **[C5: per judge or averaged]** |
 | Reject remarks to all members | Rejection always has a remark; notified to every member; permanent on the team timeline |
