@@ -222,6 +222,33 @@ def _next_code(db: Session, department: Department, programme: str) -> str:
     return f"{prefix}{(last or 0) + 1:03d}"
 
 
+def choose_leader(people: list[Person], leader_id: uuid.UUID | None, department: Department) -> Person:
+    """A team belongs to its leader's department (open question C25, answered 2026-12-07): its run, phases, events, team
+    code and KPI credit are that department's. So the leader is a student of the team's department; without a choice,
+    the first such student listed."""
+    if leader_id is not None:
+        leader = next((person for person in people if person.id == leader_id), None)
+        if leader is None:
+            raise ApiError("The leader must be one of the members.", 422)
+    else:
+        leader = next((person for person in people if person.department_id == department.id), None)
+        if leader is None:
+            raise ApiError(
+                f"Nobody in this team is a {department.code} student. A team belongs to its leader's department: "
+                "form it in the leader's department.",
+                422,
+                code="leader_department",
+            )
+    if leader.department_id != department.id:
+        raise ApiError(
+            f"{leader.name} is not a {department.code} student. A team belongs to its leader's department, so choose a "
+            f"{department.code} student as leader, or form the team in {leader.name}'s department.",
+            422,
+            code="leader_department",
+        )
+    return leader
+
+
 def _derive_interdisciplinary(db: Session, team: Team) -> None:
     """Members from several departments make the team inter_dept_students (claimed automatically, not yet confirmed)."""
     departments = set(
@@ -260,8 +287,7 @@ def create(
         raise ApiError("Add at least one student.", 422)
     people = check_students(db, run, batch, members)
     check_size(run, len(people), size_exception_reason)
-    if leader_id is not None and leader_id not in members:
-        raise ApiError("The leader must be one of the members.", 422)
+    leader = choose_leader(people, leader_id, department).id
     committee = _committee(db, department.id, run.programme, committee_id)
     team = Team(
         id=uuid7(),
@@ -277,7 +303,6 @@ def create(
     )
     db.add(team)
     db.flush()
-    leader = leader_id or members[0]
     db.add_all(
         TeamMember(
             id=uuid7(), team_id=team.id, person_id=person.id, programme=run.programme, role="leader" if person.id == leader else "member"
@@ -403,12 +428,23 @@ def add_member(
     if size_exception_reason:
         team.size_exception_reason = size_exception_reason
     check_size(run, _size(db, team.id) + 1, team.size_exception_reason)
-    db.add(TeamMember(id=uuid7(), team_id=team.id, person_id=person.id, programme=team.programme, role="member"))
+    # A team whose leader is outside its department (only after its last such student left) takes the first one added.
+    leader = db.scalar(
+        select(TeamMember).where(TeamMember.team_id == team.id, TeamMember.left_at.is_(None), TeamMember.role == "leader").with_for_update()
+    )
+    leads = person.department_id == team.department_id and (
+        leader is None or db.scalar(select(Person.department_id).where(Person.id == leader.person_id)) != team.department_id
+    )
+    if leads and leader is not None:
+        leader.role = "member"
+        db.flush()
+    db.add(TeamMember(id=uuid7(), team_id=team.id, person_id=person.id, programme=team.programme, role="leader" if leads else "member"))
     _flush_members(db)
     _derive_interdisciplinary(db, team)
     db.flush()
     _tell(db, principal, [person.id], team, "team.member.add", f"You were added to team {team.code}", reason)
-    _log(db, grant, principal, team, "team.member.add", {}, {"member": person.name, "roll_no": person.roll_no}, reason)
+    added = {"member": person.name, "roll_no": person.roll_no} | ({"leader": person.name} if leads else {})
+    _log(db, grant, principal, team, "team.member.add", {}, added, reason)
     if commit:
         db.commit()
     return team
@@ -429,10 +465,12 @@ def remove_member(db: Session, principal: Principal, team_id: uuid.UUID, person_
     if member.role == "leader":
         member.role = "member"
         db.flush()
+        # The next leader is from the team's department (C25); if none is left, the earliest member until one is added.
         successor = db.scalar(
             select(TeamMember)
+            .join(Person, Person.id == TeamMember.person_id)
             .where(TeamMember.team_id == team.id, TeamMember.left_at.is_(None))
-            .order_by(TeamMember.joined_at, TeamMember.id)
+            .order_by((Person.department_id == team.department_id).desc(), TeamMember.joined_at, TeamMember.id)
         )
         successor.role = "leader"
     db.flush()
@@ -455,8 +493,10 @@ def set_leader(db: Session, principal: Principal, team_id: uuid.UUID, person_id:
         raise ApiError("This student is not in the team.", 404)
     if chosen.role == "leader":
         raise ApiError("They already lead the team.", 422)
+    people = list(db.scalars(select(Person).where(Person.id.in_([m.person_id for m in members]))))
+    choose_leader(people, person_id, db.get(Department, team.department_id))
     previous = next((member for member in members if member.role == "leader"), None)
-    names = dict(db.execute(select(Person.id, Person.name).where(Person.id.in_([m.person_id for m in members]))).all())
+    names = {person.id: person.name for person in people}
     for member in members:
         member.role = "leader" if member is chosen else "member"
     db.flush()

@@ -31,7 +31,7 @@ plan file in the same commit. The defaults are what we build with until then.
 | C22 | Does the penalty also apply when an admin changes a team directly, not at the students' request? (Policy §7.3 penalises changes "requested by students".) | no, unless the admin records it as made at the students' request | Phase 2 |
 | C23 | May judges reject a team's whole presentation attempt? The requirement list says judges give "remarks and score only". | yes, with a required remark; coordinators can reverse it with a reason | Phase 4 |
 | C24 | Semester 8: the policy's focus list includes individual contribution, but the 100-mark rubric (report 20, presentation 20, outcome 60) does not, and an outcome belongs to the team. Are all 100 marks per student? | report and presentation per student; the outcome mark is the same for every member | Phase 4 |
-| C25 | A team with students from two departments: which department owns it (its phases, team code and interdisciplinary KPI credit)? | the department of the bank entry / supervisor; counted once, for that department | Phase 2, 5 |
+| C25 | A team with students from two departments: which department owns it (its phases, team code and interdisciplinary KPI credit)? | **Answered 2026-12-07 by the project owner:** the team leader's department. The leader must be a student of the team's department; the team is counted once, for that department, and its students are invited to that department's events | Phase 2, 5 |
 | C26 | Is the "Dean" (Mini topic approval, assessor nomination, default competent authority) one person per department, separate from the HOD? | one Dean role per department, separate from the department admin (HOD's office) | Phase 1, 2 |
 
 ## For ITSS (network, DNS, accounts)

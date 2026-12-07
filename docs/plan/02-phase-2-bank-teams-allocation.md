@@ -93,7 +93,10 @@ in the form. Student topics are refused after `mini.topic_deadline`. The committ
 - Checks: each student in one active team per programme; size within limits; Mini team of 3 requires
   `size_exception_reason`; members from the same admission year. Students from other departments may join (the
   interdepartmental type of §6.7): the team belongs to its **owning department** (`team.department`, whose run, phases,
-  team code and KPI credit it uses).
+  team code and KPI credit it uses). The owning department is the **team leader's** (C25, answered 2026-12-07): the
+  leader is a student of the team's department. Without a chosen leader, the first student of the department leads; if
+  the leader leaves, the next leader is from the department; if a member change leaves no student of the department for
+  a moment, the next one added leads.
 - Team code format: `MJ<yy>-<DEPT>-<nnn>` / `MN<yy>-<DEPT>-<nnn>`.
 - Interdisciplinary: type derived automatically for multi-department teams; claimed for co-supervisor/adoption types;
   confirmed by the coordinator with a remark.

@@ -183,6 +183,30 @@ def test_interdepartmental_teams_are_claimed_then_confirmed(client, make, school
     assert confirmed.json()["interdisciplinary_confirmed_by"] == coordinator.name
 
 
+def test_a_team_belongs_to_its_leaders_department(client, make, school):
+    """C25: the leader is a student of the team's department, whatever the other members' departments."""
+    _, _, run, coordinator, students = school
+    elsewhere = make.department()
+    outsiders = [make.person("student", elsewhere, make.section(elsewhere, year=2023)) for _ in range(3)]
+    # Listed first, but not of this department: the first student of the department leads instead.
+    team = form(client, coordinator, run, [outsiders[0], students[0]]).json()
+    assert next(m for m in team["member_details"] if m["role"] == "leader")["person_id"] == str(students[0].id)
+    chosen = form(client, coordinator, run, [outsiders[1], students[1]], leader_id=str(outsiders[1].id))
+    assert chosen.status_code == 422 and chosen.json()["code"] == "leader_department"
+    nobody = form(client, coordinator, run, [outsiders[1], outsiders[2]])
+    assert nobody.status_code == 422 and nobody.json()["code"] == "leader_department"
+    url = f"/api/teams/{team['id']}"
+    moved = client.post(f"{url}/members/{outsiders[0].id}/leader", json={"reason": "Asked by the team."}, headers=bearer(coordinator))
+    assert moved.status_code == 422 and moved.json()["code"] == "leader_department"
+    # The department's only student leaves: the outsider leads for now, and the next department student added takes over.
+    client.post(f"{url}/members", json={"person_id": str(outsiders[1].id), "reason": "Joined."}, headers=bearer(coordinator))
+    left = client.post(f"{url}/members/{students[0].id}/remove", json={"reason": "Left the programme."}, headers=bearer(coordinator)).json()
+    assert len([m for m in left["member_details"] if m["role"] == "leader"]) == 1
+    back = client.post(f"{url}/members", json={"person_id": str(students[2].id), "reason": "Replacement."}, headers=bearer(coordinator))
+    leaders = [m["person_id"] for m in back.json()["member_details"] if m["role"] == "leader"]
+    assert leaders == [str(students[2].id)]
+
+
 def test_allocation_checks_capacity_size_and_earlier_titles(client, make, school, db):
     department, _, run, coordinator, students = school
     small = form(client, coordinator, run, students[:1]).json()

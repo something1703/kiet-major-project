@@ -49,8 +49,8 @@ nomination of assessors, and the default competent authority for change requests
 
 | Table | Columns | Notes |
 |---|---|---|
-| `team` | id, code (unique, `MJ26-IT-014`), programme_run → programme_run (the owning department's run), department → department (owning department: code, phases, KPI credit), programme (copy, for indexes), title, bank_entry → bank_entry?, committee → committee?, status (`forming`·`active`·`withdrawn`·`completed`), size_exception_reason?, interdisciplinary_type?, interdisciplinary_confirmed_by?, interdisciplinary_confirmed_at? | |
-| `team_member` | id, team → team, person → person, programme (copy), role (`leader`·`member`), joined_at, left_at?, left_reason? | partial unique index: one active row per (person, programme) |
+| `team` | id, code (unique, `MJ26-IT-014`), programme_run → programme_run (the owning department's run), department → department (owning department: code, phases, events, KPI credit; always the leader's department, C25), programme (copy, for indexes), title, bank_entry → bank_entry?, committee → committee?, status (`forming`·`active`·`withdrawn`·`completed`), size_exception_reason?, interdisciplinary_type?, interdisciplinary_confirmed_by?, interdisciplinary_confirmed_at? | |
+| `team_member` | id, team → team, person → person, programme (copy), role (`leader`·`member`; the one leader is a student of the team's department, checked by `services/teams.choose_leader`), joined_at, left_at?, left_reason? | partial unique index: one active row per (person, programme) |
 | `team_mentor` | id, team → team, person → person, kind (`supervisor`·`co_supervisor`), from_at, to_at?, contribution? | co-supervisor contribution for §6.7 |
 | `bank_preference` | team → team, bank_entry → bank_entry, rank | if the department lets teams choose |
 | `change_request` | id, team → team, kind (`project`·`title`·`members`·`mentor`), payload {}, reason, requested_by → person, status (`pending`·`approved`·`rejected`·`applied`·`withdrawn`), semester_at_decision?, penalty_percent?, exempted (bool), exemption_reason?, applied_by?, applied_at? | students create, admins apply |

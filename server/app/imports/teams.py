@@ -98,6 +98,13 @@ def plan_teams(db: Session, principal: Principal, rows: list[SheetRow], plan: Pl
         if values["leader"] and values["leader"] not in values["rolls"]:
             plan.problem(row.number, "leader", "The leader's roll number must be one of the team's.")
             continue
+        try:
+            team_service.choose_leader(
+                [people[roll] for roll in values["rolls"]], people[values["leader"]].id if values["leader"] else None, department
+            )
+        except ApiError as error:
+            plan.problem(row.number, "leader", error.message)
+            continue
         committee_id = None
         if values["committee"]:
             committee_id = db.scalar(
@@ -191,7 +198,13 @@ COLUMNS = [
         "The students' roll numbers, separated by commas. Any department, same admission year.",
         "2300290100014, 2300290100021",
     ),
-    Column("leader", "Leader roll number", False, "Blank makes the first student the leader.", "2300290100014"),
+    Column(
+        "leader",
+        "Leader roll number",
+        False,
+        "Blank: the first student of the team's department (a team belongs to its leader's department).",
+        "2300290100014",
+    ),
     Column("bank_code", "Project Bank code", False, "Allocates this approved idea to the team.", "BANK-IT-0012"),
     Column("supervisor", "Supervisor email", False, "The supervisor's KIET email (Major).", "ravi.sharma@kiet.edu"),
     Column("committee", "Committee", False, "Mini: the steering committee's name.", "IT Mini steering committee"),
