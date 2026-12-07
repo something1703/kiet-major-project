@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { CalendarClock, CircleHelp, MessageSquareHeart, ChartColumn, ClipboardCheck, Gauge, CalendarRange, FileSpreadsheet, GitPullRequestArrow, Grid3x3, History, House, Landmark, Lightbulb, LogOut, Menu, Settings, Shuffle, UserRound, Users, UsersRound, X, type LucideIcon } from "lucide-react";
+import { CalendarClock, CalendarDays, CircleHelp, MessageSquareHeart, ChartColumn, ClipboardCheck, Gauge, CalendarRange, FileSpreadsheet, GitPullRequestArrow, Grid3x3, History, House, Landmark, Lightbulb, LogOut, Menu, Settings, Shuffle, UserRound, Users, UsersRound, X, type LucideIcon } from "lucide-react";
 import type { Me, Role, RoleName } from "@/lib/api/types";
 import { useAuth, useMe } from "@/lib/auth/AuthProvider";
 import { rememberRole, rememberedRole, roleLabel } from "@/lib/roles";
@@ -35,6 +35,7 @@ function isActive(pathname: string, href: string, also: string[] = []) {
 
 const STUDENT_TABS = [
   { label: "Home", href: "/" },
+  { label: "Schedule", href: "/schedule/" },
   { label: "Project ideas", href: "/bank/" },
   { label: "Results", href: "/results/" },
   { label: "Profile", href: "/profile/" },
@@ -113,6 +114,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
         also: ["/staff/team"],
       },
       { href: "/staff/allocation/", label: "Allocation", Icon: Shuffle, roles: ["super_admin", "dept_admin", "project_coordinator"] },
+      { href: "/staff/events/", label: "Events", Icon: CalendarDays, roles: "all", also: ["/staff/event"] },
       {
         href: "/staff/change-requests/",
         label: "Change requests",

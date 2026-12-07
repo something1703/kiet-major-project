@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
 import { SignedIn } from "@/components/SignedIn";
 import { Loading, Notice } from "@/components/ui/Notice";
 import { EmptyState, PageHeader, Panel, Pill } from "@/components/ui/Page";
 import { api } from "@/lib/api/client";
+import type { MyEventMarks } from "@/lib/api/types";
+import { EVENT_KINDS } from "@/lib/events";
 import { formatDateTime } from "@/lib/format";
 import { useQuery } from "@/lib/use-query";
 
@@ -23,14 +26,18 @@ export default function ResultsPage() {
 
 function Results() {
   const results = useQuery("my-results", api.myResults);
+  const events = useQuery("my-event-marks", api.myEventMarks);
   if (results.error) return <Notice tone="error">{results.error}</Notice>;
-  if (!results.data) return <Loading />;
+  if (!results.data || (!events.data && !events.error)) return <Loading />;
+  const released = events.data ?? [];
   const { phases, totals } = results.data;
   return (
     <>
       <PageHeader eyebrow="Your projects" title="Results" description="Marks appear here once each phase is published, with your assessors' remarks." />
+      {events.error && <Notice tone="error">{events.error}</Notice>}
+      {released.length > 0 && <EventMarks rows={released} />}
       {phases.length === 0 ? (
-        <EmptyState title="Nothing published yet">You are told as soon as a phase&apos;s results are published.</EmptyState>
+        released.length > 0 ? null : <EmptyState title="Nothing published yet">You are told as soon as a phase&apos;s or an event&apos;s marks are published.</EmptyState>
       ) : (
         <div className="space-y-6">
           {totals.phase_one && (
@@ -124,5 +131,52 @@ function Results() {
         </div>
       )}
     </>
+  );
+}
+
+/** Marks from presentations and reviews held as events (docs/plan/06 §7), shown once the organiser releases them. */
+function EventMarks({ rows }: { rows: MyEventMarks[] }) {
+  return (
+    <Panel title="Event marks" id="event-marks" description="Presentations and reviews marked at an event. Each criterion is your assessors' average (2 decimals)." className="mb-6">
+      <ul className="space-y-4">
+        {rows.map((row) => (
+          <li key={row.event_id} className="rounded-2xl bg-surface p-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="font-semibold text-navy-900">
+                <Link href={`/schedule/?event=${row.event_id}`} className="underline-offset-4 hover:underline">
+                  {row.title}
+                </Link>
+                <span className="block text-xs font-normal text-muted">
+                  {EVENT_KINDS[row.kind]} · {formatDateTime(row.starts_at)} · released {formatDateTime(row.released_at)}
+                </span>
+              </h3>
+              {row.state === "absent" ? (
+                <Pill tone="red">Absent</Pill>
+              ) : row.state === "complete" ? (
+                <Pill tone="green">{`${n(row.total)} / ${n(row.max_marks)}`}</Pill>
+              ) : (
+                <Pill tone="orange">Not marked</Pill>
+              )}
+            </div>
+            {row.state !== "absent" && (
+              <ul className="mt-2 space-y-1 text-sm">
+                {row.criteria.map((criterion) => (
+                  <li key={criterion.title} className="flex justify-between gap-3">
+                    <span className="text-ink">{criterion.title}</span>
+                    <span className="tabular text-muted">{criterion.score === null ? "not marked" : `${n(criterion.score)} / ${n(criterion.max_marks)}`}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {row.remarks.map((remark, index) => (
+              <blockquote key={index} className="mt-3 border-l-4 border-brand-500 pl-3 text-sm text-ink">
+                {remark.text}
+                <span className="block text-xs text-muted">{remark.by}</span>
+              </blockquote>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }

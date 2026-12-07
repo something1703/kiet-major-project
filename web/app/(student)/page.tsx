@@ -1,7 +1,8 @@
 "use client";
 
-import { ClipboardList, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { Agenda } from "@/components/events/Agenda";
 import { RejectionBanner } from "@/components/RejectionBanner";
 import { SignedIn } from "@/components/SignedIn";
 import Link from "next/link";
@@ -13,7 +14,7 @@ import { TEAM_STATUS } from "@/lib/teams";
 import { useQuery } from "@/lib/use-query";
 import { useMe } from "@/lib/auth/AuthProvider";
 
-/** Student home (ui-ux §5.1): "what do I need to do now?" first. Teams, deadlines and marks fill it from Phase 2 on. */
+/** Student home (ui-ux §5.1): "what do I need to do now?" first: the agenda (docs/plan/06), then the student's teams. */
 export default function StudentHomePage() {
   return (
     <SignedIn area="student">
@@ -34,15 +35,7 @@ function StudentHome() {
       <PageHeader eyebrow="Your projects" title={`Hi ${firstName}`} description={details.join(" · ")} />
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <Panel title="To do" id="todo">
-          <div className="flex items-start gap-4">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
-              <ClipboardList aria-hidden="true" className="size-5" />
-            </span>
-            <div>
-              <p className="font-semibold text-ink">Nothing to do yet</p>
-              <p className="mt-1 text-sm text-muted">Deadlines, submissions and presentation slots will appear here as your department sets them.</p>
-            </div>
-          </div>
+          <Agenda limit={5} />
         </Panel>
         <Panel title="Your projects" id="projects">
           <YourTeams />
