@@ -554,6 +554,7 @@ export type PhasePlan = {
     slots: { team_id: string; code: string; title: string; starts_at: string | null }[];
   }[];
   conflicts: string[];
+  clashes?: string[];
 };
 
 export type JudgePanel = {
@@ -776,3 +777,106 @@ export type AgendaItem = {
   cancelled: boolean;
   link: string;
 };
+
+// ---------- Registration and messages (docs/plan/07) ----------
+
+export type OpenBatch = { batch_id: string; batch: string; department_id: number; department: string; closes_at: string; sections: { id: string; name: string }[] };
+export type Registration = {
+  id: string;
+  email: string;
+  google_name: string;
+  name: string;
+  roll_no: string;
+  phone: string | null;
+  department_id: number;
+  department: string | null;
+  batch_id: string;
+  batch: string | null;
+  section_id: string | null;
+  section: string | null;
+  status: "pending" | "approved" | "rejected";
+  submitted_at: string;
+  decided_at: string | null;
+  decision_reason: string | null;
+};
+export type RegistrationStatus = { email: string; google_name: string; registration: Registration | null; open: OpenBatch[] };
+export type RegistrationStart = RegistrationStatus & { token: string; expires_at: string };
+export type RegistrationInput = { name: string; roll_no: string; phone: string | null; department_id: number; batch_id: string; section_id: string | null };
+export type RegistrationWindow = { opens_at: string; closes_at: string; note: string; state: "upcoming" | "open" | "closed" };
+export type RunWindows = {
+  run_id: string;
+  run: string;
+  programme: "major" | "mini";
+  batch_id: string;
+  batch: string;
+  department_id: number;
+  department: string;
+  team_min: number;
+  team_max: number;
+  account: RegistrationWindow | null;
+  team: RegistrationWindow | null;
+  can_edit: boolean;
+};
+export type TrackingRow = {
+  id: string;
+  name: string;
+  roll_no: string | null;
+  section: string | null;
+  state: "team" | "request" | "none";
+  team: string | null;
+  request: string | null;
+  consented: boolean;
+};
+export type RegistrationTracking = {
+  run: { id: string; name: string; programme: "major" | "mini"; batch: string; department: string };
+  windows: { account: RegistrationWindow | null; team: RegistrationWindow | null };
+  counts: { students: number; signed_in: number; in_team: number; in_request: number; no_team: number; pending_accounts: number; requests_waiting: number };
+  students: TrackingRow[];
+};
+export type TeamRequestMember = { id: string; name: string; roll_no: string | null; department: string | null; status: "invited" | "accepted" | "declined"; is_leader: boolean };
+export type TeamRequest = {
+  id: string;
+  run_id: string;
+  run: string;
+  programme: "major" | "mini";
+  batch: string;
+  department: string;
+  team_min: number;
+  team_max: number;
+  team_preferred: number | null;
+  title: string;
+  size_exception_reason: string | null;
+  status: "open" | "submitted" | "approved" | "rejected" | "withdrawn";
+  leader_id: string;
+  members: TeamRequestMember[];
+  submitted_at: string | null;
+  decided_at: string | null;
+  decision_reason: string | null;
+  team_id: string | null;
+  team_code: string | null;
+  closes_at: string | null;
+  i_lead: boolean;
+  my_status: "invited" | "accepted" | "declined" | null;
+  created_at: string;
+};
+export type MyTeamRequests = {
+  requests: TeamRequest[];
+  runs: {
+    run_id: string;
+    run: string;
+    programme: "major" | "mini";
+    team_min: number;
+    team_max: number;
+    team_preferred: number | null;
+    open: boolean;
+    closes_at: string | null;
+    team_code: string | null;
+  }[];
+};
+export type MessageAudience =
+  | { kind: "department"; department_id: number }
+  | { kind: "batch"; batch_id: string }
+  | { kind: "section"; section_id: string }
+  | { kind: "run_all" | "run_no_team"; run_id: string }
+  | { kind: "teams"; team_ids: string[] };
+export type SentMessage = { id: string; to: string; title: string; body: string; link: string | null; recipients: number; sent_by: string; sent_at: string };

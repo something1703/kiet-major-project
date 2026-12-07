@@ -14,6 +14,16 @@ import type {
   EventRoster,
   MyEventMarks,
   Insights,
+  MessageAudience,
+  MyTeamRequests,
+  Registration,
+  RegistrationInput,
+  RegistrationStart,
+  RegistrationStatus,
+  RegistrationTracking,
+  RunWindows,
+  SentMessage,
+  TeamRequest,
   KpiBoard,
   JudgePanel,
   MarkingProgress,
@@ -100,12 +110,14 @@ export function setSessionEndedHandler(handler: SessionEndedHandler | null) {
   onSessionEnded = handler;
 }
 
-async function send(method: string, path: string, body: BodyInit | undefined, json: boolean, auth: boolean) {
+async function send(method: string, path: string, body: BodyInit | undefined, json: boolean, auth: boolean, token?: string) {
   const headers: Record<string, string> = { Accept: "application/json" };
   // FormData sets its own multipart Content-Type (with the boundary).
   if (json) headers["Content-Type"] = "application/json";
   const session = auth ? getSession() : null;
   if (session) headers.Authorization = `Bearer ${session.token}`;
+  // A registration token (docs/plan/07) stands in for a session for a student without an account.
+  if (token) headers.Authorization = `Bearer ${token}`;
   try {
     return { response: await fetch(`${BASE}/api${path}`, { method, headers, body }), session };
   } catch {
@@ -113,10 +125,10 @@ async function send(method: string, path: string, body: BodyInit | undefined, js
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown, { auth = true } = {}): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, { auth = true, token }: { auth?: boolean; token?: string } = {}): Promise<T> {
   const isForm = body instanceof FormData;
   const payload = body === undefined ? undefined : isForm ? body : JSON.stringify(body);
-  const { response, session } = await send(method, path, payload, body !== undefined && !isForm, auth);
+  const { response, session } = await send(method, path, payload, body !== undefined && !isForm, auth && !token, token);
   if (response.status === 204) return undefined as T;
   const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
@@ -313,6 +325,36 @@ export const api = {
   myEventMarks: () => request<MyEventMarks[]>("GET", "/me/event-marks"),
   kpis: (department?: number) => request<KpiBoard>("GET", `/kpis${query({ department })}`),
   insights: (department?: number) => request<Insights>("GET", `/insights${query({ department })}`),
+  // Registration (docs/plan/07)
+  registrationStart: (credential: string) => request<RegistrationStart>("POST", "/registration/start", { credential }, { auth: false }),
+  devRegistrationStart: (email: string, name: string) => request<RegistrationStart>("POST", "/dev/registration-start", { email, name }, { auth: false }),
+  myRegistration: (token: string) => request<RegistrationStatus>("GET", "/registration/me", undefined, { token }),
+  submitRegistration: (token: string, body: RegistrationInput) => request<RegistrationStatus>("PUT", "/registration/me", body, { token }),
+  registrations: (status = "pending", department?: number) => request<Registration[]>("GET", `/registrations${query({ status, department })}`),
+  decideRegistrations: (ids: string[], decision: "approve" | "reject", reason?: string) =>
+    request<{ decided: number }>("POST", "/registrations/decide", { ids, decision, reason: reason || null }),
+  registrationWindows: (department?: number) => request<RunWindows[]>("GET", `/registration/windows${query({ department })}`),
+  setRegistrationWindow: (runId: string, kind: "account" | "team", body: { opens_at: string; closes_at: string; note: string }) =>
+    request<{ ok: boolean }>("PUT", `/registration/windows/${runId}/${kind}`, body),
+  closeRegistrationWindow: (runId: string, kind: "account" | "team") => request<{ ok: boolean }>("POST", `/registration/windows/${runId}/${kind}/close`),
+  registrationTracking: (runId: string) => request<RegistrationTracking>("GET", `/registration/tracking/${runId}`),
+  registrationTrackingXlsx: (runId: string) => download(`/registration/tracking/${runId}/students.xlsx`, "registration.xlsx"),
+  myTeamRequests: () => request<MyTeamRequests>("GET", "/team-requests/mine"),
+  createTeamRequest: (body: { run_id: string; members: string[]; title: string; size_exception_reason: string | null }) =>
+    request<TeamRequest>("POST", "/team-requests", body),
+  changeTeamRequest: (id: string, body: { members: string[]; title: string; size_exception_reason: string | null }) =>
+    request<TeamRequest>("PUT", `/team-requests/${id}`, body),
+  respondTeamRequest: (id: string, accept: boolean) => request<TeamRequest>("POST", `/team-requests/${id}/respond`, { accept }),
+  submitTeamRequest: (id: string) => request<TeamRequest>("POST", `/team-requests/${id}/submit`),
+  withdrawTeamRequest: (id: string) => request<TeamRequest>("POST", `/team-requests/${id}/withdraw`),
+  teamRequests: (status = "submitted", run?: string) => request<TeamRequest[]>("GET", `/team-requests${query({ status, run })}`),
+  approveTeamRequest: (id: string, committeeId?: string) => request<TeamRequest>("POST", `/team-requests/${id}/approve`, { committee_id: committeeId ?? null }),
+  rejectTeamRequest: (id: string, reason: string) => request<TeamRequest>("POST", `/team-requests/${id}/reject`, { reason }),
+  previewMessage: (audience: MessageAudience) => request<{ recipients: number; label: string }>("POST", "/messages/preview", audience),
+  sendMessage: (body: { audience: MessageAudience; title: string; body: string; link: string | null }) =>
+    request<{ id: string; recipients: number; to: string }>("POST", "/messages", body),
+  messages: () => request<SentMessage[]>("GET", "/messages"),
+  phaseResultsXlsx: (phaseId: string) => download(`/phases/${phaseId}/results.xlsx`, "results.xlsx"),
   kpiTeams: (key: string, department?: number) =>
     request<{ team_id: string; code: string; title: string; department: string }[]>("GET", `/kpis/${encodeURIComponent(key)}/teams${query({ department })}`),
   myResults: () => request<MyResults>("GET", "/me/results"),

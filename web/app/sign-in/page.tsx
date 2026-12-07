@@ -2,8 +2,8 @@
 
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
-import { Ban, ClipboardCheck, LoaderCircle, MailQuestion, MessageSquareText, RefreshCw, Users, UserX } from "lucide-react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Ban, ClipboardCheck, LoaderCircle, MailQuestion, MessageSquareText, RefreshCw, UserPlus, Users, UserX } from "lucide-react";
 import { KietLogo, Wordmark } from "@/components/Brand";
 import { Button } from "@/components/ui/Button";
 import { Loading, Notice } from "@/components/ui/Notice";
@@ -12,6 +12,7 @@ import type { DevPerson } from "@/lib/api/types";
 import { useAuth, type RefusalCode } from "@/lib/auth/AuthProvider";
 import { GOOGLE_CLIENT_ID, renderGoogleButton } from "@/lib/auth/google";
 import { DEV_SIGN_IN } from "@/lib/auth/session";
+import { saveRegistrationToken } from "@/lib/registration";
 import { ROLE_NAMES } from "@/lib/roles";
 
 /** Sign-in (Phase 1 step 4), after InnoTech26's split sign-in screen. useSearchParams needs Suspense in a static export. */
@@ -92,6 +93,15 @@ function SignIn() {
   const { state, signInWithGoogle, reload } = useAuth();
   const router = useRouter();
   const next = safeNext(useSearchParams().get("next"));
+  // The last Google credential: a student refused as "not on the list" registers with it (docs/plan/07).
+  const [credential, setCredential] = useState<string | null>(null);
+  const onCredential = useCallback(
+    (value: string) => {
+      setCredential(value);
+      return signInWithGoogle(value);
+    },
+    [signInWithGoogle],
+  );
 
   useEffect(() => {
     if (state.status === "signed_in") router.replace(next);
@@ -103,10 +113,28 @@ function SignIn() {
       <div>
         <Icon aria-hidden="true" className="size-10 text-brand-600" />
         <h1 className="mt-4 font-display text-3xl font-bold tracking-tight text-ink">{title}</h1>
-        <p className="mt-3 text-muted">{state.message}</p>
-        <Button variant="secondary" className="mt-8" onClick={reload}>
-          Try another account
-        </Button>
+        {state.code === "not_on_list" ? (
+          <>
+            <p className="mt-3 text-muted">
+              Students can register for an account while their department has registration open. Your class coordinator or department checks it,
+              then you sign in as usual.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              {credential && <RegisterButton credential={credential} />}
+              <Button variant="secondary" onClick={reload}>
+                Try another account
+              </Button>
+            </div>
+            <p className="mt-6 text-sm text-muted">Staff: ask your department admin to add you.</p>
+          </>
+        ) : (
+          <>
+            <p className="mt-3 text-muted">{state.message}</p>
+            <Button variant="secondary" className="mt-8" onClick={reload}>
+              Try another account
+            </Button>
+          </>
+        )}
       </div>
     );
   }
@@ -122,7 +150,7 @@ function SignIn() {
           <Notice title="Your session has ended">Please sign in again to continue.</Notice>
         )}
         {state.status === "error" && <Notice tone="error">{state.message}</Notice>}
-        <GoogleButton busy={busy} onCredential={signInWithGoogle} />
+        <GoogleButton busy={busy} onCredential={onCredential} />
         {busy && (
           <p role="status" className="flex items-center justify-center gap-2 text-sm font-semibold text-navy-800">
             <LoaderCircle aria-hidden="true" className="size-4 animate-spin text-brand-500" />
@@ -134,11 +162,41 @@ function SignIn() {
           kiet.edu address.
         </p>
         <p className="text-sm text-muted">
-          Not on the list? Your department adds students and staff each semester: ask your class coordinator or project coordinator.
+          New student? Sign in with Google first: if you are not on the list yet, you can register for an account while your department has
+          registration open.
         </p>
       </div>
       {DEV_SIGN_IN && <DevPicker />}
     </>
+  );
+}
+
+/** Asks the API for a registration token with the same Google credential, then opens the form. */
+function RegisterButton({ credential }: { credential: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="w-full space-y-3">
+      {error && <Notice tone="error">{error}</Notice>}
+      <Button
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            saveRegistrationToken(await api.registrationStart(credential));
+            router.push("/register/");
+          } catch (failure) {
+            setError(errorMessage(failure));
+            setBusy(false);
+          }
+        }}
+      >
+        <UserPlus aria-hidden="true" className="size-4" />
+        {busy ? "Opening the form…" : "Register for an account"}
+      </Button>
+    </div>
   );
 }
 
@@ -223,6 +281,7 @@ function DevPicker() {
         </div>
       )}
       {!people && !error && <Loading />}
+      <DevRegister />
       {people && (
         <ul className="mt-3 max-h-96 divide-y divide-line overflow-y-auto rounded-2xl bg-white ring-1 ring-line">
           {people.map((person) => (
@@ -238,5 +297,36 @@ function DevPicker() {
         </ul>
       )}
     </section>
+  );
+}
+
+/** Development only: open the registration form as a new KIET student (no Google). */
+function DevRegister() {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <form
+      className="mt-3 flex flex-wrap items-end gap-2"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setError(null);
+        try {
+          saveRegistrationToken(await api.devRegistrationStart(email, ""));
+          router.push("/register/");
+        } catch (failure) {
+          setError(errorMessage(failure));
+        }
+      }}
+    >
+      <label className="flex-1 text-sm">
+        <span className="font-semibold text-ink">Register as a new student</span>
+        <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="new.student@kiet.edu" className="mt-1 block min-h-11 w-full rounded-xl border border-line px-3" />
+      </label>
+      <Button type="submit" variant="secondary" size="sm">
+        Open form
+      </Button>
+      {error && <p className="w-full text-sm text-critical">{error}</p>}
+    </form>
   );
 }
