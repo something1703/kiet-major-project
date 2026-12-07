@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { CalendarClock, CalendarDays, CircleHelp, MessageSquareHeart, ChartColumn, ChartPie, ClipboardCheck, Gauge, CalendarRange, FileSpreadsheet, GitPullRequestArrow, Grid3x3, History, House, Landmark, Lightbulb, LogOut, Menu, Settings, Shuffle, UserRound, Users, UsersRound, X, type LucideIcon } from "lucide-react";
+import { CalendarClock, CalendarDays, CircleHelp, MessageSquareHeart, ChartColumn, ChartPie, ClipboardCheck, Gauge, CalendarRange, FileSpreadsheet, GitPullRequestArrow, Grid3x3, History, House, Landmark, Lightbulb, LogOut, Mail, Menu, Settings, Shuffle, UserPlus, UserRound, Users, UsersRound, X, type LucideIcon } from "lucide-react";
 import type { Me, Role, RoleName } from "@/lib/api/types";
 import { useAuth, useMe } from "@/lib/auth/AuthProvider";
 import { rememberRole, rememberedRole, roleLabel } from "@/lib/roles";
@@ -35,6 +35,7 @@ function isActive(pathname: string, href: string, also: string[] = []) {
 
 const STUDENT_TABS = [
   { label: "Home", href: "/" },
+  { label: "My team", href: "/team/" },
   { label: "Schedule", href: "/schedule/" },
   { label: "Project ideas", href: "/bank/" },
   { label: "Results", href: "/results/" },
@@ -66,7 +67,7 @@ function StudentShell({ me, children }: { me: Me; children: ReactNode }) {
             </button>
           </div>
         </div>
-        <nav aria-label="Portal" className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+        <nav aria-label="Portal" className="mx-auto max-w-6xl overflow-x-auto px-4 sm:px-6 lg:px-8">
           <ul className="-mb-px flex gap-1">
             {STUDENT_TABS.map((tab) => {
               const active = isActive(pathname, tab.href);
@@ -75,7 +76,7 @@ function StudentShell({ me, children }: { me: Me; children: ReactNode }) {
                   <Link
                     href={tab.href}
                     aria-current={active ? "page" : undefined}
-                    className={`inline-flex min-h-11 items-end border-b-2 px-3 pb-3 text-sm font-semibold transition-colors ${active ? "border-brand-500 text-ink" : "border-transparent text-muted hover:text-ink"}`}
+                    className={`inline-flex min-h-11 items-end whitespace-nowrap border-b-2 px-3 pb-3 text-sm font-semibold transition-colors ${active ? "border-brand-500 text-ink" : "border-transparent text-muted hover:text-ink"}`}
                   >
                     {tab.label}
                   </Link>
@@ -143,6 +144,13 @@ const NAV: { title: string; items: NavItem[] }[] = [
         roles: ["super_admin", "dean", "dept_admin", "project_coordinator", "class_coordinator", "mentor", "committee_member"],
         also: ["/staff/person"],
       },
+      {
+        href: "/staff/registration/",
+        label: "Registration",
+        Icon: UserPlus,
+        roles: ["super_admin", "dean", "dept_admin", "project_coordinator", "class_coordinator"],
+      },
+      { href: "/staff/messages/", label: "Messages", Icon: Mail, roles: ["super_admin", "dean", "dept_admin", "project_coordinator", "class_coordinator"] },
       { href: "/staff/imports/", label: "Imports", Icon: FileSpreadsheet, roles: ["super_admin", "dean", "dept_admin", "project_coordinator"] },
     ],
   },

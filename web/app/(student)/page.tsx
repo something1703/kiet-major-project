@@ -57,7 +57,12 @@ function YourTeams() {
         <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-navy-900 text-white">
           <Users aria-hidden="true" className="size-5" />
         </span>
-        <p className="text-sm text-muted">Your Major and Mini Project teams, your mentor and their contacts will show here once your department forms your team.</p>
+        <div className="text-sm text-muted">
+          <p>Your Major and Mini Project teams, your mentor and their contacts show here once your team is formed.</p>
+          <Link href="/team/" className="mt-2 inline-block font-semibold text-brand-600 hover:underline">
+            Form your team or answer an invitation
+          </Link>
+        </div>
       </div>
     );
   return (
@@ -78,6 +83,11 @@ function YourTeams() {
           </Link>
         </li>
       ))}
+      <li>
+        <Link href="/team/" className="text-sm font-semibold text-brand-600 hover:underline">
+          Team requests and invitations
+        </Link>
+      </li>
     </ul>
   );
 }
