@@ -19,6 +19,7 @@ from .routers import (
     changes,
     console,
     dev,
+    events,
     feedback,
     health,
     imports,
@@ -100,6 +101,7 @@ def create_app() -> FastAPI:
     app.include_router(assessment.router)
     app.include_router(kpis.router)
     app.include_router(feedback.router)
+    app.include_router(events.router)
     app.include_router(console.router)
     if settings.environment == "development" and settings.dev_sign_in:
         app.include_router(dev.router)

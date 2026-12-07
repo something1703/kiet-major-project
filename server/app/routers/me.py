@@ -13,7 +13,7 @@ from ..auth import CurrentPerson, CurrentPrincipal
 from ..db import get_db
 from ..schemas import Output
 from ..schemas.people import ConsentInput, MeOut
-from ..services import people
+from ..services import event_marks, events, people
 from ..services import waiting as waiting_service
 
 router = APIRouter(prefix="/api/me", tags=["me"])
@@ -42,3 +42,15 @@ class WaitingItem(Output):
 def waiting(principal: CurrentPrincipal, db: Annotated[Session, Depends(get_db)]) -> list[WaitingItem]:
     """The staff home's "Waiting for you": the reader's decisions and overdue work, each with a link."""
     return [WaitingItem(**item) for item in waiting_service.for_staff(db, principal)]
+
+
+@router.get("/agenda")
+def agenda(principal: CurrentPrincipal, db: Annotated[Session, Depends(get_db)]) -> list[dict]:
+    """A student's "To do": upcoming events, their presentation slots and submissions still due, soonest first."""
+    return events.agenda(db, principal)
+
+
+@router.get("/event-marks")
+def event_marks_released(principal: CurrentPrincipal, db: Annotated[Session, Depends(get_db)]) -> list[dict]:
+    """A student's released event marks, latest first (the Results page)."""
+    return event_marks.my_released(db, principal)
