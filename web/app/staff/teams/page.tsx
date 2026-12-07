@@ -233,6 +233,9 @@ function FormTeam({ onFormed }: { onFormed: () => void }) {
   const found = useQuery(runId && search.length >= 2 ? `eligible-${runId}-${search}` : null, () => api.eligibleStudents(runId, search));
   const live = (runs.data ?? []).filter((item) => item.status !== "closed");
   const needsSize = run?.programme === "mini" && run.team_preferred !== null && chosen.length > run.team_preferred;
+  // A team belongs to its leader's department (C25): the leader is one of the run's department's students.
+  const fromRunDepartment = (student: EligibleStudent) => student.department === run?.department;
+  const leaderId = leader || chosen.find(fromRunDepartment)?.id || "";
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -242,7 +245,7 @@ function FormTeam({ onFormed }: { onFormed: () => void }) {
       const team = await api.createTeam({
         programme_run_id: runId,
         members: chosen.map((student) => student.id),
-        leader_id: leader || chosen[0]?.id,
+        leader_id: leaderId || null,
         committee_id: committee || null,
         size_exception_reason: needsSize ? sizeReason.trim() : null,
       });
@@ -334,6 +337,10 @@ function FormTeam({ onFormed }: { onFormed: () => void }) {
                 <legend className="mb-2 text-sm font-semibold text-navy-900">
                   Members ({chosen.length} of {run.team_min}–{run.team_max}) · choose the leader
                 </legend>
+                <p className="mb-3 text-sm text-muted">
+                  The team belongs to its leader&apos;s department, so the leader is a {run.department} student.
+                  {!chosen.some(fromRunDepartment) && " Add at least one."}
+                </p>
                 <ul className="space-y-2">
                   {chosen.map((student, index) => (
                     <li key={student.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white px-4 py-2 ring-1 ring-line">
@@ -342,12 +349,14 @@ function FormTeam({ onFormed }: { onFormed: () => void }) {
                           type="radio"
                           name="leader"
                           className="size-4 accent-brand-600"
-                          checked={(leader || chosen[0].id) === student.id}
+                          checked={leaderId === student.id}
+                          disabled={!fromRunDepartment(student)}
                           onChange={() => setLeader(student.id)}
                         />
                         <span className="font-semibold text-ink">{student.name}</span>
                         <span className="text-muted">{student.roll_no}</span>
-                        {(leader || chosen[0].id) === student.id && <Pill tone="orange">Leader</Pill>}
+                        {student.department && <span className="text-muted">{student.department}</span>}
+                        {leaderId === student.id && <Pill tone="orange">Leader</Pill>}
                       </label>
                       <Button
                         size="sm"

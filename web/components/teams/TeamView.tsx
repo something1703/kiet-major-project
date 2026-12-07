@@ -133,14 +133,14 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
                   actions={
                     team.can_edit && (
                       <>
-                        {member.role !== "leader" && (
+                        {member.role !== "leader" && member.department === team.department && (
                           <Button
                             size="sm"
                             variant="ghost"
                             onClick={() =>
                               ask({
                                 title: `Make ${member.name} the leader?`,
-                                explanation: "The leader is the team's first contact.",
+                                explanation: `The leader is the team's first contact. The team belongs to its leader's department, ${team.department}.`,
                                 confirm: "Make leader",
                                 run: async (reason) => changed(await api.setLeader(team.id, member.person_id, reason), `${member.name} now leads the team.`),
                               })
