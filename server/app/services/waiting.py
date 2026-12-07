@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from .. import permissions
 from ..models import ProgressEntry, Submission, Team, TeamMentor
 from ..permissions import Principal
-from . import bank, change_requests, proposals, teams
+from . import bank, change_requests, proposals, registration, team_requests, teams
 from .progress import overdue_weeks
 
 
@@ -29,6 +29,8 @@ def for_staff(db: Session, principal: Principal) -> list[dict[str, Any]]:
     add("changes", len(changes), "change requests to decide or apply", "/staff/change-requests/")
     _, to_review = bank.list_entries(db, principal, to_review=True, limit=1)
     add("bank", to_review, "Project Bank ideas to review", "/staff/bank/")
+    add("registrations", registration.pending_count(db, principal), "student accounts to approve", "/staff/registration/?tab=accounts")
+    add("team_requests", team_requests.pending_count(db, principal), "team requests to approve", "/staff/registration/?tab=teams")
     # Submissions whose latest version waits, on teams the reader mentors.
     mentored = select(TeamMentor.team_id).where(TeamMentor.person_id == principal.person_id, TeamMentor.to_at.is_(None))
     latest = (
