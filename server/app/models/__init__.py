@@ -45,6 +45,7 @@ from .notifications import Notification
 from .people import PERSON_KINDS, ROLES, SCOPE_TYPES, Person, RoleAssignment
 from .platform import AppSetting, AuditLog, FeatureFlag, Feedback, File, ImportBatch, Job, KpiSnapshot, LogAnchor, RateLimit
 from .programmes import PENALTY_KINDS, PenaltyRule
+from .registration import Broadcast, RegistrationWindow, StudentRegistration, TeamRequest, TeamRequestMember
 from .teams import INTERDISCIPLINARY_TYPES, MENTOR_KINDS, TEAM_STATUSES, BankPreference, Team, TeamMember, TeamMentor
 
 __all__ = [
@@ -76,6 +77,7 @@ __all__ = [
     "BankTag",
     "Base",
     "Batch",
+    "Broadcast",
     "ChangeRequest",
     "ChangeRequestStep",
     "Committee",
@@ -118,14 +120,18 @@ __all__ = [
     "ProposalTemplate",
     "PublishedResult",
     "RateLimit",
+    "RegistrationWindow",
     "Rejection",
     "RoleAssignment",
     "Room",
     "Section",
     "SimilarityOverride",
+    "StudentRegistration",
     "Submission",
     "SubmissionSlot",
     "Team",
     "TeamMember",
     "TeamMentor",
+    "TeamRequest",
+    "TeamRequestMember",
 ]
