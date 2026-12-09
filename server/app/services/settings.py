@@ -24,7 +24,6 @@ from . import audit, freeze
 FLAGS: dict[str, str] = {
     "bank.student_preferences": "Students can browse their programme's Project Bank and rank entries for allocation (Phase 2).",
     "judging.outside_room": "Judges can search for and score teams outside their own room, as at InnoTech26 (C20; off by default).",
-    "geocam.student_capture": "The team, not only the judge, can take the presentation photo (C15; off by default).",
 }
 
 

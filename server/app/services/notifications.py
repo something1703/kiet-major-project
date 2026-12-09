@@ -16,7 +16,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
-from ..emails import Email
+from ..emails import Email, templates
 from ..errors import ApiError
 from ..ids import uuid7
 from ..models import Notification, Person, RoleAssignment
@@ -53,12 +53,17 @@ def notify(
             continue
         job_id = None
         if email:
-            text = f"{title}\n\n{body}\n\n" if body else f"{title}\n\n"
-            if link:
-                text += f"Open it in KIET Projects: {settings.public_url.rstrip('/')}{link}\n\n"
-            text += "You get this email because of your role in a KIET project. KIET Projects"
+            mail = templates.render(
+                kind=kind,
+                title=title,
+                body=body,
+                link=f"{settings.public_url.rstrip('/')}{link}" if link else None,
+                recipient_name=person.name,
+            )
             job_id = jobs.enqueue_email(
-                db, Email(to=str(person.email), subject=title, text=text), dedupe_key=f"notify:{idempotency_key}"[:200]
+                db,
+                Email(to=str(person.email), subject=mail.subject, text=mail.text, html=mail.html),
+                dedupe_key=f"notify:{idempotency_key}"[:200],
             )
         db.execute(
             insert(Notification)

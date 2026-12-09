@@ -10,7 +10,7 @@ from sqlalchemy import select
 from app import auth
 from app.config import get_settings
 from app.models import AuditLog, Person
-from conftest import bearer
+from conftest import EXTERNAL_EMAIL, bearer
 
 CLIENT_ID = "test-client.apps.googleusercontent.com"
 GOOGLE_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -105,6 +105,25 @@ def test_accounts_outside_kiet_workspace_are_refused_and_logged(client, db, emai
     assert response.status_code == 403
     assert response.json()["code"] == "not_kiet"
     assert last_entry(db, "auth.refused").after == {"email": email, "reason": "not_kiet"}
+
+
+def test_a_listed_outside_account_signs_in_only_if_it_is_a_person(client, make, db):
+    # Not yet a person: refused like anyone not on the list, and logged.
+    assert sign_in(client, google_token(EXTERNAL_EMAIL, hd=None)).json()["code"] == "not_on_list"
+    person = make.person("faculty", email=EXTERNAL_EMAIL)
+    make.role(person, "super_admin", "university")
+    response = sign_in(client, google_token(EXTERNAL_EMAIL, hd=None))
+    assert response.status_code == 200, response.text
+    entry = last_entry(db, "auth.sign_in")
+    assert entry.actor_id == person.id and entry.after == {"method": "google_external"}
+    # Still needs a verified email, and the list is exact: another Gmail account is refused.
+    assert sign_in(client, google_token(EXTERNAL_EMAIL, hd=None, email_verified=False)).status_code == 403
+    assert sign_in(client, google_token("someone.else@gmail.com", hd=None)).json()["code"] == "not_kiet"
+
+
+def test_a_listed_outside_account_can_never_self_register(client):
+    response = client.post("/api/registration/start", json={"credential": google_token(EXTERNAL_EMAIL, hd=None)})
+    assert response.status_code == 403 and response.json()["code"] == "not_kiet"
 
 
 def test_an_unverified_email_is_refused(client, make):

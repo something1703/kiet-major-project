@@ -15,7 +15,7 @@ from .common import PROGRAMMES, created_at, one_of, updated_at, uuid_pk
 PHASE_CODES = ("major_s5", "major_s6", "major_s7", "major_s8", "mini_ca1", "mini_ca2")
 PHASE_STATES = ("draft", "open", "closed", "published")
 PROPOSAL_STATUSES = ("draft", "submitted", "returned", "supervisor_approved", "approved", "rejected")
-SLOT_KINDS = ("report", "presentation", "code", "demo_video", "moodle_link", "outcome_evidence", "other")
+SLOT_KINDS = ("report", "presentation", "code", "demo_video", "moodle_link", "outcome_evidence", "other", "synopsis")
 SUBMISSION_STATUSES = ("submitted", "accepted", "returned", "rejected")
 REJECTION_TARGETS = ("phase", "proposal", "submission", "change_request", "outcome")
 
@@ -40,6 +40,8 @@ class Phase(Base):
     closes_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     state: Mapped[str] = mapped_column(String(10), server_default=text("'draft'"))
     aggregation: Mapped[str] = mapped_column(String(12), server_default=text("'average'"))
+    # The department's instructions to everyone marking this phase (0020); shown on the judge and marking screens.
+    marking_note: Mapped[str | None] = mapped_column(Text)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     published_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("person.id"))
     created_at: Mapped[datetime] = created_at()

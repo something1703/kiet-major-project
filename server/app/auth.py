@@ -69,8 +69,9 @@ def _truthy(value: Any) -> bool:
     return value is True or (isinstance(value, str) and value.lower() == "true")
 
 
-def verify_google_credential(credential: str, settings: Settings) -> GoogleIdentity:
-    """The identity behind a Google ID token. Refuses anything but a verified account of KIET's Workspace."""
+def verify_google_credential(credential: str, settings: Settings, allow_external: bool = False) -> GoogleIdentity:
+    """The identity behind a Google ID token. Refuses anything but a verified account of KIET's Workspace, except, when
+    `allow_external` (signing in, never registering), the exact accounts listed in EXTERNAL_SIGN_IN_EMAILS."""
     invalid = ApiError("Google sign-in failed. Please try again.", 401)
     if not settings.google_client_ids:
         raise ApiError("Google sign-in is not configured on this server.", 503)
@@ -96,9 +97,16 @@ def verify_google_credential(credential: str, settings: Settings) -> GoogleIdent
     identity = GoogleIdentity(email=email, name=name, sub=str(claims["sub"]))
     if not _truthy(claims.get("email_verified")):
         raise RefusedSignIn(identity, "email_not_verified", ApiError("Your Google account email is not verified.", 403))
+    if allow_external and is_external(email, settings):
+        return identity
     if claims.get("hd") != settings.kiet_google_domain or not email.endswith("@" + settings.kiet_google_domain):
         raise RefusedSignIn(identity, "not_kiet", ApiError(NOT_KIET, 403, code="not_kiet"))
     return identity
+
+
+def is_external(email: str, settings: Settings) -> bool:
+    """A verified Google account outside KIET's Workspace that the server's settings let sign in (exact match)."""
+    return email.strip().lower() in settings.external_sign_in_emails
 
 
 class RefusedSignIn(Exception):

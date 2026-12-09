@@ -43,6 +43,11 @@ def criterion_score(marks: Sequence[Decimal], required: int, max_marks: Decimal,
     return r2(sum(marks, Decimal(0)) / len(marks))
 
 
+# Attendance that means "no marks": an absent student and one on leave both have no marks, never a zero.
+NO_MARKS = ("absent", "leave")
+ATTENDANCE_WORDS = {"present": "present", "absent": "absent", "leave": "on leave", "unmarked": "not marked"}
+
+
 @dataclass(frozen=True)
 class CriterionResult:
     criterion_id: str

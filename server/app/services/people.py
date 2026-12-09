@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from .. import permissions
 from ..db import violated_constraint
 from ..errors import ApiError
-from ..models import AppSetting, AuditLog, Batch, Committee, Department, Person, RoleAssignment, Section
+from ..models import AppSetting, AuditLog, Batch, Committee, Department, Panel, Person, Phase, RoleAssignment, Section, Team
 from ..permissions import Principal, Target
 from ..schemas.people import ConsentOut, PersonDetailOut, PersonOut, RoleAssignInput, RoleOut
 from . import audit
@@ -115,6 +115,14 @@ def scope_label(db: Session, scope_type: str, scope_id: str | None) -> str:
             return f"{row[0]} · {row[1]}" if row else "Section"
         case "committee":
             return db.scalar(select(Committee.name).where(Committee.id == uuid.UUID(scope_id or ""))) or "Committee"
+        case "team":
+            code = db.scalar(select(Team.code).where(Team.id == uuid.UUID(scope_id or "")))
+            return f"Team {code}" if code else "Team"
+        case "panel":
+            row = db.execute(
+                select(Panel.name, Phase.name).join(Phase, Phase.id == Panel.phase_id).where(Panel.id == uuid.UUID(scope_id or ""))
+            ).first()
+            return f"{row[0]} · {row[1]}" if row else "Panel"
     return f"{scope_type.title()} {scope_id}"
 
 

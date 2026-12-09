@@ -101,10 +101,10 @@ class EventAssessor(Base):
 
 
 class EventAttendance(Base):
-    """Present or absent; no row means not marked yet. Each change is in the activity log."""
+    """Present, absent or on leave; no row means not marked yet. Each change is in the activity log."""
 
     __tablename__ = "event_attendance"
-    __table_args__ = (one_of("status", ("present", "absent")),)
+    __table_args__ = (one_of("status", ("present", "absent", "leave")),)
 
     event_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("event.id"), primary_key=True)
     person_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("person.id"), primary_key=True)

@@ -40,12 +40,14 @@ from ..models import (
     Phase,
     PublishedResult,
     Rejection,
+    Room,
     Team,
     TeamMember,
     TeamMentor,
 )
 from ..permissions import Principal
 from ..policy import marks as policy
+from ..policy.marks import NO_MARKS
 from . import assessment, audit, notifications, teams
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -80,12 +82,13 @@ def team_results(db: Session, phase: Phase, team: Team) -> list[dict[str, Any]]:
             .order_by(Person.name)
         )
     )
-    absent = {
-        a.person_id
+    no_marks = {
+        a.person_id: a.status
         for a in db.scalars(
-            select(Attendance).where(Attendance.phase_id == phase.id, Attendance.team_id == team.id, Attendance.status == "absent")
+            select(Attendance).where(Attendance.phase_id == phase.id, Attendance.team_id == team.id, Attendance.status.in_(NO_MARKS))
         )
     }
+    absent = set(no_marks)
     remarks = list(db.scalars(select(AssessorRemark).where(AssessorRemark.phase_id == phase.id, AssessorRemark.team_id == team.id)))
     assessors = {
         p.id: p.name
@@ -121,6 +124,7 @@ def team_results(db: Session, phase: Phase, team: Team) -> list[dict[str, Any]]:
                 "name": student.name,
                 "roll_no": student.roll_no,
                 "absent": student.id in absent,
+                "on_leave": no_marks.get(student.id) == "leave",
                 "complete": result.complete,
                 "total": result.score,
                 "max_marks": result.max_marks,
@@ -208,26 +212,42 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
     return {"phase": {"id": phase.id, "code": phase.code, "name": phase.name, "state": phase.state}, "teams": rows}
 
 
-def export_xlsx(db: Session, principal: Principal, phase_id: uuid.UUID) -> tuple[str, bytes]:
-    """The phase's live results, one row per student, for staff who may see unpublished marks. A part or total that is
-    not complete stays empty and the row says "Awaiting marks": nothing is filled in."""
+def results_table(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str, Any]:
+    """The phase's live results, one row per student, for staff who may see unpublished marks: panel, attendance, each
+    part, the total. A part or total that is not complete stays empty and the row says "Awaiting marks": nothing is
+    filled in. The Excel and PDF downloads are both made from this, so they always agree."""
     phase = db.get(Phase, phase_id)
     if phase is None:
         raise ApiError("This phase was not found.", 404)
     target, _ = assessment.phase_target(db, phase)
     permissions.require(principal, "marks.view_unpublished", target, entity=str(phase.id))
     rubric = assessment.rubric(db, phase.id)
-    workbook = Workbook()
-    page = workbook.active
-    page.title = "Results"
-    page.append([f"{phase.name} · {'published' if phase.state == 'published' else 'not published: live marks'}"])
-    page["A1"].font = Font(bold=True, size=13)
-    page.append([f"Exported {datetime.now(UTC).astimezone(IST).strftime('%d %b %Y %H:%M')} (India time) by {principal.name}"])
-    page.append([])
-    head = ["Team", "Roll number", "Name", *(f"{c['name']} (/{float(c['max_marks']):g})" for c in rubric), "Total", "Out of", "State"]
-    page.append(head)
-    for cell in page[4]:
-        cell.font = Font(bold=True)
+    panels = {
+        team_id: f"{name}{f' ({building} {room})' if room else ''}"
+        for team_id, name, building, room in db.execute(
+            select(PanelSlot.team_id, Panel.name, Room.building, Room.name)
+            .join(Panel, Panel.id == PanelSlot.panel_id)
+            .outerjoin(Room, Room.id == Panel.room_id)
+            .where(Panel.phase_id == phase.id)
+        )
+    }
+    seen = {
+        person_id: status
+        for person_id, status in db.execute(select(Attendance.person_id, Attendance.status).where(Attendance.phase_id == phase.id))
+    }
+    head = [
+        "Group",
+        "Team",
+        "Panel",
+        "Roll number",
+        "Name",
+        "Attendance",
+        *(f"{c['name']} (/{float(c['max_marks']):g})" for c in rubric),
+        "Total",
+        "Out of",
+        "State",
+    ]
+    rows: list[list[Any]] = []
     for team in db.scalars(
         select(Team)
         .where(Team.programme_run_id == phase.programme_run_id, Team.status.in_(("forming", "active", "completed")))
@@ -235,23 +255,67 @@ def export_xlsx(db: Session, principal: Principal, phase_id: uuid.UUID) -> tuple
     ):
         for row in team_results(db, phase, team):
             scores = {str(c["id"]): c["score"] for c in row["components"]}
-            state = "Absent" if row["absent"] else "Rejected" if row["rejected"] else "Complete" if row["complete"] else "Awaiting marks"
-            page.append(
+            if row.get("on_leave"):
+                state = "On leave"
+            elif row["absent"]:
+                state = "Absent"
+            else:
+                state = "Rejected" if row["rejected"] else "Complete" if row["complete"] else "Awaiting marks"
+            words = {"present": "Present", "absent": "Absent", "leave": "On leave"}
+            attendance = words.get(seen.get(row["student_id"], "unmarked"), "Not marked")
+            rows.append(
                 [
+                    group_number(team.code),
                     team.code,
+                    panels.get(team.id, "No panel"),
                     row["roll_no"],
                     row["name"],
+                    attendance,
                     *(_cell(scores.get(str(c["id"]))) for c in rubric),
                     _cell(row["total"]) if row["complete"] else None,
                     _cell(row["max_marks"]),
                     state,
                 ]
             )
-    for index, width in enumerate((14, 18, 30, *(16 for _ in rubric), 10, 8, 16), start=1):
+    return {
+        "title": phase.name,
+        "subtitle": "Published results" if phase.state == "published" else "Not published: live marks, still changing",
+        "made": f"Exported {datetime.now(UTC).astimezone(IST).strftime('%d %b %Y %H:%M')} (India time) by {principal.name}",
+        "file": f"results-{phase.code}-{str(phase.id)[:8]}",
+        "parts": len(rubric),
+        "head": head,
+        "rows": rows,
+    }
+
+
+def export_xlsx(db: Session, principal: Principal, phase_id: uuid.UUID) -> tuple[str, bytes]:
+    """results_table as an Excel file."""
+    table = results_table(db, principal, phase_id)
+    workbook = Workbook()
+    page = workbook.active
+    page.title = "Results"
+    page.append([f"{table['title']} · {table['subtitle']}"])
+    page["A1"].font = Font(bold=True, size=13)
+    page.append([table["made"]])
+    page.append([])
+    page.append(table["head"])
+    for cell in page[4]:
+        cell.font = Font(bold=True)
+    for row in table["rows"]:
+        page.append(row)
+    page.freeze_panes = "A5"
+    for index, width in enumerate((8, 14, 26, 18, 30, 12, *(16 for _ in range(table["parts"])), 10, 8, 16), start=1):
         page.column_dimensions[page.cell(row=4, column=index).column_letter].width = width
     out = io.BytesIO()
     workbook.save(out)
-    return f"results-{phase.code}-{str(phase.id)[:8]}.xlsx", out.getvalue()
+    return f"{table['file']}.xlsx", out.getvalue()
+
+
+def group_number(code: str) -> int | None:
+    """The department's group number from the team code ("MJ26-IT-007" → 7): codes are numbered in the department's
+    group order, so this is the number judges and the department use."""
+    tail = code.rsplit("-", 1)[-1]
+    return int(tail) if tail.isdigit() else None
 
 
 def _cell(value: Any) -> float | None:
@@ -346,7 +410,8 @@ def _jsonable(value: Any) -> Any:
 
 
 def mine(db: Session, principal: Principal) -> dict[str, Any]:
-    """A student's published results: the latest version of each phase. Live marks are never read here."""
+    """A student's published results: the latest version of each phase that is published now. Reopening a phase hides its
+    results again until the next publish (the admin's lock). Live marks are never read here."""
     if principal.kind != "student":
         raise ApiError("Results pages for staff are per team.", 403, code="forbidden")
     latest = (
@@ -359,7 +424,7 @@ def mine(db: Session, principal: Principal) -> dict[str, Any]:
         select(PublishedResult, Phase.name, Phase.code)
         .join(latest, (latest.c.phase_id == PublishedResult.phase_id) & (latest.c.v == PublishedResult.version))
         .join(Phase, Phase.id == PublishedResult.phase_id)
-        .where(PublishedResult.student_id == principal.person_id)
+        .where(PublishedResult.student_id == principal.person_id, Phase.state == "published")
         .order_by(Phase.code)
     ).all()
     phases = [

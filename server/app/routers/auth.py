@@ -49,12 +49,13 @@ def google(
         "Too many sign-in attempts from this network. Please wait a few minutes and try again.",
     )
     try:
-        identity = auth.verify_google_credential(data.credential, settings)
+        identity = auth.verify_google_credential(data.credential, settings, allow_external=True)
         person = auth.find_person(db, identity.email)
     except auth.RefusedSignIn as refusal:
         auth.log_refused_sign_in(refusal)
         raise refusal.error from None
-    return complete_sign_in(db, person, settings, "google")
+    # The log says which way in: an outside account allowed by the server's settings is never mistaken for a KIET one.
+    return complete_sign_in(db, person, settings, "google_external" if auth.is_external(identity.email, settings) else "google")
 
 
 @router.post("/refresh")

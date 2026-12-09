@@ -20,7 +20,6 @@ TEAM_PATHS = [
     "/api/teams/{team}/outcomes",
     "/api/phases/{phase}/teams/{team}/sheet",
     "/api/phases/{phase}/teams/{team}/results",
-    "/api/phases/{phase}/teams/{team}/snapshots",
 ]
 
 

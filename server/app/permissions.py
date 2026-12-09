@@ -202,6 +202,8 @@ RULES: dict[str, dict[str, Reach]] = {
     # Assessment (Phase 4). Judges act on the teams of their panels (panel scope), external examiners on their assigned
     # teams, supervisors on their own teams; services/marking adds the phase-open gate (the database enforces it too).
     "assessment.plan": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
+    # Instructions and advised mark ranges for the people marking a phase (advice, never a limit).
+    "marking.guide": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
     "phase.publish": {"super_admin": EVERYWHERE},
     "attendance.mark": {
         "super_admin": EVERYWHERE,
@@ -233,13 +235,6 @@ RULES: dict[str, dict[str, Reach]] = {
         "mentor": SCOPE,
         "committee_member": SCOPE,
         "student": OWN,
-    },
-    "geocam.capture": {
-        "super_admin": EVERYWHERE,
-        "dept_admin": SCOPE,
-        "project_coordinator": SCOPE,
-        "judge": SCOPE,
-        "external_examiner": SCOPE,
     },
     # Rejecting a team's attempt at a phase (Phase 4 step 6), with a remark every member sees.
     # KPI dashboards (Phase 5): the University, a department, or a class coordinator's section.

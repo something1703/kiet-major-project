@@ -152,7 +152,15 @@ def _events(db: Session, department_id: int | None, today: date) -> list[dict[st
     for shift in range(-MONTHS_BACK, MONTHS_AHEAD + 1):
         m = _month(today, shift)
         seen = marked.get(m, Counter())
-        out.append({"month": m.isoformat()[:7], "events": counts.get(m, 0), "present": seen["present"], "absent": seen["absent"]})
+        out.append(
+            {
+                "month": m.isoformat()[:7],
+                "events": counts.get(m, 0),
+                "present": seen["present"],
+                "absent": seen["absent"],
+                "leave": seen["leave"],
+            }
+        )
     return out
 
 

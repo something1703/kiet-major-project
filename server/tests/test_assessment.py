@@ -93,7 +93,7 @@ def test_a_full_assessment_day(client, day, db):
             "team_id": team_id,
             "criterion_id": first["id"],
             "student_id": sheet["students"][0]["id"],
-            "value": "7",
+            "value": "11",
         },
         headers=bearer(judge),
     )
@@ -118,8 +118,8 @@ def test_a_full_assessment_day(client, day, db):
     mark_all(client, day["supervisor"], day, supervisor_sheet, lambda c: c["max_marks"])
     live = {r["name"]: r for r in client.get(f"/api/phases/{phase_id}/teams/{team_id}/results", headers=bearer(day["coordinator"])).json()}
     present = live[sheet["students"][1]["name"]]
-    # Presentation: two judges (5 and 4 of 6) average 4.5 on each of 5 criteria; supervisor full 20.
-    assert present["complete"] and Decimal(present["total"]) == Decimal("4.5") * 5 + 20
+    # Semester 5 (version 2): two judges (9 and 8 of 10) average 8.5 on each of 4 criteria; the guide's full 10.
+    assert present["complete"] and Decimal(present["total"]) == Decimal("8.5") * 4 + 10
     assert live[absent["name"]]["absent"] and live[absent["name"]]["total"] is None
     # Students see nothing until publishing.
     student = day["students"][0]
@@ -134,7 +134,7 @@ def test_a_full_assessment_day(client, day, db):
     marked = next(p for p in day["students"] if str(p.id) == sheet["students"][1]["id"])
     mine = client.get("/api/me/results", headers=bearer(marked)).json()
     phases = mine["phases"]
-    assert len(phases) == 1 and Decimal(phases[0]["total"]) == Decimal("42.50")
+    assert len(phases) == 1 and Decimal(phases[0]["total"]) == Decimal("44.00")
     assert phases[0]["breakdown"]["components"][0]["remarks"][0]["remark"] == "Clear problem, weak literature."
     # Semesters 6 and 7 are not published yet: no Phase I total.
     assert mine["totals"]["phase_one"]["total"] is None
@@ -165,35 +165,9 @@ def test_the_database_refuses_marks_out_of_range_or_outside_an_open_phase(client
     db.rollback()
 
 
-def test_a_phase_attempt_can_be_rejected_and_photos_are_flagged(client, day, db):
-    import io
-
-    from PIL import Image
-
+def test_a_phase_attempt_can_be_rejected(client, day):
     phase_id, team_id = day["phase"]["id"], day["team"]["id"]
     client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"]))
-    buffer = io.BytesIO()
-    Image.new("RGB", (64, 48), (200, 100, 50)).save(buffer, "JPEG")
-    form = {"phase_id": phase_id, "team_id": team_id, "accuracy_m": "250"}
-    shot = client.post(
-        "/api/snapshots", data=form, files={"photo": ("p.jpg", buffer.getvalue(), "image/jpeg")}, headers=bearer(day["judges"][0])
-    )
-    assert shot.status_code == 201, shot.text
-    assert shot.json()["flags"] == ["no_location"]
-    bogus = client.post(
-        "/api/snapshots", data=form, files={"photo": ("p.jpg", b"not an image", "image/jpeg")}, headers=bearer(day["judges"][0])
-    )
-    assert bogus.status_code == 422
-    assert (
-        client.post(
-            "/api/snapshots", data=form, files={"photo": ("p.jpg", buffer.getvalue(), "image/jpeg")}, headers=bearer(day["students"][0])
-        ).status_code
-        == 403
-    )
-    from app.services import geocam
-
-    geocam.stamp(db, {"snapshot_id": shot.json()["id"]})
-    db.commit()
     rejected = client.post(
         f"/api/phases/{phase_id}/teams/{team_id}/reject",
         json={"reason": "No working demonstration was shown."},
@@ -203,6 +177,16 @@ def test_a_phase_attempt_can_be_rejected_and_photos_are_flagged(client, day, db)
     live = client.get(f"/api/phases/{phase_id}/teams/{team_id}/results", headers=bearer(day["coordinator"])).json()
     assert live[0]["rejected"] == "No working demonstration was shown."
     assert client.get("/api/me/rejections", headers=bearer(day["students"][1])).json()[0]["label"] == day["phase"]["name"]
+
+
+def test_there_is_no_presentation_photo_to_upload(client, day):
+    """The department dropped the presentation photo (9 Dec 2026): neither the upload nor the listing exists."""
+    phase_id, team_id = day["phase"]["id"], day["team"]["id"]
+    client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"]))
+    form = {"phase_id": phase_id, "team_id": team_id}
+    upload = client.post("/api/snapshots", data=form, files={"photo": ("p.jpg", b"x", "image/jpeg")}, headers=bearer(day["judges"][0]))
+    assert upload.status_code in (404, 405)
+    assert client.get(f"/api/phases/{phase_id}/teams/{team_id}/snapshots", headers=bearer(day["judges"][0])).status_code in (404, 405)
 
 
 def test_semester_8_outcomes_count_the_best_one(client, day):
@@ -236,3 +220,19 @@ def test_semester_8_outcomes_count_the_best_one(client, day):
     ).json()
     assert Decimal(final["counted"]) == Decimal("45")
     assert claimed["can_claim"] and not client.get(f"/api/teams/{team_id}/outcomes", headers=bearer(day["supervisor"])).json()["can_claim"]
+
+
+def test_a_guide_finds_the_teams_to_mark_once_marking_opens(client, day):
+    phase_id, team_id = day["phase"]["id"], day["team"]["id"]
+    url = "/api/judge/guide-teams"
+    assert client.get(url, headers=bearer(day["supervisor"])).json() == []
+    assert client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"])).status_code == 200
+    (row,) = client.get(url, headers=bearer(day["supervisor"])).json()
+    assert row["team_id"] == team_id and row["phase_id"] == phase_id and not row["submitted"]
+    # A judge who does not guide the team gets nothing here; their teams are on the panel list.
+    assert client.get(url, headers=bearer(day["judges"][0])).json() == []
+    sheet = client.get(f"/api/phases/{phase_id}/teams/{team_id}/sheet", headers=bearer(day["supervisor"])).json()
+    mark_all(client, day["supervisor"], day, sheet, lambda c: c["max_marks"])
+    remark(client, day["supervisor"], day, sheet["components"][0]["id"])
+    assert client.post(f"/api/phases/{phase_id}/teams/{team_id}/submit", json={}, headers=bearer(day["supervisor"])).status_code == 200
+    assert client.get(url, headers=bearer(day["supervisor"])).json()[0]["submitted"]

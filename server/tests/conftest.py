@@ -19,6 +19,8 @@ APP_URL = make_url(OWNER_URL).set(username="kpp_app", password="kpp_app").render
 CONSOLE_RO_URL = make_url(OWNER_URL).set(username="kpp_console_ro", password="kpp_console_ro").render_as_string(hide_password=False)
 CONSOLE_RW_URL = make_url(OWNER_URL).set(username="kpp_console_rw", password="kpp_console_rw").render_as_string(hide_password=False)
 DEVELOPER_EMAIL = "console.developer@kiet.edu"
+# An account outside KIET's Workspace that the server lets sign in (EXTERNAL_SIGN_IN_EMAILS), as for the developers.
+EXTERNAL_EMAIL = "outside.developer@gmail.com"
 
 os.environ.update(
     ENVIRONMENT="development",
@@ -28,6 +30,7 @@ os.environ.update(
     DATABASE_URL_CONSOLE_RO=CONSOLE_RO_URL,
     DATABASE_URL_CONSOLE_RW=CONSOLE_RW_URL,
     DEVELOPER_EMAILS=DEVELOPER_EMAIL,
+    EXTERNAL_SIGN_IN_EMAILS=EXTERNAL_EMAIL,
     SESSION_SECRET="test-session-secret-that-is-long-enough-for-hs256",
     GOOGLE_CLIENT_IDS="test-client.apps.googleusercontent.com",
     DEV_SIGN_IN="false",

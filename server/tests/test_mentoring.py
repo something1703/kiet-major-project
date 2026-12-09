@@ -266,3 +266,34 @@ def test_the_staff_home_counts_what_waits(client, make, team):
     assert items["submissions"]["count"] == 1
     assert items["progress"]["count"] == 1  # no review yet
     assert client.get("/api/me/waiting", headers=bearer(students[0])).json() == []
+
+
+def test_a_synopsis_takes_pdf_or_word_and_tells_the_guide_coordinators_and_team(client, make, team, db):
+    from app.models import Notification
+
+    t, students = team["team"], team["students"]
+    slot = slot_for(make, team["run"], kind="synopsis", title="Synopsis")
+    listed = client.get(f"/api/teams/{t['id']}/submissions", headers=bearer(students[0])).json()
+    (shown,) = [s for p in listed["phases"] for s in p["slots"] if s["id"] == str(slot.id)]
+    assert shown["kind"] == "synopsis" and shown["allowed_types"] == ["pdf", "doc", "docx"]
+    # Photos of pages are refused; a real Word 97-2003 file is taken.
+    assert upload(client, students[0], slot, t["id"], content=b"\xff\xd8\xff\xe0 photo", name="synopsis.jpg").json()["code"] == "type"
+    assert upload(client, students[0], slot, t["id"], content=b"PK\x03\x04 not a doc", name="synopsis.doc").json()["code"] == "type"
+    doc = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 64
+    assert upload(client, students[0], slot, t["id"], content=doc, name="synopsis.doc").status_code == 201
+    db.expire_all()
+
+    def mine(person):
+        return select(Notification).where(Notification.person_id == person.id, Notification.kind == "submission.synopsis")
+
+    def titles(person):
+        return [n.title for n in db.scalars(mine(person))]
+
+    assert titles(team["supervisor"]) == [titles(team["coordinator"])[0]] and "uploaded its synopsis" in titles(team["supervisor"])[0]
+    assert titles(students[1]) == ["Your team's synopsis was uploaded"] and titles(students[0]) == [] and titles(students[3]) == []
+    # The guide's notice is emailed too.
+    assert all(n.email_job_id is not None for n in db.scalars(mine(team["supervisor"])))
+    # A second version says "changed".
+    assert upload(client, students[1], slot, t["id"]).status_code == 201
+    db.expire_all()
+    assert any("changed its synopsis" in title for title in titles(team["supervisor"]))

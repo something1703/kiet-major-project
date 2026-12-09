@@ -75,7 +75,10 @@ def test_assessors_take_attendance_and_marks_and_students_see_them_once_released
     team = form(client, coordinator, run, students[:2]).json()
     event, (judge, guest_judge) = marked_event(client, make, db, department, coordinator)
     url = f"/api/events/{event['id']}"
-    sheet = [{"person_id": str(s.id), "status": "present"} for s in students[:3]] + [{"person_id": str(students[3].id), "status": "absent"}]
+    sheet = [{"person_id": str(s.id), "status": "present"} for s in students[:2]] + [
+        {"person_id": str(students[2].id), "status": "leave"},
+        {"person_id": str(students[3].id), "status": "absent"},
+    ]
     early = client.post(f"{url}/attendance", json={"entries": sheet}, headers=bearer(judge))
     assert early.status_code == 409 and early.json()["code"] == "not_started"
     started(db, event["id"])
@@ -84,12 +87,15 @@ def test_assessors_take_attendance_and_marks_and_students_see_them_once_released
     assert client.post(f"{url}/attendance", json={"entries": sheet}, headers=bearer(students[0])).status_code in (403, 404)
     taken = client.post(f"{url}/attendance", json={"entries": sheet}, headers=bearer(judge))
     assert taken.status_code == 200, taken.text
-    assert taken.json()["attendance"] == {"present": 3, "absent": 1, "unmarked": 0}
+    assert taken.json()["attendance"] == {"present": 2, "absent": 1, "leave": 1, "unmarked": 0}
     roster = {row["id"]: row for row in taken.json()["students"]}
     assert roster[str(students[0].id)]["team"] == team["code"] and roster[str(students[3].id)]["attendance_by"] == judge.name
     # An absent student has no marks; a mark outside its criterion is refused.
     absent = mark(client, judge, event, students[3], {"Demo": 10})
     assert absent.status_code == 409 and absent.json()["code"] == "absent"
+    # A student on leave has no marks either, never a zero.
+    on_leave = mark(client, judge, event, students[2], {"Demo": 10})
+    assert on_leave.status_code == 409 and "on leave" in on_leave.json()["detail"]
     too_many = mark(client, judge, event, students[0], {"Demo": 31})
     assert too_many.status_code == 422
     assert mark(client, teacher, event, students[0], {"Demo": 20}).status_code == 403
@@ -110,6 +116,7 @@ def test_assessors_take_attendance_and_marks_and_students_see_them_once_released
     assert rows[str(students[0].id)]["total"] == "65.00" and rows[str(students[0].id)]["state"] == "complete"
     assert rows[str(students[1].id)]["total"] is None and rows[str(students[1].id)]["state"] == "not_marked"
     assert rows[str(students[3].id)]["state"] == "absent" and full["marked"] == 1
+    assert rows[str(students[2].id)]["state"] == "leave"
     # Nothing shows to students before release, and only managers release.
     before = client.get(url, headers=bearer(students[0])).json()
     assert before["my_result"] is None and before["my_attendance"] == "present"
@@ -125,6 +132,7 @@ def test_assessors_take_attendance_and_marks_and_students_see_them_once_released
     assert mine["remarks"] == [{"by": "Assessor 1", "text": "Clear problem statement."}]
     assert client.get(url, headers=bearer(students[1])).json()["my_result"]["state"] == "not_marked"
     assert client.get(url, headers=bearer(students[3])).json()["my_result"]["state"] == "absent"
+    assert client.get(url, headers=bearer(students[2])).json()["my_result"]["state"] == "leave"
     listed = client.get("/api/me/event-marks", headers=bearer(students[0])).json()
     assert [item["title"] for item in listed] == ["Mid-term review"]
     # After release a change needs a reason, which the log keeps.

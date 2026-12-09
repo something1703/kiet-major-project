@@ -35,7 +35,7 @@ from ..models import (
     TeamMember,
 )
 from ..permissions import Grant, Principal, Target
-from ..policy.marks import criterion_score, r2
+from ..policy.marks import ATTENDANCE_WORDS, NO_MARKS, criterion_score, r2
 from . import audit, events, notifications
 
 MAX_TOTAL = Decimal(1000)
@@ -268,14 +268,14 @@ def results(db: Session, event: Event) -> dict[uuid.UUID, dict[str, Any]]:
         scores = []
         for line in lines:
             given = marks.get((student_id, line.id), {})
-            score = criterion_score(list(given.values()), len(current), line.max_marks) if given and status != "absent" else None
+            score = criterion_score(list(given.values()), len(current), line.max_marks) if given and status not in NO_MARKS else None
             scores.append({"criterion_id": line.id, "title": line.title, "max_marks": line.max_marks, "marks": given, "score": score})
-        complete = bool(lines) and status != "absent" and all(s["score"] is not None for s in scores)
+        complete = bool(lines) and status not in NO_MARKS and all(s["score"] is not None for s in scores)
         out[student_id] = {
             "attendance": status,
             "criteria": scores,
             "total": r2(sum((s["score"] for s in scores), Decimal(0))) if complete else None,
-            "state": "absent" if status == "absent" else "complete" if complete else "not_marked",
+            "state": "leave" if status == "leave" else "absent" if status == "absent" else "complete" if complete else "not_marked",
         }
     return out
 
@@ -324,7 +324,7 @@ def roster(db: Session, principal: Principal, event_id: uuid.UUID) -> dict[str, 
             entry["total"] = result["total"]
             entry["scores"] = {str(s["criterion_id"]): s["score"] for s in result["criteria"]}
         rows.append(entry)
-    counts = {"present": 0, "absent": 0, "unmarked": 0}
+    counts = {"present": 0, "absent": 0, "leave": 0, "unmarked": 0}
     for entry in rows:
         counts[entry["attendance"] or "unmarked"] += 1
     return {
@@ -362,13 +362,17 @@ def set_attendance(
     absent_with_marks = set(
         db.scalars(
             select(EventMark.student_id).where(
-                EventMark.event_id == event.id, EventMark.student_id.in_([p for p, s in wanted.items() if s == "absent"])
+                EventMark.event_id == event.id, EventMark.student_id.in_([p for p, s in wanted.items() if s in NO_MARKS])
             )
         )
     )
     if absent_with_marks:
         names = db.scalars(select(Person.name).where(Person.id.in_(absent_with_marks)))
-        raise ApiError(f"Already marked, so not absent: {', '.join(names)}. An absent student has no marks.", 409, code="has_marks")
+        raise ApiError(
+            f"Already marked, so not absent or on leave: {', '.join(names)}. An absent student or one on leave has no marks.",
+            409,
+            code="has_marks",
+        )
     changes: dict[str, list[Any]] = {}
     now = datetime.now(UTC)
     for person_id, status in wanted.items():
@@ -418,8 +422,8 @@ def save_marks(
     if student_id not in events.students(db, event):
         raise ApiError("This student is not on this event's roster.", 422)
     status = db.scalar(select(EventAttendance.status).where(EventAttendance.event_id == event.id, EventAttendance.person_id == student_id))
-    if status == "absent":
-        raise ApiError("This student is marked absent, so has no marks. Mark them present first.", 409, code="absent")
+    if status in NO_MARKS:
+        raise ApiError(f"This student is marked {ATTENDANCE_WORDS[status]}, so has no marks. Mark them present first.", 409, code="absent")
     lines = {c.id: c for c in criteria(db, event.id)}
     existing = {
         m.criterion_id: m
@@ -506,7 +510,7 @@ def release(db: Session, principal: Principal, event_id: uuid.UUID) -> Event:
         student_link=f"/schedule/?event={event.id}",
         skip=principal.person_id,
     )
-    states = {state: sum(1 for r in computed.values() if r["state"] == state) for state in ("complete", "absent", "not_marked")}
+    states = {state: sum(1 for r in computed.values() if r["state"] == state) for state in ("complete", "absent", "leave", "not_marked")}
     audit.record(
         db,
         principal.audit_actor(grant),
@@ -579,11 +583,12 @@ def overview(db: Session, principal: Principal) -> list[dict[str, Any]]:
     out = []
     for event in rows:
         audience = events.students(db, event)
-        present = absent = 0
-        for status, n in db.execute(
-            select(EventAttendance.status, func.count()).where(EventAttendance.event_id == event.id).group_by(EventAttendance.status)
-        ):
-            present, absent = (n, absent) if status == "present" else (present, n)
+        seen = dict(
+            db.execute(
+                select(EventAttendance.status, func.count()).where(EventAttendance.event_id == event.id).group_by(EventAttendance.status)
+            ).all()
+        )
+        present, absent, leave = seen.get("present", 0), seen.get("absent", 0), seen.get("leave", 0)
         complete = None
         if event.max_marks is not None and event.status == "published":
             complete = sum(1 for r in results(db, event).values() if r["state"] == "complete")
@@ -598,6 +603,7 @@ def overview(db: Session, principal: Principal) -> list[dict[str, Any]]:
                 "students": len(audience),
                 "present": present,
                 "absent": absent,
+                "leave": leave,
                 "assessors": db.scalar(select(func.count()).select_from(EventAssessor).where(EventAssessor.event_id == event.id)),
                 "max_marks": event.max_marks,
                 "marked": complete,

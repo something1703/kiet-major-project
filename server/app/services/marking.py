@@ -37,6 +37,7 @@ from ..models import (
     TeamMentor,
 )
 from ..permissions import Grant, Principal, Target
+from ..policy.marks import ATTENDANCE_WORDS, NO_MARKS
 from . import assessment, audit
 
 KIND_ACTION = {"panel": "marks.panel", "external": "marks.panel", "supervisor": "marks.supervisor"}
@@ -99,6 +100,33 @@ def load(db: Session, phase_id: uuid.UUID, team_id: uuid.UUID) -> tuple[Phase, T
     return phase, team
 
 
+def judge_deadline(db: Session, phase: Phase, team: Team, person_id: uuid.UUID) -> datetime | None:
+    """When this judge's marking time for the team ends: the later of their panel's closing time and any extra time given
+    to them (migration 0019). None: no limit beyond the phase being open."""
+    row = db.execute(
+        select(Panel.marks_close_at, PanelJudge.marks_until)
+        .join(PanelJudge, PanelJudge.panel_id == Panel.id)
+        .join(PanelSlot, PanelSlot.panel_id == Panel.id)
+        .where(Panel.phase_id == phase.id, PanelSlot.team_id == team.id, PanelJudge.person_id == person_id)
+    ).first()
+    times = [t for t in (row or ()) if t is not None]
+    return max(times) if times else None
+
+
+def _within_time(db: Session, grant: Grant | None, phase: Phase, team: Team, person_id: uuid.UUID) -> None:
+    """A judge changes nothing after their marking time; staff who correct marks are not judges and are not limited."""
+    if grant is None or grant.role != "judge":
+        return
+    deadline = judge_deadline(db, phase, team, person_id)
+    if deadline is not None and datetime.now(UTC) > deadline:
+        raise ApiError(
+            f"Your marking time for this panel ended at {deadline.astimezone(assessment.IST):%-I:%M %p on %-d %b}. "
+            "Ask the project coordinator if you need more time.",
+            409,
+            code="marking_time_over",
+        )
+
+
 def _students(db: Session, team: Team) -> list[Person]:
     return list(
         db.scalars(
@@ -116,14 +144,14 @@ def _students(db: Session, team: Team) -> list[Person]:
 def my_panels(db: Session, principal: Principal) -> list[dict[str, Any]]:
     """Panels the reader judges in open or closed phases, with their teams in slot order and how far marking is."""
     rows = db.execute(
-        select(Panel, Phase)
+        select(Panel, Phase, PanelJudge.marks_until)
         .join(PanelJudge, PanelJudge.panel_id == Panel.id)
         .join(Phase, Phase.id == Panel.phase_id)
         .where(PanelJudge.person_id == principal.person_id, Phase.state.in_(("open", "closed")))
         .order_by(Panel.starts_at.nulls_last(), Panel.name)
     ).all()
     out = []
-    for panel, phase in rows:
+    for panel, phase, extra in rows:
         slots = db.execute(
             select(Team, PanelSlot.starts_at)
             .join(PanelSlot, PanelSlot.team_id == Team.id)
@@ -148,6 +176,10 @@ def my_panels(db: Session, principal: Principal) -> list[dict[str, Any]]:
                 "phase_id": phase.id,
                 "phase": phase.name,
                 "state": phase.state,
+                "marking_note": phase.marking_note,
+                "panel_note": panel.marking_note,
+                # The judge's own marking deadline: the panel's closing time or their extra time, whichever is later.
+                "marks_until": max((t for t in (panel.marks_close_at, extra) if t is not None), default=None),
                 "teams": [
                     {
                         "team_id": team.id,
@@ -159,6 +191,48 @@ def my_panels(db: Session, principal: Principal) -> list[dict[str, Any]]:
                     }
                     for team, starts in slots
                 ],
+            }
+        )
+    return out
+
+
+def my_guide_teams(db: Session, principal: Principal) -> list[dict[str, Any]]:
+    """Teams the reader supervises in phases open for marking whose rubric has a supervisor part: the guide's way in to
+    their marking (the Judging page and the marking banner). Only teams the supervisor-marks rule lets them mark."""
+    rows = db.execute(
+        select(Team, Phase)
+        .join(TeamMentor, TeamMentor.team_id == Team.id)
+        .join(Phase, Phase.programme_run_id == Team.programme_run_id)
+        .where(
+            TeamMentor.person_id == principal.person_id,
+            TeamMentor.kind == "supervisor",
+            TeamMentor.to_at.is_(None),
+            Phase.state == "open",
+            exists().where(Component.phase_id == Phase.id, Component.assessor_kind == "supervisor"),
+        )
+        .order_by(Phase.code, Team.code)
+    ).all()
+    submitted = {
+        (phase_id, team_id)
+        for phase_id, team_id in db.execute(
+            select(AssessorSheet.phase_id, AssessorSheet.team_id).where(
+                AssessorSheet.assessor_id == principal.person_id, AssessorSheet.submitted_at.is_not(None)
+            )
+        )
+    }
+    out: list[dict[str, Any]] = []
+    for team, phase in rows:
+        if permissions.granting(principal, "marks.supervisor", marking_target(db, phase, team)) is None:
+            continue
+        out.append(
+            {
+                "phase_id": phase.id,
+                "phase": phase.name,
+                "marking_note": phase.marking_note,
+                "team_id": team.id,
+                "code": team.code,
+                "title": team.title,
+                "submitted": (phase.id, team.id) in submitted,
             }
         )
     return out
@@ -195,8 +269,16 @@ def sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.
         a.person_id: a.status for a in db.scalars(select(Attendance).where(Attendance.phase_id == phase.id, Attendance.team_id == team.id))
     }
     own_sheet = db.get(AssessorSheet, (phase.id, team.id, principal.person_id))
+    # The team's panel's own instructions, for its judges (supervisors see only the phase's instructions for everyone).
+    panel_note = db.scalar(
+        select(Panel.marking_note)
+        .join(PanelSlot, PanelSlot.panel_id == Panel.id)
+        .join(PanelJudge, PanelJudge.panel_id == Panel.id)
+        .where(Panel.phase_id == phase.id, PanelSlot.team_id == team.id, PanelJudge.person_id == principal.person_id)
+    )
     return {
-        "phase": {"id": phase.id, "code": phase.code, "name": phase.name, "state": phase.state},
+        "phase": {"id": phase.id, "code": phase.code, "name": phase.name, "state": phase.state, "marking_note": phase.marking_note},
+        "panel_note": panel_note,
         "team": {"id": team.id, "code": team.code, "title": team.title, "programme": team.programme},
         "components": rubric,
         "students": [{"id": s.id, "name": s.name, "roll_no": s.roll_no, "attendance": attendance.get(s.id, "unmarked")} for s in students],
@@ -207,6 +289,7 @@ def sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.
         "submitted_at": own_sheet.submitted_at if own_sheet else None,
         "demo_shown": own_sheet.demo_shown if own_sheet else None,
         "can_attendance": permissions.can(principal, "attendance.mark", marking_target(db, phase, team)),
+        "marks_until": judge_deadline(db, phase, team, principal.person_id),
     }
 
 
@@ -242,11 +325,12 @@ def put_mark(
     grant = may_mark(db, principal, phase, team, component)
     if grant is None:
         raise ApiError("You don't mark this part for this team.", 403, code="forbidden")
+    _within_time(db, grant, phase, team, principal.person_id)
     if student_id not in {s.id for s in _students(db, team)}:
         raise ApiError("This student is not in the team.", 422)
-    absent = db.scalar(select(Attendance.status).where(Attendance.phase_id == phase.id, Attendance.person_id == student_id)) == "absent"
-    if absent and value is not None:
-        raise ApiError("This student is marked absent. Mark them present first.", 409, code="absent")
+    status = db.scalar(select(Attendance.status).where(Attendance.phase_id == phase.id, Attendance.person_id == student_id))
+    if status in NO_MARKS and value is not None:
+        raise ApiError(f"This student is marked {ATTENDANCE_WORDS[status]}. Mark them present first.", 409, code="absent")
     if value is not None and (value < 0 or value > criterion.max_marks):
         raise ApiError(f"Enter a mark from 0 to {criterion.max_marks}.", 422)
     _override(db, principal, phase, reason)
@@ -330,6 +414,7 @@ def put_attendance(db: Session, principal: Principal, phase_id: uuid.UUID, team_
     grant = permissions.require(principal, "attendance.mark", marking_target(db, phase, team), entity=str(team.id))
     if phase.state != "open":
         raise ApiError("Attendance is taken while the phase is open.", 409, code="phase_not_open")
+    _within_time(db, grant, phase, team, principal.person_id)
     if student_id not in {s.id for s in _students(db, team)}:
         raise ApiError("This student is not in the team.", 422)
     row = db.get(Attendance, (phase.id, student_id), with_for_update=True)
@@ -369,6 +454,7 @@ def put_remark(
     grant = may_mark(db, principal, phase, team, component)
     if grant is None:
         raise ApiError("You don't mark this part for this team.", 403, code="forbidden")
+    _within_time(db, grant, phase, team, principal.person_id)
     row = db.scalar(
         select(AssessorRemark).where(
             AssessorRemark.component_id == component.id,
@@ -411,7 +497,7 @@ def submit_sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id
     (Mini: a live demo, or a remark saying why not). Later changes need a reason."""
     data = sheet(db, principal, phase_id, team_id)
     phase, team = load(db, phase_id, team_id)
-    present = [s for s in data["students"] if s["attendance"] != "absent"]
+    present = [s for s in data["students"] if s["attendance"] not in NO_MARKS]
     given = {(m["criterion_id"], m["student_id"]) for m in data["marks"]}
     missing = [
         f"{s['name']}: {k['title']}" for c in data["components"] for k in c["criteria"] for s in present if (k["id"], s["id"]) not in given
@@ -441,7 +527,8 @@ def submit_sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id
         after={
             "phase": phase.code,
             "students_marked": len(present),
-            "absent": len(data["students"]) - len(present),
+            "absent": sum(1 for s in data["students"] if s["attendance"] == "absent"),
+            "on_leave": sum(1 for s in data["students"] if s["attendance"] == "leave"),
             "demo_shown": demo_shown,
         },
         team_id=team.id,
@@ -449,3 +536,124 @@ def submit_sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id
     )
     db.commit()
     return sheet(db, principal, phase_id, team_id)
+
+
+# ---------- Corrections by a super admin ----------
+
+
+def _correction_grant(db: Session, principal: Principal, phase: Phase, team: Team) -> Grant:
+    return permissions.require(principal, "marks.revise_other", marking_target(db, phase, team), entity=str(team.id))
+
+
+def all_marks(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.UUID) -> dict[str, Any]:
+    """Every assessor's marks for the team, with who gave them and each earlier value: what a super admin needs to see
+    before correcting one."""
+    phase, team = load(db, phase_id, team_id)
+    _correction_grant(db, principal, phase, team)
+    rubric = assessment.rubric(db, phase.id)
+    criteria = {k["id"]: k for c in rubric for k in c["criteria"]}
+    marks = list(db.scalars(select(Mark).where(Mark.team_id == team.id, Mark.criterion_id.in_(list(criteria)))))
+    revisions = list(
+        db.scalars(select(MarkRevision).where(MarkRevision.mark_id.in_([m.id for m in marks])).order_by(MarkRevision.changed_at))
+    )
+    names = {
+        p.id: p.name
+        for p in db.scalars(
+            select(Person).where(Person.id.in_({m.assessor_id for m in marks} | {r.changed_by for r in revisions if r.changed_by}))
+        )
+    }
+    sheets = {
+        s.assessor_id: s.submitted_at
+        for s in db.scalars(select(AssessorSheet).where(AssessorSheet.phase_id == phase.id, AssessorSheet.team_id == team.id))
+    }
+    return {
+        "phase": {"id": phase.id, "code": phase.code, "name": phase.name, "state": phase.state},
+        "team": {"id": team.id, "code": team.code, "title": team.title},
+        "components": rubric,
+        "students": [{"id": s.id, "name": s.name, "roll_no": s.roll_no} for s in _students(db, team)],
+        "assessors": [
+            {"id": a, "name": names.get(a, ""), "submitted_at": sheets.get(a)} for a in sorted({m.assessor_id for m in marks}, key=str)
+        ],
+        "marks": [
+            {
+                "id": m.id,
+                "criterion_id": m.criterion_id,
+                "student_id": m.student_id,
+                "assessor_id": m.assessor_id,
+                "value": m.value,
+                "version": m.version,
+                "history": [
+                    {"old": r.old_value, "new": r.new_value, "reason": r.reason, "by": names.get(r.changed_by, ""), "at": r.changed_at}
+                    for r in revisions
+                    if r.mark_id == m.id
+                ],
+            }
+            for m in marks
+        ],
+    }
+
+
+def correct_mark(
+    db: Session,
+    principal: Principal,
+    *,
+    phase_id: uuid.UUID,
+    team_id: uuid.UUID,
+    criterion_id: uuid.UUID,
+    student_id: uuid.UUID,
+    assessor_id: uuid.UUID,
+    value: Decimal,
+    reason: str,
+) -> dict[str, Any]:
+    """A super admin changes a mark another assessor gave, at any time once marking has started, with a reason. After
+    results are published the change is in live results at once; students see it when the phase is published again.
+    Only marks that exist: nobody enters a mark on an assessor's behalf (CLAUDE.md: marks are real). The old value, the
+    reason and who changed it are kept as a revision and in the activity log."""
+    phase, team = load(db, phase_id, team_id)
+    grant = _correction_grant(db, principal, phase, team)
+    if phase.state == "draft":
+        raise ApiError("Marking has not started for this phase.", 409, code="phase_not_open")
+    mark = db.scalar(
+        select(Mark)
+        .where(Mark.criterion_id == criterion_id, Mark.student_id == student_id, Mark.assessor_id == assessor_id, Mark.team_id == team.id)
+        .with_for_update()
+    )
+    if mark is None:
+        raise ApiError("This assessor has no mark here to correct. Marks are entered only by the assessor.", 404)
+    criterion = db.get(Criterion, criterion_id)
+    if value < 0 or value > criterion.max_marks:
+        raise ApiError(f"Enter a mark from 0 to {criterion.max_marks}.", 422)
+    status = db.scalar(select(Attendance.status).where(Attendance.phase_id == phase.id, Attendance.person_id == student_id))
+    if status in NO_MARKS:
+        raise ApiError(f"This student is marked {ATTENDANCE_WORDS[status]}, so they have no mark.", 409, code="absent")
+    if mark.value == value:
+        raise ApiError("That is already the mark.", 422)
+    if phase.state != "open":
+        db.execute(text("SELECT set_config('kpp.mark_override', :reason, true)"), {"reason": reason[:200]})
+    old = mark.value
+    db.add(MarkRevision(id=uuid7(), mark_id=mark.id, old_value=old, new_value=value, reason=reason, changed_by=principal.person_id))
+    mark.value, mark.version = value, mark.version + 1
+    db.flush()
+    # Published results are a frozen copy: say so, so the admin publishes again for students to see the change.
+    result = {"id": mark.id, "value": mark.value, "version": mark.version, "publish_again": phase.state == "published"}
+    assessor = db.get(Person, assessor_id)
+    audit.record(
+        db,
+        principal.audit_actor(grant),
+        "marks.correct",
+        "mark",
+        mark.id,
+        before={"value": old},
+        after={
+            "value": value,
+            "assessor": assessor.name if assessor else str(assessor_id),
+            "criterion": criterion.title,
+            "student_id": student_id,
+            "phase": phase.code,
+        },
+        reason=reason,
+        team_id=team.id,
+        department_id=team.department_id,
+    )
+    db.commit()
+    return result

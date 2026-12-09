@@ -36,6 +36,11 @@ class Settings(BaseSettings):
     google_client_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
     # ID tokens must carry this "hd" claim, which proves the account belongs to KIET's Google Workspace.
     kiet_google_domain: str = "kiet.edu"
+    # Exact Google accounts outside KIET's Workspace that may sign in anyway: the development team named in the IT
+    # department's authorization of 8 December 2026 (Developer Administrators). Like DEVELOPER_EMAILS, the list lives
+    # here, never in the database. Each must still be a person in the portal with roles given through `kpp admin add`
+    # (logged); nobody is created at sign-in, and these accounts can never self-register.
+    external_sign_in_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
     public_url: str = "https://projects.kiet.edu"
     # Session lengths (architecture §2): students mostly on their own phones, staff on shared lab and office machines.
     # Both are refreshed on use (POST /api/auth/refresh).
@@ -56,6 +61,10 @@ class Settings(BaseSettings):
 
     # Developers reach the developer console. This list lives here, never in the database.
     developer_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    # In production the console also wants Cloudflare Access in front (its verified email header must match). Set to
+    # false only while the site is not behind Cloudflare (AWS without it): then a developer's own sign-in is the check.
+    # Everything done in the console is in the activity log either way.
+    console_requires_cloudflare_access: bool = True
 
     # Used for a room without its own geofence (open question C15: one campus geofence, radius 500 m).
     geofence_default_lat: float | None = None
@@ -74,15 +83,15 @@ class Settings(BaseSettings):
     # API share one hostname, so there is no CORS at all (architecture §1).
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
-    @field_validator("google_client_ids", "developer_emails", "cors_origins", "alert_emails", mode="before")
+    @field_validator("google_client_ids", "developer_emails", "cors_origins", "alert_emails", "external_sign_in_emails", mode="before")
     @classmethod
     def split_lists(cls, value: object) -> object:
         return _split(value)
 
-    @field_validator("developer_emails")
+    @field_validator("developer_emails", "external_sign_in_emails")
     @classmethod
     def lower_emails(cls, value: list[str]) -> list[str]:
-        return [email.lower() for email in value]
+        return [email.strip().lower() for email in value]
 
     @model_validator(mode="after")
     def check_safe(self) -> "Settings":

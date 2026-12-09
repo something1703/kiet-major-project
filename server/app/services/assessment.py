@@ -96,6 +96,8 @@ def rubric(db: Session, phase_id: uuid.UUID) -> list[dict[str, Any]]:
                     "id": criterion.id,
                     "title": criterion.title,
                     "max_marks": criterion.max_marks,
+                    "advised_min": criterion.advised_min,
+                    "advised_max": criterion.advised_max,
                     "bands": [
                         {"level": b.level, "min": b.min, "max": b.max}
                         for b in sorted((b for b in bands if b.criterion_id == criterion.id), key=lambda b: order[b.level])
@@ -345,6 +347,176 @@ def add_judge(db: Session, principal: Principal, panel_id: uuid.UUID, person_id:
     return panel
 
 
+def _when(at: datetime | None) -> str | None:
+    return at.astimezone(IST).strftime("%d %b %Y %I:%M %p") if at else None
+
+
+def set_marking_time(db: Session, principal: Principal, panel_id: uuid.UUID, closes_at: datetime | None, reason: str) -> Panel:
+    """Until when the panel's judges may mark (None: while the phase is open). Judges with extra time keep it."""
+    panel = db.get(Panel, panel_id, with_for_update=True)
+    if panel is None:
+        raise ApiError("This panel was not found.", 404)
+    grant, department = _plan_grant(db, principal, _phase(db, panel.phase_id))
+    if panel.marks_close_at == closes_at:
+        raise ApiError("That is already the panel's marking time.", 422)
+    before = panel.marks_close_at
+    panel.marks_close_at = closes_at
+    db.flush()
+    audit.record(
+        db,
+        principal.audit_actor(grant),
+        "panel.marking_time",
+        "panel",
+        panel.id,
+        before={"marks_close_at": _when(before)},
+        after={"panel": panel.name, "marks_close_at": _when(closes_at)},
+        reason=reason,
+        department_id=department,
+    )
+    db.commit()
+    return panel
+
+
+def set_judge_time(
+    db: Session, principal: Principal, panel_id: uuid.UUID, person_id: uuid.UUID, until: datetime | None, reason: str
+) -> Panel:
+    """More marking time for one judge of the panel (None takes the extra time away). The judge is told."""
+    panel = db.get(Panel, panel_id)
+    judge = db.get(PanelJudge, (panel_id, person_id), with_for_update=True) if panel else None
+    if judge is None:
+        raise ApiError("This judge is not on the panel.", 404)
+    phase = _phase(db, panel.phase_id)
+    grant, department = _plan_grant(db, principal, phase)
+    if judge.marks_until == until:
+        raise ApiError("That is already this judge's marking time.", 422)
+    before = judge.marks_until
+    judge.marks_until = until
+    db.flush()
+    person = db.get(Person, person_id)
+    if until is not None:
+        notifications.notify(
+            db,
+            [person_id],
+            kind="panel.marking_time",
+            key=f"panel.marking_time:{panel.id}:{person_id}:{until.isoformat()}",
+            title=f"You can mark {panel.name} until {until.astimezone(IST):%-I:%M %p on %-d %b}",
+            body=f"{phase.name}: your teams are on your judge home.",
+            staff_link="/staff/judge/",
+        )
+    audit.record(
+        db,
+        principal.audit_actor(grant),
+        "panel.judge_time",
+        "panel",
+        panel.id,
+        before={"marks_until": _when(before)},
+        after={"panel": panel.name, "judge": person.name if person else str(person_id), "marks_until": _when(until)},
+        reason=reason,
+        department_id=department,
+    )
+    db.commit()
+    return panel
+
+
+def set_guidance(db: Session, principal: Principal, phase_id: uuid.UUID, note: str | None, ranges: list[dict[str, Any]]) -> None:
+    """The department's instructions to everyone marking the phase, and an advised range per part (applied to each of
+    its criteria, never above a criterion's maximum). Advice only: marks outside it are still accepted. Every judge of the
+    phase's panels is told when it changes."""
+    phase = _phase(db, phase_id, lock=True)
+    target, department = phase_target(db, phase)
+    grant = permissions.require(principal, "marking.guide", target, entity=str(phase.id))
+    components = {c.id: c for c in db.scalars(select(Component).where(Component.phase_id == phase.id))}
+    note = (note or "").strip() or None
+    before: dict[str, Any] = {"note": phase.marking_note, "ranges": {}}
+    after: dict[str, Any] = {"note": note, "ranges": {}}
+    phase.marking_note = note
+    for item in ranges:
+        component = components.get(item["component_id"])
+        if component is None:
+            raise ApiError("That part is not in this phase's rubric.", 422)
+        low, high = item.get("min"), item.get("max")
+        if low is not None and high is not None and low > high:
+            raise ApiError(f"{component.name}: the lowest advised mark is above the highest.", 422)
+        for criterion in db.scalars(select(Criterion).where(Criterion.component_id == component.id)):
+            if (low is not None and low > criterion.max_marks) or (high is not None and high > criterion.max_marks):
+                raise ApiError(f"{criterion.title} is out of {criterion.max_marks:g}: advise marks within that.", 422)
+            before["ranges"][criterion.title] = [criterion.advised_min, criterion.advised_max]
+            criterion.advised_min, criterion.advised_max = low, high
+            after["ranges"][criterion.title] = [low, high]
+    if before == after:
+        raise ApiError("Nothing has changed.", 422)
+    db.flush()
+    # Everyone who marks the phase: its panels' judges and the supervisors of its teams.
+    judges = set(db.scalars(select(PanelJudge.person_id).join(Panel, Panel.id == PanelJudge.panel_id).where(Panel.phase_id == phase.id)))
+    supervisors = set(
+        db.scalars(
+            select(TeamMentor.person_id)
+            .join(Team, Team.id == TeamMentor.team_id)
+            .where(Team.programme_run_id == phase.programme_run_id, Team.status.in_(("forming", "active")), TeamMentor.to_at.is_(None))
+        )
+    )
+    if judges | supervisors:
+        notifications.notify(
+            db,
+            sorted(judges | supervisors),
+            kind="phase.marking_guidance",
+            key=f"phase.marking_guidance:{phase.id}:{datetime.now(UTC).isoformat()}",
+            title=f"Marking instructions for {phase.name}",
+            body=(note or "The advised marks have changed.")[:300],
+            staff_link="/staff/judge/",
+        )
+    audit.record(
+        db,
+        principal.audit_actor(grant),
+        "phase.marking_guidance",
+        "phase",
+        phase.id,
+        before=before,
+        after=after,
+        department_id=department,
+    )
+    db.commit()
+
+
+def set_panel_note(db: Session, principal: Principal, panel_id: uuid.UUID, note: str | None) -> Panel:
+    """Instructions for one panel's judges only (None or blank removes them). The panel's judges are told."""
+    panel = db.get(Panel, panel_id, with_for_update=True)
+    if panel is None:
+        raise ApiError("This panel was not found.", 404)
+    phase = _phase(db, panel.phase_id)
+    target, department = phase_target(db, phase)
+    grant = permissions.require(principal, "marking.guide", target, entity=str(panel.id))
+    note = (note or "").strip() or None
+    if note == panel.marking_note:
+        raise ApiError("Nothing has changed.", 422)
+    before = panel.marking_note
+    panel.marking_note = note
+    db.flush()
+    judges = list(db.scalars(select(PanelJudge.person_id).where(PanelJudge.panel_id == panel.id)))
+    if note and judges:
+        notifications.notify(
+            db,
+            judges,
+            kind="panel.marking_guidance",
+            key=f"panel.marking_guidance:{panel.id}:{datetime.now(UTC).isoformat()}",
+            title=f"Marking instructions for {panel.name}",
+            body=note[:300],
+            staff_link="/staff/judge/",
+        )
+    audit.record(
+        db,
+        principal.audit_actor(grant),
+        "panel.marking_guidance",
+        "panel",
+        panel.id,
+        before={"note": before},
+        after={"panel": panel.name, "note": note},
+        department_id=department,
+    )
+    db.commit()
+    return panel
+
+
 def remove_judge(db: Session, principal: Principal, panel_id: uuid.UUID, person_id: uuid.UUID, reason: str) -> Panel:
     panel = db.get(Panel, panel_id)
     judge = db.get(PanelJudge, (panel_id, person_id)) if panel else None
@@ -564,7 +736,7 @@ def plan(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str, An
     panels = list(db.scalars(select(Panel).where(Panel.phase_id == phase.id).order_by(Panel.name)))
     rooms_by_id = {r.id: r for r in db.scalars(select(Room).where(Room.id.in_({p.room_id for p in panels if p.room_id})))}
     judges = db.execute(
-        select(PanelJudge.panel_id, Person.id, Person.name, PanelJudge.is_chair)
+        select(PanelJudge.panel_id, Person.id, Person.name, PanelJudge.is_chair, PanelJudge.marks_until)
         .join(Person, Person.id == PanelJudge.person_id)
         .where(PanelJudge.panel_id.in_([p.id for p in panels]))
     ).all()
@@ -583,21 +755,24 @@ def plan(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str, An
     )
     conflicts = []
     for panel in panels:
-        for _, judge_id, judge_name, _ in (j for j in judges if j[0] == panel.id):
+        for _, judge_id, judge_name, *_ in (j for j in judges if j[0] == panel.id):
             for _, team_id, code, _, _ in (s for s in slots if s[0] == panel.id):
                 if (judge_id, team_id) in supervises:
                     conflicts.append(f"{judge_name} mentors {code} on {panel.name}: their panel marks for it are left out.")
     return {
-        "phase": {"id": phase.id, "code": phase.code, "name": phase.name, "state": phase.state},
+        "phase": {"id": phase.id, "code": phase.code, "name": phase.name, "state": phase.state, "marking_note": phase.marking_note},
         "rubric": rubric(db, phase.id),
         "locked": has_marks(db, phase.id),
+        "can_guide": permissions.can(principal, "marking.guide", target),
         "panels": [
             {
                 "id": p.id,
                 "name": p.name,
                 "room": f"{rooms_by_id[p.room_id].building} {rooms_by_id[p.room_id].name}" if p.room_id in rooms_by_id else None,
                 "starts_at": p.starts_at,
-                "judges": [{"id": j[1], "name": j[2], "is_chair": j[3]} for j in judges if j[0] == p.id],
+                "marks_close_at": p.marks_close_at,
+                "marking_note": p.marking_note,
+                "judges": [{"id": j[1], "name": j[2], "is_chair": j[3], "marks_until": j[4]} for j in judges if j[0] == p.id],
                 "slots": [{"team_id": s[1], "code": s[2], "title": s[3], "starts_at": s[4]} for s in slots if s[0] == p.id],
             }
             for p in panels

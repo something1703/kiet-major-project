@@ -73,6 +73,9 @@ class Criterion(Base):
     title: Mapped[str] = mapped_column(Text)
     description: Mapped[str | None] = mapped_column(Text)
     max_marks: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    # Advised range (0020): advice to the people marking, never enforced; a mark outside it is accepted with a warning.
+    advised_min: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    advised_max: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     sort: Mapped[int] = mapped_column(SmallInteger, server_default=text("0"))
     # Marks per student (C2: every criterion per student by default).
     per_student: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
@@ -148,6 +151,10 @@ class Panel(Base):
     room_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("room.id"))
     name: Mapped[str] = mapped_column(Text)
     starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Instructions for this panel's judges only (0020), on top of the phase's instructions for everyone.
+    marking_note: Mapped[str | None] = mapped_column(Text)
+    # Judges mark until this time (migration 0019); None: while the phase is open.
+    marks_close_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
 
@@ -161,6 +168,8 @@ class PanelJudge(Base):
     person_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("person.id"), primary_key=True)
     is_chair: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     role_assignment_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("role_assignment.id"))
+    # More time for this judge than the panel's closing time (migration 0019).
+    marks_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class PanelSlot(Base):
@@ -178,10 +187,10 @@ class PanelSlot(Base):
 
 
 class Attendance(Base):
-    """Three-state, as at InnoTech26: present, absent, or not yet marked."""
+    """Present, absent, on leave, or not yet marked. Absent and on leave both mean no marks."""
 
     __tablename__ = "attendance"
-    __table_args__ = (one_of("status", ("present", "absent", "unmarked")),)
+    __table_args__ = (one_of("status", ("present", "absent", "leave", "unmarked")),)
 
     phase_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("phase.id"), primary_key=True)
     person_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("person.id"), primary_key=True)

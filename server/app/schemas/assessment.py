@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import Field
+from pydantic import AwareDatetime, Field
 
 from . import Input
 
@@ -41,6 +41,51 @@ class JudgeInput(Input):
     is_chair: bool = False
 
 
+class PanelTimeInput(Input):
+    # None: judges mark while the phase is open. A time without a time zone is refused (it would be read as UTC).
+    closes_at: AwareDatetime | None
+    reason: str = Field(min_length=10, max_length=2000)
+
+
+class JudgeTimeInput(Input):
+    # None takes the judge's extra time away.
+    until: AwareDatetime | None
+    reason: str = Field(min_length=10, max_length=2000)
+
+
+class MarkCorrectionInput(Input):
+    """A super admin corrects another assessor's mark: always with a reason, kept as a revision."""
+
+    phase_id: uuid.UUID
+    team_id: uuid.UUID
+    criterion_id: uuid.UUID
+    student_id: uuid.UUID
+    assessor_id: uuid.UUID
+    value: Decimal = Field(ge=0, le=200, decimal_places=2)
+    reason: str = Field(min_length=10, max_length=2000)
+
+
+class GuidanceRange(Input):
+    """An advised lowest and highest mark for each criterion of one part (None: no advice for that end)."""
+
+    component_id: uuid.UUID
+    min: Decimal | None = Field(default=None, ge=0, le=200, decimal_places=2)
+    max: Decimal | None = Field(default=None, ge=0, le=200, decimal_places=2)
+
+
+class MarkingGuidanceInput(Input):
+    """Instructions to everyone marking a phase, and advised ranges per part. Advice only, never a limit."""
+
+    note: str | None = Field(default=None, max_length=4000)
+    ranges: list[GuidanceRange] = Field(default_factory=list, max_length=20)
+
+
+class PanelNoteInput(Input):
+    """Instructions for one panel's judges only; empty removes them."""
+
+    note: str | None = Field(default=None, max_length=4000)
+
+
 class ReasonInput(Input):
     reason: str = Field(min_length=10, max_length=2000)
 
@@ -69,7 +114,7 @@ class AttendanceInput(Input):
     phase_id: uuid.UUID
     team_id: uuid.UUID
     student_id: uuid.UUID
-    status: Literal["present", "absent", "unmarked"]
+    status: Literal["present", "absent", "leave", "unmarked"]
 
 
 class RemarkInput(Input):

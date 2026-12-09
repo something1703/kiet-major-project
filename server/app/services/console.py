@@ -47,7 +47,11 @@ def check_access(person: Person, settings: Settings, access_email: str | None) -
     """Developers only; in production the Cloudflare Access email must be the same person."""
     if not is_developer(person, settings):
         raise ApiError("The developer console is for the portal's developers.", 403, code="forbidden")
-    if settings.environment == "production" and (access_email or "").lower() != str(person.email).lower():
+    if (
+        settings.environment == "production"
+        and settings.console_requires_cloudflare_access
+        and (access_email or "").lower() != str(person.email).lower()
+    ):
         raise ApiError("Open the console through projects-dev.kiet.edu (Cloudflare Access).", 403, code="access")
 
 

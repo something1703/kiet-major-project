@@ -1,24 +1,27 @@
 """Assessment (Phase 4): rubric and phase state, rooms and panels, marking, results and publishing."""
 
 import uuid
-from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Form, Response, UploadFile
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
 from ..auth import CurrentPrincipal
 from ..db import get_db
 from ..downloads import attachment
-from ..errors import ApiError
 from ..schemas.assessment import (
     AttendanceInput,
     CriterionChangeInput,
     JudgeInput,
+    JudgeTimeInput,
+    MarkCorrectionInput,
+    MarkingGuidanceInput,
     MarkInput,
     OutcomeClaimInput,
     OutcomeVerifyInput,
     PanelInput,
+    PanelNoteInput,
+    PanelTimeInput,
     PhaseStateInput,
     PublishInput,
     ReasonInput,
@@ -27,7 +30,7 @@ from ..schemas.assessment import (
     SlotsInput,
     SubmitSheetInput,
 )
-from ..services import assessment, geocam, marking, outcomes, results
+from ..services import assessment, marking, outcomes, results
 
 router = APIRouter(prefix="/api", tags=["assessment"])
 DB = Annotated[Session, Depends(get_db)]
@@ -93,6 +96,34 @@ def remove_judge(panel_id: uuid.UUID, person_id: uuid.UUID, data: ReasonInput, p
     return assessment.plan(db, principal, panel.phase_id)
 
 
+@router.put("/phases/{phase_id}/marking-guidance")
+def marking_guidance(phase_id: uuid.UUID, data: MarkingGuidanceInput, principal: CurrentPrincipal, db: DB) -> Json:
+    """Instructions to everyone marking the phase and advised marks per part (marking.guide); markers are told."""
+    assessment.set_guidance(db, principal, phase_id, data.note, [r.model_dump() for r in data.ranges])
+    return assessment.plan(db, principal, phase_id)
+
+
+@router.put("/panels/{panel_id}/marking-note")
+def panel_marking_note(panel_id: uuid.UUID, data: PanelNoteInput, principal: CurrentPrincipal, db: DB) -> Json:
+    """Instructions for one panel's judges only (marking.guide); its judges are told."""
+    panel = assessment.set_panel_note(db, principal, panel_id, data.note)
+    return assessment.plan(db, principal, panel.phase_id)
+
+
+@router.put("/panels/{panel_id}/marking-time")
+def panel_marking_time(panel_id: uuid.UUID, data: PanelTimeInput, principal: CurrentPrincipal, db: DB) -> Json:
+    """Until when the panel's judges may mark."""
+    panel = assessment.set_marking_time(db, principal, panel_id, data.closes_at, data.reason)
+    return assessment.plan(db, principal, panel.phase_id)
+
+
+@router.put("/panels/{panel_id}/judges/{person_id}/marking-time")
+def judge_marking_time(panel_id: uuid.UUID, person_id: uuid.UUID, data: JudgeTimeInput, principal: CurrentPrincipal, db: DB) -> Json:
+    """More marking time for one judge."""
+    panel = assessment.set_judge_time(db, principal, panel_id, person_id, data.until, data.reason)
+    return assessment.plan(db, principal, panel.phase_id)
+
+
 @router.put("/panels/{panel_id}/slots")
 def set_slots(panel_id: uuid.UUID, data: SlotsInput, principal: CurrentPrincipal, db: DB) -> Json:
     panel = assessment.set_slots(db, principal, panel_id, [slot.model_dump() for slot in data.slots])
@@ -113,6 +144,12 @@ def judge_panels(principal: CurrentPrincipal, db: DB) -> list[Json]:
     return marking.my_panels(db, principal)
 
 
+@router.get("/judge/guide-teams")
+def guide_teams(principal: CurrentPrincipal, db: DB) -> list[Json]:
+    """The reader's teams as supervisor (guide) in phases open for marking."""
+    return marking.my_guide_teams(db, principal)
+
+
 @router.get("/phases/{phase_id}/teams/{team_id}/sheet")
 def team_sheet(phase_id: uuid.UUID, team_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Json:
     """The reader's marking sheet for a team: their components only, every student, their own marks and remarks."""
@@ -131,6 +168,28 @@ def put_mark(data: MarkInput, principal: CurrentPrincipal, db: DB) -> Json:
         student_id=data.student_id,
         value=data.value,
         version=data.version,
+        reason=data.reason,
+    )
+
+
+@router.get("/phases/{phase_id}/teams/{team_id}/all-marks")
+def all_marks(phase_id: uuid.UUID, team_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Json:
+    """Every assessor's marks for the team and their history (super admins)."""
+    return marking.all_marks(db, principal, phase_id, team_id)
+
+
+@router.put("/marks/correction")
+def correct_mark(data: MarkCorrectionInput, principal: CurrentPrincipal, db: DB) -> Json:
+    """A super admin corrects another assessor's mark, with a reason."""
+    return marking.correct_mark(
+        db,
+        principal,
+        phase_id=data.phase_id,
+        team_id=data.team_id,
+        criterion_id=data.criterion_id,
+        student_id=data.student_id,
+        assessor_id=data.assessor_id,
+        value=data.value,
         reason=data.reason,
     )
 
@@ -172,6 +231,12 @@ def export_results(phase_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> 
     )
 
 
+@router.get("/phases/{phase_id}/results-table")
+def results_table(phase_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Json:
+    """The same rows as results.xlsx, for the PDF download and the on-screen table (marks.view_unpublished)."""
+    return results.results_table(db, principal, phase_id)
+
+
 @router.get("/phases/{phase_id}/progress")
 def marking_progress(phase_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Json:
     return results.progress(db, principal, phase_id)
@@ -188,7 +253,7 @@ def my_results(principal: CurrentPrincipal, db: DB) -> Json:
     return results.mine(db, principal)
 
 
-# ---------- Rejection, geocam, outcomes ----------
+# ---------- Rejection, outcomes ----------
 
 
 @router.post("/phases/{phase_id}/teams/{team_id}/reject", status_code=204)
@@ -196,32 +261,6 @@ def reject_phase(phase_id: uuid.UUID, team_id: uuid.UUID, data: ReasonInput, pri
     """Rejects the team's attempt at the phase; the remark goes to every member (Phase 4 step 6)."""
     outcomes.reject_phase(db, principal, phase_id, team_id, data.reason)
     return Response(status_code=204)
-
-
-@router.post("/snapshots", status_code=201)
-def snapshot(
-    principal: CurrentPrincipal,
-    db: DB,
-    phase_id: Annotated[uuid.UUID, Form()],
-    team_id: Annotated[uuid.UUID, Form()],
-    photo: UploadFile,
-    lat: Annotated[float | None, Form(ge=-90, le=90)] = None,
-    lng: Annotated[float | None, Form(ge=-180, le=180)] = None,
-    accuracy_m: Annotated[float | None, Form(ge=0)] = None,
-    client_time: Annotated[datetime | None, Form()] = None,
-) -> Json:
-    data = photo.file.read(geocam.MAX_BYTES + 1)
-    if len(data) > geocam.MAX_BYTES:
-        raise ApiError("The photo must be under 10 MB.", 413)
-    shot = geocam.capture(
-        db, principal, phase_id=phase_id, team_id=team_id, data=data, lat=lat, lng=lng, accuracy_m=accuracy_m, client_time=client_time
-    )
-    return {"id": shot.id, "flags": shot.flags, "distance_m": shot.distance_m, "inside": shot.inside}
-
-
-@router.get("/phases/{phase_id}/teams/{team_id}/snapshots")
-def snapshots(phase_id: uuid.UUID, team_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> list[Json]:
-    return geocam.for_team(db, principal, phase_id, team_id)
 
 
 @router.get("/teams/{team_id}/outcomes")

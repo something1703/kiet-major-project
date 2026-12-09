@@ -133,7 +133,7 @@ class AssessorInput(Input):
 
 class AttendanceEntry(Input):
     person_id: uuid.UUID
-    status: Literal["present", "absent"]
+    status: Literal["present", "absent", "leave"]
 
 
 class AttendanceInput(Input):

@@ -87,3 +87,23 @@ def test_a_data_fix_is_previewed_then_committed_with_a_logged_reason(client, mak
     assert roles.json()["code"] == "roles"
     assert client.post("/api/console/verify-log", headers=headers).json()["ok"]
     assert uuid.UUID(str(entry.actor_id)) == developer.id
+
+
+def test_production_wants_cloudflare_access_unless_the_setting_turns_it_off(make):
+    from app.config import Settings
+    from app.errors import ApiError
+    from app.services.console import check_access
+
+    person = make.person("faculty", email="dev.person@gmail.com")
+    behind_cloudflare = Settings.model_construct(environment="production", developer_emails=["dev.person@gmail.com"])
+    with pytest.raises(ApiError) as refused:
+        check_access(person, behind_cloudflare, None)
+    assert refused.value.code == "access"
+    check_access(person, behind_cloudflare, "Dev.Person@gmail.com")  # the verified Cloudflare email matches
+    without = Settings.model_construct(
+        environment="production", developer_emails=["dev.person@gmail.com"], console_requires_cloudflare_access=False
+    )
+    check_access(person, without, None)
+    stranger = make.person("faculty")
+    with pytest.raises(ApiError):
+        check_access(stranger, without, None)  # still developers only

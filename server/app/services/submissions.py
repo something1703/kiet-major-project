@@ -23,7 +23,7 @@ from ..config import get_settings
 from ..db import violated_constraint
 from ..errors import ApiError
 from ..ids import uuid7
-from ..models import Batch, File, Person, Phase, ProgrammeRun, Submission, SubmissionSlot, Team, TeamMember
+from ..models import Batch, File, Person, Phase, ProgrammeRun, RoleAssignment, Submission, SubmissionSlot, Team, TeamMember
 from ..permissions import Principal, Target
 from . import audit, files, notifications, rejections, teams
 
@@ -36,9 +36,12 @@ PHASE_NAMES = {
     "mini_ca2": "Mini Project CA2",
 }
 DEFAULT_TYPES = ("pdf", "docx", "pptx", "xlsx", "zip", "png", "jpg", "jpeg")
+# A synopsis is a document: PDF or Word, never a photo of pages.
+SYNOPSIS_TYPES = ("pdf", "doc", "docx")
 # What the first bytes of each kind of file look like.
 SIGNATURES: dict[str, tuple[bytes, ...]] = {
     "pdf": (b"%PDF-",),
+    "doc": (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",),
     "docx": (b"PK\x03\x04",),
     "pptx": (b"PK\x03\x04",),
     "xlsx": (b"PK\x03\x04",),
@@ -49,6 +52,7 @@ SIGNATURES: dict[str, tuple[bytes, ...]] = {
 }
 MIME = {
     "pdf": "application/pdf",
+    "doc": "application/msword",
     "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -57,6 +61,11 @@ MIME = {
     "jpg": "image/jpeg",
     "jpeg": "image/jpeg",
 }
+
+
+def allowed_types(slot: SubmissionSlot) -> list[str]:
+    """The slot's own list, or the default for its kind."""
+    return list(slot.allowed_types or (SYNOPSIS_TYPES if slot.kind == "synopsis" else DEFAULT_TYPES))
 
 
 # ---------- Phases ----------
@@ -136,6 +145,11 @@ def save_slot(
     if any(t not in SIGNATURES for t in types):
         raise ApiError(f"Allowed file types are: {', '.join(SIGNATURES)}.", 422)
     values["allowed_types"] = types
+    if values.get("kind") == "synopsis":
+        if any(t not in SYNOPSIS_TYPES for t in types):
+            raise ApiError("A synopsis slot takes PDF or Word files only (pdf, doc, docx).", 422)
+        if values.get("accepts", "file") != "file":
+            raise ApiError("A synopsis slot takes a file, not a link.", 422)
     if slot_id is None:
         slot = SubmissionSlot(id=uuid7(), phase_id=phase.id, created_by=principal.person_id, **values)
         db.add(slot)
@@ -177,7 +191,7 @@ def _check_file(slot: SubmissionSlot, name: str, data: bytes) -> str:
     if not data:
         raise ApiError("The file is empty.", 422)
     extension = name.rsplit(".", 1)[-1].lower() if "." in name else ""
-    allowed = slot.allowed_types or list(DEFAULT_TYPES)
+    allowed = allowed_types(slot)
     if extension not in allowed:
         raise ApiError(f"This slot takes {', '.join(allowed)} files.", 422, code="type")
     if not data.startswith(SIGNATURES[extension]):
@@ -254,17 +268,20 @@ def submit(
         db.rollback()
         raise ApiError("Someone in your team uploaded at the same moment. Check the slot and try again.", 409) from exc
     mentors = teams._mentors_of(db, [team.id]).get(team.id, [])
-    notifications.notify(
-        db,
-        [m["person_id"] for m in mentors]
-        or (notifications.holders(db, "committee_member", "committee", team.committee_id) if team.committee_id else []),
-        kind="submission.review",
-        key=f"submission:{submission.id}",
-        title=f"{team.code} uploaded {slot.title}" + (" (late)" if late else ""),
-        body=f"Version {submission.version}",
-        staff_link=f"/staff/team/?id={team.id}#submissions",
-        email=False,
-    )
+    if slot.kind == "synopsis":
+        _tell_synopsis(db, principal, team, slot, submission, [m["person_id"] for m in mentors])
+    else:
+        notifications.notify(
+            db,
+            [m["person_id"] for m in mentors]
+            or (notifications.holders(db, "committee_member", "committee", team.committee_id) if team.committee_id else []),
+            kind="submission.review",
+            key=f"submission:{submission.id}",
+            title=f"{team.code} uploaded {slot.title}" + (" (late)" if late else ""),
+            body=f"Version {submission.version}",
+            staff_link=f"/staff/team/?id={team.id}#submissions",
+            email=False,
+        )
     audit.record(
         db,
         principal.audit_actor(grant),
@@ -278,6 +295,53 @@ def submit(
     )
     db.commit()
     return submission
+
+
+def _coordinators(db: Session, team: Team) -> list[uuid.UUID]:
+    """The team's department's project coordinators and department admins (for its programme, or for every programme)."""
+    return list(
+        db.scalars(
+            select(RoleAssignment.person_id).where(
+                RoleAssignment.role.in_(("project_coordinator", "dept_admin")),
+                RoleAssignment.scope_type == "department",
+                RoleAssignment.scope_id == str(team.department_id),
+                RoleAssignment.revoked_at.is_(None),
+                (RoleAssignment.programme.is_(None)) | (RoleAssignment.programme == team.programme),
+            )
+        )
+    )
+
+
+def _tell_synopsis(
+    db: Session, principal: Principal, team: Team, slot: SubmissionSlot, submission: Submission, mentors: list[uuid.UUID]
+) -> None:
+    """A synopsis upload is emailed to the supervisor and the coordinators ("uploaded", or "changed" from the second
+    version), and the rest of the team is told it is in."""
+    verb = "uploaded" if submission.version == 1 else "changed"
+    late = " (late)" if submission.late else ""
+    number = team.code.rsplit("-", 1)[-1]
+    name = f"Group {int(number)}" if number.isdigit() else team.code
+    notifications.notify(
+        db,
+        set(mentors) | set(_coordinators(db, team)),
+        kind="submission.synopsis",
+        key=f"submission:{submission.id}",
+        title=f"{name} {verb} its synopsis{late}",
+        body=f"{team.code}: {team.title or 'no title yet'}.\n{slot.title}, version {submission.version}, by {principal.name}."
+        + ("\nPlease review it in the portal: accept it, or return it with a remark." if mentors else ""),
+        staff_link=f"/staff/team/?id={team.id}#submissions",
+        skip=principal.person_id,
+    )
+    notifications.notify(
+        db,
+        db.scalars(select(TeamMember.person_id).where(TeamMember.team_id == team.id, TeamMember.left_at.is_(None))),
+        kind="submission.synopsis",
+        key=f"submission:{submission.id}:team",
+        title=f"Your team's synopsis was {verb}",
+        body=f"{principal.name} {verb} it (version {submission.version}). Your guide has been told.",
+        student_link=f"/team/?id={team.id}#submissions",
+        skip=principal.person_id,
+    )
 
 
 def review(
@@ -382,7 +446,7 @@ def for_team(db: Session, principal: Principal, team_id: uuid.UUID) -> dict[str,
                     "instructions": slot.instructions,
                     "required": slot.required,
                     "accepts": slot.accepts,
-                    "allowed_types": slot.allowed_types or list(DEFAULT_TYPES),
+                    "allowed_types": allowed_types(slot),
                     "due_at": slot.due_at,
                     "late_allowed": slot.late_allowed,
                     "overdue": slot.due_at is not None and now > slot.due_at and not versions,
