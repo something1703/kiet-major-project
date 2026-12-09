@@ -20,7 +20,10 @@ aws s3 cp --quiet "s3://$OPS_BUCKET/release/server.env" .env
 aws s3 cp --quiet "s3://$OPS_BUCKET/release/compose.env" compose.env
 chmod 644 caddy/Caddyfile
 dc() { docker compose --env-file compose.env "$@"; }
-set -a; source compose.env; set +a
+set -a
+# shellcheck source=/dev/null
+source compose.env
+set +a
 
 aws ecr get-login-password | docker login --username AWS --password-stdin "${ECR_REPOSITORY%%/*}" >/dev/null
 dc pull --quiet

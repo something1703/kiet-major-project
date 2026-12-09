@@ -29,7 +29,7 @@ done
 [ -n "$LAN_CIDR" ] || { echo "Give the LAN range SSH is allowed from: --lan-cidr 10.10.0.0/16" >&2; exit 2; }
 # shellcheck source=/dev/null
 . /etc/os-release
-[ "$ID" = ubuntu ] && [ "${VERSION_ID%%.*}" -ge 24 ] || { echo "This is written for Ubuntu 24.04 or later." >&2; exit 1; }
+if ! { [ "$ID" = ubuntu ] && [ "${VERSION_ID%%.*}" -ge 24 ]; }; then echo "This is written for Ubuntu 24.04 or later." >&2; exit 1; fi
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 step() { printf '\n== %s\n' "$*"; }
 

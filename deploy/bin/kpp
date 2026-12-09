@@ -82,7 +82,7 @@ EOF
 notify() {
   local subject="$1" body="${2:-}"
   say "NOTIFY: $subject"
-  command -v logger >/dev/null && logger -t kpp "$subject $body" || true
+  if command -v logger >/dev/null; then logger -t kpp "$subject $body" || true; fi
   if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ]; then
     curl -fsS -m 10 "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage" \
       --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" --data-urlencode "text=KIET Projects: $subject $body" >/dev/null || true
@@ -316,7 +316,7 @@ update_channel() {
     mv "$STATE/images.env.next" "$STATE/images.env"
     echo "$idle" > "$STATE/live"
     rm -f "$STATE/held-digest"
-    install -m 755 "$REL/current/bin/kpp" "$KPP_ROOT/bin/kpp.next" 2>/dev/null && mv "$KPP_ROOT/bin/kpp.next" "$KPP_ROOT/bin/kpp" || true
+    if install -m 755 "$REL/current/bin/kpp" "$KPP_ROOT/bin/kpp.next" 2>/dev/null; then mv "$KPP_ROOT/bin/kpp.next" "$KPP_ROOT/bin/kpp" || true; fi
     dc exec -T worker python -m app.cli record-release --version "$version" --digest "$digest" --channel "$CH" >/dev/null 2>&1 || true
     docker image prune -f >/dev/null 2>&1 || true
     notify "$CH is now on $version"
@@ -655,7 +655,7 @@ cmd_status() {
     days=$(( ($(date -d "$expires" +%s) - $(date +%s)) / 86400 ))
     echo "registry token: expires $expires ($days days)$([ "$days" -lt 30 ] && echo '  RENEW SOON')"
   fi
-  [ -f "$STATE/live" ] && app freeze status 2>/dev/null | sed 's/^/freeze: /' || true
+  if [ -f "$STATE/live" ]; then app freeze status 2>/dev/null | sed 's/^/freeze: /' || true; fi
 }
 
 # Alerts once per problem per hour, not every 5 minutes (deployment §7).
@@ -707,7 +707,7 @@ cmd_login_registry() {
       *) die "Unknown option $1" ;;
     esac
   done
-  [ -n "$user" ] && [ -n "$expires" ] || die "usage: kpp login-registry --user <bot account> --expires YYYY-MM-DD < token"
+  if [ -z "$user" ] || [ -z "$expires" ]; then die "usage: kpp login-registry --user <bot account> --expires YYYY-MM-DD < token"; fi
   umask 077
   mkdir -p "$SECRETS" "$KPP_ROOT/state"
   cat > "$SECRETS/ghcr-token"
