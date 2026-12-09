@@ -66,6 +66,7 @@ exempt the change from its penalty.
 | Open / close phase | `phase.open_close` | ✔ | | S (open/close only) | | | | | | |
 | Publish results | `phase.publish` | ✔ | | | | | | | | |
 | Mark attendance at presentation | `attendance.mark` | ✔ | | S | S | | | panel teams | assigned teams | |
+| See who was absent or on leave at a review (added 9 Dec 2026) | `attendance.view` | ✔ | S | S | S | S | own teams | | | own |
 | Enter marks: panel component | `marks.panel` | ✔ (reason) | | | | | | panel teams, phase open | assigned teams | |
 | Enter marks: supervisor component | `marks.supervisor` | ✔ (reason) | | | | | own teams, phase open | | | |
 | Edit own mark after submitting the team's sheet | `marks.revise_own` | ✔ (reason) | | | | | own marks (reason) | own marks (reason) | own marks (reason) | |

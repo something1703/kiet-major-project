@@ -9,6 +9,7 @@ import { useAuth, useMe } from "@/lib/auth/AuthProvider";
 import { rememberRole, rememberedRole, roleLabel } from "@/lib/roles";
 import { Bell } from "./Bell";
 import { KietLogo, Wordmark } from "./Brand";
+import { GuideAbsenceAlert } from "./AbsenceAlerts";
 import { MarkingBanner } from "./MarkingBanner";
 
 const ActiveRoleContext = createContext<Role | null>(null);
@@ -333,6 +334,7 @@ function StaffShell({ me, children }: { me: Me; children: ReactNode }) {
 
         <main id="main" className="min-w-0 lg:pl-64">
           <MarkingBanner />
+          <GuideAbsenceAlert />
           <div className="mx-auto max-w-6xl animate-fade-up px-4 py-6 sm:px-6 lg:px-10 lg:py-10">{children}</div>
         </main>
       </div>

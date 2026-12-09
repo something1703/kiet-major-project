@@ -187,3 +187,10 @@ API: `GET /api/judge/panels`, `GET /api/judge/teams/{id}?phase=`, `PUT /api/mark
   parts in red. A submitted sheet pops up a confirmation with each student's total from this assessor and a button to the
   next unsubmitted team (same panel in slot order, then the guide's own teams). The team remark saves when its box loses
   focus, not only on Submit.
+- 9 Dec 2026 (client request): absences are made visible. A guide (supervisor or co-supervisor, current) sees a red bar
+  on every staff page naming their students marked absent or on leave at a review that is open or closed, with "See who"
+  (each student, who marked them, when) and a notice on the team page (`GET /api/me/team-absences`). A student sees a red
+  notice on their home and team pages (amber for on leave) for such a review, and "Your attendance at reviews" on the
+  Results page lists every review's attendance before any marks are published (`GET /api/me/attendance`). New read-only
+  action `attendance.view` (roles-and-permissions §2). Worked out from the attendance table on every load, so a
+  correction to present removes the alert at once; nothing is stored and no email is sent.

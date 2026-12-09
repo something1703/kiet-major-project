@@ -9,6 +9,7 @@ import { PreferencesPanel } from "./PreferencesPanel";
 import { NotesTab, ProgressTab, SubmissionsTab, SynopsisCallout, TimelineTab } from "./MonitoringTabs";
 import { ProposalTab } from "./ProposalTab";
 import { MarkingLinks, OutcomesPanel } from "./AssessmentPanels";
+import { MyAbsenceBanner, TeamAbsenceNotice } from "@/components/AbsenceAlerts";
 import { RejectionBanner } from "@/components/RejectionBanner";
 import { LogEntries } from "@/components/LogEntries";
 import { useReason } from "@/components/useReason";
@@ -86,6 +87,8 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
         }
       />
       {area === "student" && <RejectionBanner teamId={team.id} />}
+      {area === "student" && <MyAbsenceBanner teamId={team.id} />}
+      {area === "staff" && <TeamAbsenceNotice teamId={team.id} />}
       <TeamTabs tab={tab} onTab={setTab} />
       {area === "student" && (tab === "overview" || tab === "proposal") && (
         <div className="mb-6">

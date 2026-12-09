@@ -11,6 +11,11 @@ export function formatDateTime(iso: string): string {
   return `${day.replace(",", "")}, ${time}`;
 }
 
+/** The day alone, e.g. "Wed 9 Dec 2026". */
+export function formatDay(iso: string): string {
+  return new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: IST }).format(new Date(iso)).replace(",", "");
+}
+
 /** "1 student", "3 students". */
 export function count(n: number, one: string, many = `${one}s`): string {
   return `${n.toLocaleString("en-IN")} ${n === 1 ? one : many}`;

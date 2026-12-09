@@ -30,7 +30,7 @@ from ..schemas.assessment import (
     SlotsInput,
     SubmitSheetInput,
 )
-from ..services import assessment, marking, outcomes, results
+from ..services import absences, assessment, marking, outcomes, results
 
 router = APIRouter(prefix="/api", tags=["assessment"])
 DB = Annotated[Session, Depends(get_db)]
@@ -245,6 +245,18 @@ def marking_progress(phase_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -
 @router.post("/phases/{phase_id}/publish")
 def publish(phase_id: uuid.UUID, data: PublishInput, principal: CurrentPrincipal, db: DB) -> Json:
     return results.publish(db, principal, phase_id, data.confirm, data.reason)
+
+
+@router.get("/me/attendance")
+def my_attendance(principal: CurrentPrincipal, db: DB) -> list[Json]:
+    """A student's own attendance at each review: present, absent or on leave."""
+    return absences.mine(db, principal)
+
+
+@router.get("/me/team-absences")
+def team_absences(principal: CurrentPrincipal, db: DB) -> list[Json]:
+    """For a guide: students of their teams marked absent or on leave at a review being marked or awaiting publishing."""
+    return absences.my_teams(db, principal)
 
 
 @router.get("/me/results")

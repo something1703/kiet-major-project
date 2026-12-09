@@ -212,6 +212,18 @@ RULES: dict[str, dict[str, Reach]] = {
         "judge": SCOPE,
         "external_examiner": SCOPE,
     },
+    # Who was marked absent or on leave at a review (9 Dec 2026): a guide for their own teams, the department, and the
+    # student for themselves. Attendance only, never marks.
+    "attendance.view": {
+        "super_admin": EVERYWHERE,
+        "dean": SCOPE,
+        "dept_admin": SCOPE,
+        "project_coordinator": SCOPE,
+        "class_coordinator": SCOPE,
+        "mentor": SCOPE,
+        "committee_member": SCOPE,
+        "student": OWN,
+    },
     "marks.panel": {"super_admin": EVERYWHERE, "judge": SCOPE, "external_examiner": SCOPE},
     "marks.supervisor": {"super_admin": EVERYWHERE, "mentor": SCOPE, "committee_member": SCOPE},
     "marks.revise_own": {"super_admin": EVERYWHERE, "mentor": SCOPE, "committee_member": SCOPE, "judge": SCOPE, "external_examiner": SCOPE},
@@ -325,7 +337,7 @@ GRANTABLE: dict[str, frozenset[str]] = {
 }
 
 # Actions that only read. A read-only principal ("view as") may do nothing else.
-READ_ACTIONS = frozenset({"people.view", "people.contacts", "log.view", "teams.view", "progress.read"})
+READ_ACTIONS = frozenset({"people.view", "people.contacts", "log.view", "teams.view", "progress.read", "attendance.view"})
 
 # Refusals of these are recorded in the activity log as "denied" (architecture §3); other refusals are noise.
 SENSITIVE_PREFIXES = ("settings.", "roles.", "devconsole.", "marks.")

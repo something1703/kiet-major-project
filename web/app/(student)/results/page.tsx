@@ -9,10 +9,10 @@ import { Button } from "@/components/ui/Button";
 import { Loading, Notice } from "@/components/ui/Notice";
 import { EmptyState, PageHeader, Panel, Pill } from "@/components/ui/Page";
 import { api } from "@/lib/api/client";
-import type { Me, MyEventMarks, MyResults } from "@/lib/api/types";
+import type { Me, MyAttendance, MyEventMarks, MyResults } from "@/lib/api/types";
 import { useMe } from "@/lib/auth/AuthProvider";
 import { EVENT_KINDS } from "@/lib/events";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatDay, groupName } from "@/lib/format";
 import { downloadTablePdf } from "@/lib/pdf";
 import { useQuery } from "@/lib/use-query";
 
@@ -32,6 +32,7 @@ export default function ResultsPage() {
 function Results() {
   const results = useQuery("my-results", api.myResults);
   const events = useQuery("my-event-marks", api.myEventMarks);
+  const attendance = useQuery("my-attendance", api.myAttendance);
   if (results.error) return <Notice tone="error">{results.error}</Notice>;
   if (!results.data || (!events.data && !events.error)) return <Loading />;
   const released = events.data ?? [];
@@ -45,6 +46,7 @@ function Results() {
         actions={(phases.length > 0 || released.length > 0) && <PdfButton results={results.data} events={released} />}
       />
       {events.error && <Notice tone="error">{events.error}</Notice>}
+      {(attendance.data ?? []).length > 0 && <AttendanceRecord rows={attendance.data ?? []} />}
       {released.length > 0 && <EventMarks rows={released} />}
       {phases.length === 0 ? (
         released.length > 0 ? null : <EmptyState title="Nothing published yet">You are told as soon as a phase&apos;s or an event&apos;s marks are published.</EmptyState>
@@ -267,4 +269,34 @@ function resultsPdf(person: Me["person"], { phases, totals }: MyResults, events:
     body,
     fileName: `results-${(person.roll_no ?? "student").replace(/[^\w-]+/g, "-")}.pdf`,
   };
+}
+
+const ATTENDANCE = { present: { label: "Present", tone: "green" }, absent: { label: "Absent", tone: "red" }, leave: { label: "On leave", tone: "amber" } } as const;
+
+/** The student's attendance at each review, as the panel marked it (9 Dec 2026), shown before any marks are published. */
+function AttendanceRecord({ rows }: { rows: MyAttendance[] }) {
+  return (
+    <div className="mb-6">
+      <Panel
+        title="Your attendance at reviews"
+        id="attendance"
+        description="As the panel marked it. Absent or on leave means no marks for that review. If something is wrong, tell your guide or the project coordinator."
+      >
+        <ul className="divide-y divide-line">
+          {rows.map((row) => (
+            <li key={row.phase_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <span className="min-w-0">
+                <span className="block font-semibold text-navy-900">{row.phase}</span>
+                <span className="block text-sm text-muted">
+                  {groupName(row.team_code)}
+                  {row.marked_at ? ` · ${formatDay(row.marked_at)}` : ""}
+                </span>
+              </span>
+              <Pill tone={ATTENDANCE[row.status].tone}>{ATTENDANCE[row.status].label}</Pill>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    </div>
+  );
 }

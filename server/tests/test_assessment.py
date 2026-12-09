@@ -236,3 +236,36 @@ def test_a_guide_finds_the_teams_to_mark_once_marking_opens(client, day):
     remark(client, day["supervisor"], day, sheet["components"][0]["id"])
     assert client.post(f"/api/phases/{phase_id}/teams/{team_id}/submit", json={}, headers=bearer(day["supervisor"])).status_code == 200
     assert client.get(url, headers=bearer(day["supervisor"])).json()[0]["submitted"]
+
+
+def test_a_guide_and_the_student_see_an_absence_at_once(client, day):
+    """9 Dec 2026: guides are alerted to their students marked absent or on leave; each student sees their own attendance."""
+    phase_id, team_id = day["phase"]["id"], day["team"]["id"]
+    students = day["students"]
+    client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"]))
+    assert client.get("/api/me/team-absences", headers=bearer(day["supervisor"])).json() == []
+    assert client.get("/api/me/attendance", headers=bearer(students[0])).json() == []
+
+    def mark(student, status):
+        body = {"phase_id": phase_id, "team_id": team_id, "student_id": str(student.id), "status": status}
+        assert client.put("/api/attendance", json=body, headers=bearer(day["judges"][0])).status_code == 204
+
+    mark(students[0], "absent")
+    mark(students[1], "leave")
+    (alert,) = client.get("/api/me/team-absences", headers=bearer(day["supervisor"])).json()
+    assert alert["team_id"] == team_id and alert["phase"] == day["phase"]["name"]
+    assert {(s["id"], s["status"]) for s in alert["students"]} == {(str(students[0].id), "absent"), (str(students[1].id), "leave")}
+    assert all(s["marked_by"] == day["judges"][0].name and s["marked_at"] for s in alert["students"])
+
+    (own,) = client.get("/api/me/attendance", headers=bearer(students[0])).json()
+    assert own["status"] == "absent" and own["current"] and own["team_id"] == team_id
+    # Each student sees only their own attendance; a judge who does not guide the team gets no alert.
+    assert client.get("/api/me/attendance", headers=bearer(students[1])).json()[0]["status"] == "leave"
+    assert client.get("/api/me/team-absences", headers=bearer(day["judges"][1])).json() == []
+    assert client.get("/api/me/attendance", headers=bearer(day["supervisor"])).status_code == 403
+
+    # A correction shows at once: present again means no alert and a "present" record.
+    mark(students[0], "present")
+    (alert,) = client.get("/api/me/team-absences", headers=bearer(day["supervisor"])).json()
+    assert [s["id"] for s in alert["students"]] == [str(students[1].id)]
+    assert client.get("/api/me/attendance", headers=bearer(students[0])).json()[0]["status"] == "present"

@@ -28,6 +28,8 @@ import type {
   AllMarks,
   ResultsTable,
   GuideTeam,
+  MyAttendance,
+  TeamAbsence,
   JudgePanel,
   MarkingProgress,
   MarkingSheet,
@@ -274,6 +276,8 @@ export const api = {
   autoFill: (phase: string) => request<{ added: Record<string, string[]>; plan: PhasePlan }>("POST", `/phases/${encodeURIComponent(phase)}/auto-fill`),
   judgePanels: () => request<JudgePanel[]>("GET", "/judge/panels"),
   guideTeams: () => request<GuideTeam[]>("GET", "/judge/guide-teams"),
+  myAttendance: () => request<MyAttendance[]>("GET", "/me/attendance"),
+  teamAbsences: () => request<TeamAbsence[]>("GET", "/me/team-absences"),
   panelMarkingTime: (panel: string, closes_at: string | null, reason: string) =>
     request<PhasePlan>("PUT", `/panels/${encodeURIComponent(panel)}/marking-time`, { closes_at, reason }),
   judgeMarkingTime: (panel: string, person: string, until: string | null, reason: string) =>

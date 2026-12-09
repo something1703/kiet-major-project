@@ -514,6 +514,29 @@ export type TeamSlot = {
 
 export type TeamSubmissions = { phases: { id: string; code: string; name: string; state: string; slots: TeamSlot[] }[]; can_upload: boolean; can_review: boolean };
 
+/** A student's own attendance at one review (9 Dec 2026). "Not marked yet" is never listed. */
+export type MyAttendance = {
+  phase_id: string;
+  phase: string;
+  phase_state: "open" | "closed" | "published";
+  /** The review is being marked or waits to be published. */
+  current: boolean;
+  team_id: string;
+  team_code: string;
+  status: "present" | "absent" | "leave";
+  marked_at: string | null;
+};
+
+/** For a guide: students of one of their teams marked absent or on leave at a current review. */
+export type TeamAbsence = {
+  phase_id: string;
+  phase: string;
+  team_id: string;
+  code: string;
+  title: string | null;
+  students: { id: string; name: string; roll_no: string | null; status: "absent" | "leave"; marked_at: string | null; marked_by: string | null }[];
+};
+
 export type RejectionBanner = { id: string; team_id: string; team_code: string; label: string; remark: string; rejected_by: string; rejected_at: string };
 
 export type Timeline = {

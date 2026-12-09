@@ -82,6 +82,7 @@ export const STUDENT_HELP: HelpTopic[] = [
       "Results appear only after the department publishes them. You get a notification when they do.",
       "Each total is worked out from your assessors' marks. A missing mark shows as awaiting marks, never as zero.",
       "If you were absent or on leave, the result says so. Neither gives you a zero; there are simply no marks.",
+      "Your attendance at each review shows at the top of Results as soon as the panel marks it. If you were marked absent and were there, tell your guide or the project coordinator the same day.",
       "Download PDF saves your published marks. Anything not yet marked shows as awaiting.",
     ],
   },

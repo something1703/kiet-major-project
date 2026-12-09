@@ -3,6 +3,7 @@
 import { Users } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Agenda } from "@/components/events/Agenda";
+import { MyAbsenceBanner } from "@/components/AbsenceAlerts";
 import { RejectionBanner } from "@/components/RejectionBanner";
 import { SignedIn } from "@/components/SignedIn";
 import Link from "next/link";
@@ -32,6 +33,7 @@ function StudentHome() {
   return (
     <>
       <RejectionBanner />
+      <MyAbsenceBanner />
       <PageHeader eyebrow="Your projects" title={`Hi ${firstName}`} description={details.join(" · ")} />
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <Panel title="To do" id="todo">
