@@ -3,16 +3,17 @@
 import Link from "next/link";
 import { ArrowRight, ChartPie, ClipboardList, FileSpreadsheet, History, Lightbulb, Settings, Shuffle, Users, UsersRound, type LucideIcon } from "lucide-react";
 import { AppShell, useActiveRole } from "@/components/AppShell";
+import { Overview } from "@/components/insights/Overview";
 import { SignedIn } from "@/components/SignedIn";
 import { Notice } from "@/components/ui/Notice";
-import { PageHeader, Panel } from "@/components/ui/Page";
+import { PageHeader, Panel, SectionTitle } from "@/components/ui/Page";
 import type { RoleName } from "@/lib/api/types";
 import { useMe } from "@/lib/auth/AuthProvider";
 import { api } from "@/lib/api/client";
 import { roleLabel } from "@/lib/roles";
 import { useQuery } from "@/lib/use-query";
 
-/** Staff home per role (Phase 1 step 8): what is waiting, then the tools this role uses. */
+/** Staff home per role (Phase 1 step 8): what is waiting, the dashboard for admins (University or department), then the tools. */
 export default function StaffHomePage() {
   return (
     <SignedIn area="staff">
@@ -88,6 +89,13 @@ function StaffHome() {
   const active = useActiveRole();
   const tools = TOOLS.filter((tool) => active && tool.roles.includes(active.role));
   const waiting = useQuery("waiting", api.waiting);
+  // The dashboard: the University for a super admin; their department for a Dean, department admin or project coordinator.
+  const dashboard =
+    active?.role === "super_admin"
+      ? { scope: "University", department: undefined }
+      : active && ["dean", "dept_admin", "project_coordinator"].includes(active.role) && active.scope_type === "department" && active.scope_id
+        ? { scope: active.scope_label, department: Number(active.scope_id) }
+        : null;
   return (
     <>
       <PageHeader eyebrow={active ? roleLabel(active) : "Staff"} title={`Hi ${firstName(person.name)}`} description={person.department ?? undefined} />
@@ -121,23 +129,32 @@ function StaffHome() {
               </div>
             )}
           </Panel>
+          {dashboard && (
+            <section aria-labelledby="dashboard">
+              <SectionTitle title={`${dashboard.scope} at a glance`} id="dashboard" meta="Click a number to open its page" />
+              <Overview department={dashboard.department} />
+            </section>
+          )}
           {tools.length > 0 && (
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {tools.map(({ href, title, text, Icon }) => (
-                <li key={href}>
-                  <Link href={href} className="group flex h-full flex-col rounded-3xl bg-white p-6 ring-1 ring-line transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-navy-900/5 hover:ring-navy-900/20">
-                    <span className="flex size-11 items-center justify-center rounded-2xl bg-navy-900 text-white">
-                      <Icon aria-hidden="true" className="size-5" />
-                    </span>
-                    <span className="mt-5 font-display text-lg font-bold text-navy-900">{title}</span>
-                    <span className="mt-1 flex-1 text-sm text-muted">{text}</span>
-                    <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-brand-600">
-                      Open <ArrowRight aria-hidden="true" className="size-4 transition group-hover:translate-x-0.5" />
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <section aria-labelledby={dashboard ? "tools" : undefined}>
+              {dashboard && <SectionTitle title="Shortcuts" id="tools" />}
+              <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {tools.map(({ href, title, text, Icon }) => (
+                  <li key={href}>
+                    <Link href={href} className="group flex h-full flex-col rounded-3xl bg-white p-6 ring-1 ring-line transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-navy-900/5 hover:ring-navy-900/20">
+                      <span className="flex size-11 items-center justify-center rounded-2xl bg-navy-900 text-white">
+                        <Icon aria-hidden="true" className="size-5" />
+                      </span>
+                      <span className="mt-5 font-display text-lg font-bold text-navy-900">{title}</span>
+                      <span className="mt-1 flex-1 text-sm text-muted">{text}</span>
+                      <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-brand-600">
+                        Open <ArrowRight aria-hidden="true" className="size-4 transition group-hover:translate-x-0.5" />
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
         </div>
       )}
