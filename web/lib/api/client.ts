@@ -14,6 +14,7 @@ import type {
   EventRoster,
   MyEventMarks,
   Insights,
+  Overview,
   MessageAudience,
   MyTeamRequests,
   Registration,
@@ -36,6 +37,7 @@ import type {
   MyResults,
   PhasePlan,
   StudentResult,
+  TeamMarks,
   PhaseItem,
   ProgressInput,
   ProgressSheet,
@@ -295,6 +297,7 @@ export const api = {
   putRemark: (input: { phase_id: string; team_id: string; component_id: string; student_id?: string | null; remark: string }) => request<void>("PUT", "/remarks", input),
   submitSheet: (phase: string, team: string, demo_shown: boolean | null) =>
     request<MarkingSheet>("POST", `/phases/${encodeURIComponent(phase)}/teams/${encodeURIComponent(team)}/submit`, { demo_shown }),
+  teamMarks: (team: string) => request<TeamMarks>("GET", `/teams/${encodeURIComponent(team)}/marks`),
   liveResults: (phase: string, team: string) => request<StudentResult[]>("GET", `/phases/${encodeURIComponent(phase)}/teams/${encodeURIComponent(team)}/results`),
   markingProgress: (phase: string) => request<MarkingProgress>("GET", `/phases/${encodeURIComponent(phase)}/progress`),
   publish: (phase: string, confirm: string, reason?: string) =>
@@ -343,6 +346,7 @@ export const api = {
   myEventMarks: () => request<MyEventMarks[]>("GET", "/me/event-marks"),
   kpis: (department?: number) => request<KpiBoard>("GET", `/kpis${query({ department })}`),
   insights: (department?: number) => request<Insights>("GET", `/insights${query({ department })}`),
+  insightsOverview: (department?: number) => request<Overview>("GET", `/insights/overview${query({ department })}`),
   // Registration (docs/plan/07)
   registrationStart: (credential: string) => request<RegistrationStart>("POST", "/registration/start", { credential }, { auth: false }),
   devRegistrationStart: (email: string, name: string) => request<RegistrationStart>("POST", "/dev/registration-start", { email, name }, { auth: false }),

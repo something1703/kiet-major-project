@@ -686,6 +686,20 @@ export type StudentResult = {
   }[];
 };
 
+/** A team's marks in every review that has opened (the team page's Marks tab; staff who may see unpublished marks). */
+export type TeamMarks = {
+  team_id: string;
+  phases: {
+    id: string;
+    code: string;
+    name: string;
+    state: "open" | "closed" | "published";
+    published_at: string | null;
+    markers: { name: string; judge: boolean; state: "submitted" | "marking" | "not_started"; submitted_at: string | null }[];
+    students: StudentResult[];
+  }[];
+};
+
 export type MarkingProgress = {
   phase: { id: string; code: string; name: string; state: string };
   teams: { team_id: string; code: string; students: number; complete_students: number; state: "complete" | "partial" | "missing"; submitted_by: string[] }[];
@@ -716,6 +730,42 @@ export type KpiBoard = { department_id: number | null; tiles: KpiTile[]; counts:
 
 // ---------- Insights (docs/plan/05 §"Insights") ----------
 
+export type OverviewPhase = {
+  id: string;
+  phase: string;
+  run: string;
+  programme: "major" | "mini";
+  batch: string;
+  department: string;
+  state: "open" | "closed" | "published";
+  teams: number;
+  marks_started: number;
+  sheet_submitted: number;
+  marks: number;
+  panels: number;
+  judges: number;
+  present: number;
+  absent: number;
+  published_at: string | null;
+};
+export type Overview = {
+  department_id: number | null;
+  generated_at: string;
+  people: {
+    students: number;
+    faculty: number;
+    external: number;
+    roles: { role: RoleName; people: number }[];
+    by_department: { label: string; students: number; faculty: number }[];
+  };
+  structure: { departments: number; batches: number; sections: number; runs: number };
+  programmes: { programme: "major" | "mini"; label: string; forming: number; active: number; completed: number; withdrawn: number }[];
+  assessment: OverviewPhase[];
+  registration: { pending_accounts: number; team_requests_waiting: number; team_requests_forming: number; open_windows: number };
+  coming_up: { id: string; title: string; kind: string; starts_at: string; department: string }[];
+  projects: { from_bank: number; own_title: number; untitled: number };
+  bank: { status: string; count: number }[];
+};
 export type TeamStatusRow = { label: string; forming: number; active: number; completed: number; withdrawn: number };
 export type Insights = {
   department_id: number | null;
