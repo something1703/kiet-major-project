@@ -170,8 +170,11 @@ EOF
 cmd_github() {
   check_account
   command -v gh >/dev/null || { echo "Needs the GitHub CLI (gh), signed in as a repository admin." >&2; exit 1; }
-  local repo_slug ecr instance bucket provider create role env_name="aws-production"
+  local repo_slug subject ecr instance bucket provider create role env_name="aws-production"
   repo_slug="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
+  # GitHub's subject for this repository: "repo:owner/name", or with immutable subjects "repo:owner@id/name@id".
+  subject="$(gh api "repos/$repo_slug/actions/oidc/customization/sub" -q '.sub_claim_prefix // empty' 2>/dev/null || true)"
+  subject="${subject:-repo:$repo_slug}"
   ecr="$(output EcrRepository)"
   instance="$(output InstanceId)"
   bucket="$(output OpsBucket)"
@@ -186,7 +189,7 @@ cmd_github() {
     fi
   fi
   aws cloudformation deploy --stack-name "$STACK-github" --template-file "$DIR/github-deploy.yml" --capabilities CAPABILITY_IAM \
-    --no-fail-on-empty-changeset --parameter-overrides "Repository=$repo_slug" "Environment=$env_name" "InstanceId=$instance" \
+    --no-fail-on-empty-changeset --parameter-overrides "Repository=$repo_slug" "SubjectPrefix=$subject" "Environment=$env_name" "InstanceId=$instance" \
     "EcrRepositoryName=${ecr#*/}" "OpsBucket=$bucket" "CreateProvider=$create" "ExistingProviderArn=${provider/None/}"
   role="$(aws cloudformation describe-stacks --stack-name "$STACK-github" --query "Stacks[0].Outputs[?OutputKey=='RoleArn'].OutputValue" --output text)"
   # Only main may use the environment, so only main can assume the role.
