@@ -60,6 +60,19 @@ expires after 1 hour.
   every KPI for every department as a shaded grid. All counts are of the records as they are when the page loads; nothing
   is stored, estimated or filled in. Charts are plain HTML (`components/charts/Charts.tsx`) in a validated colour-blind-
   safe order, each with hover/focus readouts and a "Show table" view. Test: `tests/test_insights.py`.
+- **Home dashboard** (`GET /api/insights/overview`, `components/insights/Overview.tsx`; added 2026-12-09 at the project
+  owner's request): the staff home page shows the University (super admin) or the reader's department (Dean, department
+  admin, project coordinator with a department role) at a glance, below "Waiting for you", with the same reach as
+  Insights (`kpi.view`). Tiles: students (share in a team), faculty, teams working (Major and Mini), departments or
+  batches (with sections and runs), mentors, judges, registration waiting, events in the next 30 days; each opens its
+  page. Charts: assessment progress per opened phase (teams with a submitted sheet, with marks started, not started;
+  judges, panels, marks entered, present and absent), people by department, placement, teams by department and by
+  programme, staff by role, team projects (from a Project Bank idea, the team's own title, no title yet), Project Bank
+  ideas by status with drafts counted (an empty bank says so and points to the bank and Imports), proposals, mentor
+  load, events by month; then the next published events. The activity log is not on the home page (owner's request,
+  same day); it stays on Insights and Activity log. The assessment figures are counts of rows, never
+  marks, and appear only for phases whose unpublished marks the reader may see (`marks.view_unpublished`). Read only.
+  Test: `tests/test_insights.py`.
 - **Feedback** (`services/feedback.py`): one answer per person per phase (rating, what worked, what to improve), student
   and staff forms, super-admin page with filters and CSV. **Not built yet:** industry feedback by link.
 - **Developer console** (`services/console.py`, `/console`): a one-hour console session (audience `devconsole`) exchanged

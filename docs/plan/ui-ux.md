@@ -145,7 +145,18 @@ SQL · Data fix · View as · Jobs · Flags · Health · Releases · Log verific
   (names shown after the phase opens), Penalties (if any, with reason).
 - Tabs: Overview · Proposal · Progress sheet · Notes (students see "shared" notes only) · Submissions · Results ·
   Timeline.
-- **Rejections** appear as a red banner at the top for every member until they open it, then stay in the Timeline.
+- **Rejections** appear as a red banner at the top for every member until they open it, then stay under Rejections on the
+  team's Overview (the Timeline until 9 Dec 2026).
+- As built (9 Dec 2026, owner's request, "make it simple"): staff tabs are Overview · Marks · Proposal · Progress ·
+  Submissions · Notes. Marks (super admin, Dean, department admin, project coordinator) lists every review of the
+  team's run that has opened (`GET /api/teams/{id}/marks`, `marks.view_unpublished`): its state, who marks it and
+  whether they submitted, each student's part scores and total, "Waiting for marks" where a mark is missing (never a
+  filled-in number), absent and on-leave students, and the remarks; a super admin also gets "Each judge's marks". The
+  Timeline tab is gone for everyone and staff no longer see the History list (the activity log keeps everything; the
+  timeline endpoint stays). A student's past rejections show under Rejections on the Overview, where the red banner
+  now leads (`#rejections`). Interdisciplinary, withdraw and earlier members sit in a folded "More" section, except a claim
+  waiting for the reader's confirmation. The teams list searches as you type, shows the department and the leader
+  first, and offers "Teams you mentor" only to mentors.
 
 ### 5.3 Judge scoring (phone or tablet)
 ```

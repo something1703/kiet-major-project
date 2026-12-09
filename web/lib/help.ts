@@ -140,7 +140,7 @@ export const STAFF_HELP: HelpTopic[] = [
     roles: ["class_coordinator"],
     steps: [
       "My section shows every student and team in your section: proposal state, last review and any rejections.",
-      "Open a team to see its timeline and contact its members.",
+      "Open a team to see its project and mentor and to contact its members.",
     ],
   },
   {
@@ -159,10 +159,11 @@ export const STAFF_HELP: HelpTopic[] = [
     title: "Forming teams and allocating projects",
     roles: ADMINS,
     steps: [
-      "Teams, then New team: pick the programme run and the students. Team sizes come from the run's settings.",
+      "Teams, then Form a team: pick the programme run and the students. Team sizes come from the run's settings.",
       "A team belongs to its leader's department, so the leader is a student of the run's department. Students of other departments can be members.",
       "Allocation shows each team's ranked preferences. Allocate a bank idea and a supervisor to each team.",
       "Teams can also be imported from a spreadsheet under Imports. An import can be undone.",
+      "Open a team and choose Marks to see every review's marks: who has marked, each student's total, and what is still waiting.",
     ],
   },
   {
@@ -221,6 +222,7 @@ export const STAFF_HELP: HelpTopic[] = [
       "The event page shows how many students it reaches and any room clash. Publish tells them all by notification and email.",
       "Linked to a phase, each team is told its own panel, room and time. Everyone is reminded the day before.",
       "Changing the time or place of a published event, or cancelling it, needs a reason. Everyone is told again with it.",
+      "Upcoming lists events by day; Month shows them on a calendar (choose a day to see it in full). Reviews being judged under Assessment show at the top and on the calendar.",
     ],
     note: "A team's members from other departments are invited to the events of the team's department.",
   },
@@ -242,6 +244,7 @@ export const STAFF_HELP: HelpTopic[] = [
     title: "Insights, KPIs, feedback and the activity log",
     roles: ADMINS,
     steps: [
+      "Home shows your department (or, for the super admin, the University) at a glance: people, teams, assessment progress, registration, team projects and the Project Bank, and what is coming up. Click a number to open its page.",
       "Insights shows teams, ideas, proposals, mentor load, events and activity as charts. Hover or tab to a bar for its numbers, or choose Show table.",
       "KPIs shows each policy target, its status and a 30-day trend. Open a tile to see the teams behind it.",
       "Feedback collects ratings and comments per phase. Download them as a spreadsheet.",

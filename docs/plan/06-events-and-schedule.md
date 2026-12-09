@@ -57,6 +57,16 @@ to IT's presentation). A presentation linked to a phase concerns exactly the mem
 - Staff: the event page holds the **attendance and marks sheet** for its assessors and managers (§7), and managers'
   panels for the marking scheme, assessors and release. **Overview** (super admin: **All departments**) lists every event
   in scope from the last 120 days and ahead with students, present, absent, assessors, marked and released.
+- Staff **Events**, as rebuilt on 9 Dec 2026 (owner's request, after looking at common calendar patterns: a date-grouped
+  "Upcoming" list showing only days with something on, plus a month grid capped per day with "+N more"):
+  - "Being judged": one card per review (phase) name and state across the reader's live runs, open or closed and not
+    published, with a link per department that opens it under Assessment (`/staff/assessment/?run=&phase=`); managers only.
+  - At a glance: next 7 days, coming up, drafts with "Show drafts" (others: still to come this month), cancelled.
+  - Views: **Upcoming** (grouped by day: Today, Tomorrow, then the date; time, kind with icon and word, title, audience,
+    place, Draft/Cancelled/Marks), **Month** (Monday first; two titles a day on wide screens and dots on phones, "+N
+    more", choosing a day lists it below; reviews placed on the day marking opened), **Past**, and the managers'
+    **Attendance and marks** table (super admin: **All departments**). Search and a kind filter work in the first three.
+  - No server change: it reads `/api/events` (upcoming and past) and each live run's phases.
 - Student: an event's page shows the student's attendance and, once released, marks and remarks; **Results** has an
   **Event marks** section with every released event.
 
