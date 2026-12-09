@@ -203,9 +203,10 @@ export function BarList({
 }
 
 /** Horizontal stacked bars: each row's parts side by side, a 2px gap between them; legend above. */
-export function StackedBars({ rows, series }: { rows: { label: string; values: Record<string, number> }[]; series: { key: string; label: string }[] }) {
+/** Stacked horizontal bars. A series may set its own colour (e.g. grey for "not started"); otherwise the palette in order. */
+export function StackedBars({ rows, series }: { rows: { label: string; values: Record<string, number> }[]; series: { key: string; label: string; color?: string }[] }) {
   const { frame, bind, view } = useTip();
-  const colored = series.map((s, i) => ({ ...s, color: SERIES[i] }));
+  const colored = series.map((s, i) => ({ ...s, color: s.color ?? SERIES[i] }));
   const top = Math.max(1, ...rows.map((row) => colored.reduce((sum, s) => sum + (row.values[s.key] ?? 0), 0)));
   return (
     <div ref={frame} className="relative">

@@ -77,6 +77,20 @@ const ACTIONS: Record<string, string> = {
   "submission.reject": "Rejected a submission",
   "rejection.seen": "Opened a rejection",
   "notifications.read": "Read notifications",
+  "registration.submit": "Asked for a student account",
+  "registration.approve": "Approved a student account",
+  "registration.reject": "Rejected a student account",
+  "registration.window": "Set registration dates",
+  "registration.window_close": "Closed registration",
+  "team_request.create": "Started a team request",
+  "team_request.change": "Changed a team request",
+  "team_request.accept": "Accepted a team invitation",
+  "team_request.decline": "Declined a team invitation",
+  "team_request.submit": "Sent a team request",
+  "team_request.withdraw": "Withdrew a team request",
+  "team_request.approve": "Approved a team request",
+  "team_request.reject": "Rejected a team request",
+  "message.send": "Sent a message to students",
 };
 
 export function actionLabel(action: string): string {
