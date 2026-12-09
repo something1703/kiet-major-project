@@ -15,17 +15,31 @@ from sqlalchemy.orm import Session
 
 from .. import permissions
 from ..models import (
+    AssessorSheet,
+    Attendance,
     AuditLog,
     BankEntry,
     Batch,
+    Component,
+    Criterion,
     Department,
     Event,
     EventAttendance,
+    Mark,
+    Panel,
+    PanelJudge,
     Person,
+    Phase,
+    ProgrammeRun,
     Proposal,
+    RegistrationWindow,
+    RoleAssignment,
+    Section,
+    StudentRegistration,
     Team,
     TeamMember,
     TeamMentor,
+    TeamRequest,
 )
 from ..permissions import Principal, Target
 from . import kpis
@@ -236,4 +250,245 @@ def dashboard(db: Session, principal: Principal, department_id: int | None, toda
         "kpis": _kpi_matrix(db, departments) if department_id is None else None,
         "kpi_labels": {key: label for key, (label, _target, _direction) in kpis.KPIS.items()},
         "kpi_targets": {key: {"target": target, "direction": direction} for key, (_label, target, direction) in kpis.KPIS.items()},
+    }
+
+
+# ---------- Overview: the staff home page's dashboard (docs/plan/05 §"Insights") ----------
+
+MARKED_TEAMS = ("forming", "active", "completed")
+PHASE_ORDER = {"open": 0, "closed": 1, "published": 2}
+OVERVIEW_PHASES = 12
+
+
+def _people(db: Session, department_id: int | None, codes: dict[int, str]) -> dict[str, Any]:
+    """Active people by kind, the staff holding each role, and (University view) students and faculty per department."""
+    where = (Person.active, *_where(Person.department_id, department_id))
+    kinds = dict(db.execute(select(Person.kind, func.count()).where(*where).group_by(Person.kind)).all())
+    roles = dict(
+        db.execute(
+            select(RoleAssignment.role, func.count(func.distinct(RoleAssignment.person_id)))
+            .join(Person, Person.id == RoleAssignment.person_id)
+            .where(RoleAssignment.revoked_at.is_(None), *where)
+            .group_by(RoleAssignment.role)
+        ).all()
+    )
+    by_department = []
+    if department_id is None:
+        found: dict[int | None, Counter] = {}
+        for dept, kind, n in db.execute(
+            select(Person.department_id, Person.kind, func.count()).where(Person.active).group_by(Person.department_id, Person.kind)
+        ):
+            found.setdefault(dept, Counter())[kind] = n
+        by_department = sorted(
+            (
+                {
+                    "label": codes.get(dept, "No department") if dept is not None else "No department",
+                    "students": c["student"],
+                    "faculty": c["faculty"],
+                }
+                for dept, c in found.items()
+                if c["student"] or c["faculty"]
+            ),
+            key=lambda row: row["label"],
+        )
+    return {
+        "students": kinds.get("student", 0),
+        "faculty": kinds.get("faculty", 0),
+        "external": kinds.get("external", 0),
+        "roles": [{"role": role, "people": roles.get(role, 0)} for role in ROLE_ORDER],
+        "by_department": by_department,
+    }
+
+
+ROLE_ORDER = (
+    "super_admin",
+    "dean",
+    "dept_admin",
+    "project_coordinator",
+    "class_coordinator",
+    "mentor",
+    "committee_member",
+    "judge",
+    "external_examiner",
+)
+
+
+def _structure(db: Session, department_id: int | None) -> dict[str, Any]:
+    batches = select(Batch.id).where(*_where(Batch.department_id, department_id))
+    return {
+        "departments": db.scalar(
+            select(func.count()).select_from(Department).where(Department.active, *_where(Department.id, department_id))
+        )
+        or 0,
+        "batches": db.scalar(select(func.count()).select_from(Batch).where(*_where(Batch.department_id, department_id))) or 0,
+        "sections": db.scalar(select(func.count()).select_from(Section).where(Section.batch_id.in_(batches))) or 0,
+        "runs": db.scalar(
+            select(func.count()).select_from(ProgrammeRun).where(ProgrammeRun.status != "closed", ProgrammeRun.batch_id.in_(batches))
+        )
+        or 0,
+    }
+
+
+def _programmes(db: Session, department_id: int | None) -> list[dict[str, Any]]:
+    found: dict[str, Counter] = {}
+    for programme, status, n in db.execute(
+        select(Team.programme, Team.status, func.count())
+        .where(*_where(Team.department_id, department_id))
+        .group_by(Team.programme, Team.status)
+    ):
+        found.setdefault(programme, Counter())[status] = n
+    return [
+        {"programme": key, "label": PROGRAMMES[key]} | {status: found.get(key, Counter())[status] for status in TEAM_STATUSES}
+        for key in PROGRAMMES
+    ]
+
+
+def _assessment(db: Session, principal: Principal, department_id: int | None) -> list[dict[str, Any]]:
+    """Phases that have opened, with how far marking has got: counts of teams and rows, never marks themselves.
+
+    Only phases whose unpublished marks the reader may see (`marks.view_unpublished`, as on the marking-progress view)."""
+    rows = db.execute(
+        select(Phase, ProgrammeRun, Batch, Department)
+        .join(ProgrammeRun, ProgrammeRun.id == Phase.programme_run_id)
+        .join(Batch, Batch.id == ProgrammeRun.batch_id)
+        .join(Department, Department.id == Batch.department_id)
+        .where(Phase.state.in_(tuple(PHASE_ORDER)), *_where(Batch.department_id, department_id))
+    ).all()
+    rows = sorted(rows, key=lambda r: (PHASE_ORDER[r[0].state], -(r[0].opens_at or r[0].created_at).timestamp(), r[3].code))
+    out = []
+    for phase, run, batch, department in rows:
+        if len(out) >= OVERVIEW_PHASES:
+            break
+        if not permissions.can(principal, "marks.view_unpublished", Target(department_id=department.id, programme=run.programme)):
+            continue
+        teams = select(Team.id).where(Team.programme_run_id == run.id, Team.status.in_(MARKED_TEAMS))
+        criteria = select(Criterion.id).join(Component, Component.id == Criterion.component_id).where(Component.phase_id == phase.id)
+        total = db.scalar(select(func.count()).select_from(Team).where(Team.id.in_(teams))) or 0
+        started = (
+            db.scalar(select(func.count(func.distinct(Mark.team_id))).where(Mark.criterion_id.in_(criteria), Mark.team_id.in_(teams))) or 0
+        )
+        submitted = (
+            db.scalar(
+                select(func.count(func.distinct(AssessorSheet.team_id))).where(
+                    AssessorSheet.phase_id == phase.id, AssessorSheet.submitted_at.is_not(None), AssessorSheet.team_id.in_(teams)
+                )
+            )
+            or 0
+        )
+        attendance = dict(
+            db.execute(select(Attendance.status, func.count()).where(Attendance.phase_id == phase.id).group_by(Attendance.status)).all()
+        )
+        out.append(
+            {
+                "id": phase.id,
+                "phase": phase.name,
+                "run": run.name,
+                "programme": run.programme,
+                "batch": batch.name,
+                "department": department.code,
+                "state": phase.state,
+                "teams": total,
+                "marks_started": started,
+                "sheet_submitted": submitted,
+                "marks": db.scalar(select(func.count()).select_from(Mark).where(Mark.criterion_id.in_(criteria))) or 0,
+                "panels": db.scalar(select(func.count()).select_from(Panel).where(Panel.phase_id == phase.id)) or 0,
+                "judges": db.scalar(
+                    select(func.count(func.distinct(PanelJudge.person_id)))
+                    .join(Panel, Panel.id == PanelJudge.panel_id)
+                    .where(Panel.phase_id == phase.id)
+                )
+                or 0,
+                "present": attendance.get("present", 0),
+                "absent": attendance.get("absent", 0),
+                "published_at": phase.published_at,
+            }
+        )
+    return out
+
+
+def _registration(db: Session, department_id: int | None) -> dict[str, Any]:
+    now = datetime.now(UTC)
+    runs = select(ProgrammeRun.id).join(Batch, Batch.id == ProgrammeRun.batch_id).where(*_where(Batch.department_id, department_id))
+    return {
+        "pending_accounts": db.scalar(
+            select(func.count())
+            .select_from(StudentRegistration)
+            .where(StudentRegistration.status == "pending", *_where(StudentRegistration.department_id, department_id))
+        )
+        or 0,
+        "team_requests_waiting": db.scalar(
+            select(func.count()).select_from(TeamRequest).where(TeamRequest.status == "submitted", TeamRequest.programme_run_id.in_(runs))
+        )
+        or 0,
+        "team_requests_forming": db.scalar(
+            select(func.count()).select_from(TeamRequest).where(TeamRequest.status == "open", TeamRequest.programme_run_id.in_(runs))
+        )
+        or 0,
+        "open_windows": db.scalar(
+            select(func.count())
+            .select_from(RegistrationWindow)
+            .where(RegistrationWindow.opens_at <= now, RegistrationWindow.closes_at > now, RegistrationWindow.programme_run_id.in_(runs))
+        )
+        or 0,
+    }
+
+
+def _coming_up(db: Session, department_id: int | None, codes: dict[int, str]) -> list[dict[str, Any]]:
+    now = datetime.now(UTC)
+    events = db.scalars(
+        select(Event)
+        .where(Event.status == "published", Event.starts_at >= now - timedelta(hours=3), *_where(Event.department_id, department_id))
+        .order_by(Event.starts_at)
+        .limit(6)
+    )
+    return [
+        {
+            "id": e.id,
+            "title": e.title,
+            "kind": e.kind,
+            "starts_at": e.starts_at,
+            "department": codes.get(e.department_id, "University") if e.department_id else "University",
+        }
+        for e in events
+    ]
+
+
+def _bank_all(db: Session, department_id: int | None) -> list[dict[str, Any]]:
+    """Project Bank ideas by status, drafts included (the home page shows whether the bank is in use at all)."""
+    found = dict(
+        db.execute(
+            select(BankEntry.status, func.count()).where(*_where(BankEntry.department_id, department_id)).group_by(BankEntry.status)
+        ).all()
+    )
+    return [{"status": status, "count": found.get(status, 0)} for status in ("draft", *BANK_STATUSES)]
+
+
+def _projects(db: Session, department_id: int | None) -> dict[str, int]:
+    """Where each working team's project comes from: a Project Bank idea, the team's own title, or no title yet."""
+    live = (Team.status.in_(LIVE), *_where(Team.department_id, department_id))
+    from_bank = db.scalar(select(func.count()).select_from(Team).where(*live, Team.bank_entry_id.is_not(None))) or 0
+    own_title = (
+        db.scalar(select(func.count()).select_from(Team).where(*live, Team.bank_entry_id.is_(None), func.trim(Team.title) != "")) or 0
+    )
+    no_idea = (*live, Team.bank_entry_id.is_(None))
+    untitled = db.scalar(select(func.count()).select_from(Team).where(*no_idea, func.trim(Team.title) == "")) or 0
+    return {"from_bank": from_bank, "own_title": own_title, "untitled": untitled}
+
+
+def overview(db: Session, principal: Principal, department_id: int | None) -> dict[str, Any]:
+    """Everything the staff home page charts, besides `dashboard`: people, structure, programmes, where projects come from,
+    the Project Bank, assessment progress, registration and what is coming up. Read only, counted from the records now."""
+    department_id = kpis._scope(db, principal, department_id)
+    codes = {d.id: d.code for d in db.scalars(select(Department))}
+    return {
+        "department_id": department_id,
+        "generated_at": datetime.now(UTC),
+        "people": _people(db, department_id, codes),
+        "structure": _structure(db, department_id),
+        "programmes": _programmes(db, department_id),
+        "assessment": _assessment(db, principal, department_id),
+        "registration": _registration(db, department_id),
+        "coming_up": _coming_up(db, department_id, codes),
+        "projects": _projects(db, department_id),
+        "bank": _bank_all(db, department_id),
     }
