@@ -158,3 +158,32 @@ API: `GET /api/judge/panels`, `GET /api/judge/teams/{id}?phase=`, `PUT /api/mark
   writes a stamped copy without EXIF. The coordinators' gallery per panel is not built yet.
 - Semester 8 outcomes: claimed by the team (`outcome.claim`), verified with the rule's marks or a judged 0-60 with a
   remark; the best single outcome counts, capped at 60.
+- Assessment day (9 December 2026, `0019_marking_time`): a panel's marking can close at a set time
+  (`panel.marks_close_at`) and a judge can be given extra time (`panel_judge.marks_until`), both by planners with a
+  reason; after it a judge's marks, attendance and remarks are refused (`marking_time_over`). A super admin can correct
+  a mark a judge gave (`PUT /api/marks/correction`, reason, mark_revision and log; never a mark nobody gave), from
+  `/staff/assessment/marks/?phase=&team=`. Reopening a published phase hides its results from students until the next
+  publish. Every staff page shows a judge a "Marking is open" bar for their open panels, with their deadline.
+  Phones: fields are 16px on touch screens (no iOS zoom), text size does not change on turning, and on short screens
+  (a phone sideways) the top bar, the marking bar and the Submit bar do not stay fixed.
+- Marking guidance (`0020_marking_guidance`, action `marking.guide`: super admin, dean, department admin, project
+  coordinator): instructions to everyone marking a phase (judges and supervisors are notified), instructions for one
+  panel only (its judges are notified), and an advised lowest and highest mark per criterion, set per part on the
+  Assessment page. Advice only: a mark outside it is saved; the judge sees "Advised 2–5" on the criterion, paler buttons
+  outside it and a reminder to explain in the remark. Judges see the instructions on their panel page and at the top of
+  every team. A super admin may also correct a mark after publishing (reason, logged); students see the change when the
+  phase is published again.
+- 9 Dec 2026 (client requests): attendance has a third value, **leave** (migration 0021): like absent, no marks and
+  never a zero, but shown as "On leave" on sheets, results, PDFs and Excel. Semester 5 rubric version 2 (migration
+  0022, see policy-rules §1.9): panel 40 = Synopsis, Innovation and novelty, Background study and feasibility,
+  Presentation (10 each); supervisor 10 = Guide marks. Guides find their teams to mark under **Judging › Your teams as
+  guide** (`GET /api/judge/guide-teams`, same `marks.supervisor` check as the sheet), and the "Marking is open" banner
+  counts their submitted teams; Judging is in the menu for mentors too.
+- 9 Dec 2026 (client request): the marking page no longer asks for the presentation photo (ui-ux §5.4); the department
+  does not want judges to post one. The rest followed the same day: `POST /api/snapshots`, `GET .../snapshots`, the
+  `geocam.capture` permission, the `geocam.student_capture` switch, the `snapshot.stamp` job and `services/geocam.py`
+  are gone. The `geo_snapshot` table and model stay (additive-only migrations); nothing writes to them. Submit team now checks the sheet first: a pop-up lists what is missing (unmarked students, marks that
+  did not save, the team remark, Mini's demo question), each with a Fix button that scrolls to it, and outlines those
+  parts in red. A submitted sheet pops up a confirmation with each student's total from this assessor and a button to the
+  next unsubmitted team (same panel in slot order, then the guide's own teams). The team remark saves when its box loses
+  focus, not only on Submit.

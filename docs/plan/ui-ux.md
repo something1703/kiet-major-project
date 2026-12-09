@@ -177,6 +177,7 @@ SQL · Data fix · View as · Jobs · Flags · Health · Releases · Log verific
   is **off** by default (only if the client wants it, as at InnoTech26).
 
 ### 5.4 Geocam capture
+_Removed from the marking page on 9 Dec 2026 at the department's request; see 04-phase-4 as-built notes._
 1. Tap "Take presentation photo" → browser asks for camera and location (first time only, with our explanation shown
    first: "We record where and when the presentation happened").
 2. Live preview with an overlay preview (team, room, time). Gallery upload is not offered.

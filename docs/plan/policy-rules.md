@@ -89,7 +89,7 @@ Approved by the supervisor, then the department. Exact form waits for Annexure I
 
 | Phase | Presentation (panel) | Supervisor | Total | Weight |
 |---|---|---|---|---|
-| Sem 5 | 30 | 20 | 50 | 20% |
+| Sem 5 | 40 (was 30; see below) | 10 (was 20) | 50 | 20% |
 | Sem 6 | 30 | 20 | 50 | 20% |
 | Sem 7 | 100 | 50 | 150 | 60% |
 
@@ -102,9 +102,15 @@ criterion-level marks **[C10]**):
 - Sem 7: final implementation, technical quality, testing and validation, results, innovation and novelty, individual
   contribution, documentation, presentation and viva, achievement of objectives, tangible outcome.
 
-Our proposed criterion split (**not in the policy**; seed data only, editable, to be confirmed with C10):
-- Sem 5 presentation 30 = Problem & significance 6 · Literature & gap 6 · Objectives & methodology 6 · Feasibility &
-  planning 6 · SDG & presentation 6. Supervisor 20 = Synopsis quality 10 · Individual contribution 10.
+Sem 5, the department's split (9 Dec 2026, answers C10 for Sem 5; template `major_s5` version 2, migration 0022). The
+total stays 50, but the panel now has 40 and the supervisor 10, not the 30/20 in the table above:
+- Sem 5 presentation (panel) 40 = Synopsis 10 · Innovation and novelty 10 · Background study and feasibility 10 ·
+  Presentation 10. Supervisor (guide) 10 = Guide marks 10.
+- Version 1 (kept for the record): presentation 30 = Problem & significance 6 · Literature & gap 6 · Objectives &
+  methodology 6 · Feasibility & planning 6 · SDG & presentation 6; supervisor 20 = Synopsis quality 10 · Individual
+  contribution 10. A phase that already has marks keeps the rubric it was marked against.
+
+Our proposed criterion split for Sem 6 and 7 (**not in the policy**; seed data only, editable, to be confirmed with C10):
 - Sem 6 presentation 30 = Milestones 6 · Technical development 6 · Implementation/prototype 6 · Experimentation/research
   6 · Presentation & viva 6. Supervisor 20 = Documentation 10 · Individual contribution 10.
 - Sem 7 presentation 100 = Final implementation 20 · Technical quality 15 · Testing & validation 15 · Results 10 ·
@@ -202,7 +208,7 @@ Poor below) **[C10]**.
 | Member/title change deducts marks | `penalty_rule` switches; see 1.6 |
 | Scores visible to students | Only after the phase is **published**; per component with remark, assessor role, time **[C5: per judge or averaged]** |
 | Reject remarks to all members | Rejection always has a remark; notified to every member; permanent on the team timeline |
-| Geocam during presentation | Snapshot per team per phase; who takes it **[C15]**, geofence centre and radius **[C15]** |
+| Geocam during presentation | **Removed 9 Dec 2026** at the department's request: no presentation photo is taken. The `geo_snapshot` table stays (additive-only migrations); nothing writes to it |
 
 ## 4. How marks are calculated (`app/policy/marks.py`)
 

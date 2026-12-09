@@ -62,15 +62,16 @@ exempt the change from its penalty.
 | Define submission slots | `submission.slots` | ✔ | | S | S | | | | | |
 | Accept / return / reject submission | `submission.review` | ✔ | | S | S | | own teams | | | |
 | Rooms, panels, slots | `assessment.plan` | ✔ | | S | S | | | | | |
+| Marking instructions and advised marks (advice, never a limit) | `marking.guide` | ✔ | S | S | S | | | | | |
 | Open / close phase | `phase.open_close` | ✔ | | S (open/close only) | | | | | | |
 | Publish results | `phase.publish` | ✔ | | | | | | | | |
 | Mark attendance at presentation | `attendance.mark` | ✔ | | S | S | | | panel teams | assigned teams | |
 | Enter marks: panel component | `marks.panel` | ✔ (reason) | | | | | | panel teams, phase open | assigned teams | |
 | Enter marks: supervisor component | `marks.supervisor` | ✔ (reason) | | | | | own teams, phase open | | | |
 | Edit own mark after submitting the team's sheet | `marks.revise_own` | ✔ (reason) | | | | | own marks (reason) | own marks (reason) | own marks (reason) | |
-| Edit someone else's mark | `marks.revise_other` | ✔ (reason) | | | | | **[C6] default: no** | | | |
+| Edit someone else's mark (any time once marking has started; after publishing, students see it on the next publish) | `marks.revise_other` | ✔ (reason) | | | | | **[C6] default: no** | | | |
 | Reject (phase/proposal/submission) | `reject.create` | ✔ | | S | S | | own teams | panel teams (phase) **[C23]** | | |
-| Geocam snapshot | `geocam.capture` | ✔ | | S | S | | | panel teams **[C15]** | assigned teams | own team **[C15]** |
+| ~~Geocam snapshot~~ (removed 9 Dec 2026: the department takes no presentation photo) | ~~`geocam.capture`~~ | | | | | | | | | |
 | View marks before publishing | `marks.view_unpublished` | ✔ | R | S | S | | own marks + own teams' panel marks **[C6]** | own marks | own marks | |
 | View published results | `results.view` | ✔ | S | S | S | S | own teams | | | own (each component, remark, time) |
 | Claim Sem 8 outcome | `outcome.claim` | | | | | | | | | own team |

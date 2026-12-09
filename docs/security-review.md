@@ -14,6 +14,8 @@ open. This file is updated in the same change as any fix it lists. Last reviewed
 | Logout and revocation | done | **Fixed in this review:** sign-out only logged the event, so a copied token kept working for up to 30 days. Sign-out now raises `session_version`, ending every session of that person on every device (`test_auth.py`). A revoked role or a deactivated person stops working on the next request, since roles and status are read per request |
 | Brute force on sign-in | done | `limits.hit` on the sign-in endpoint |
 | Developer console access | done | `DEVELOPER_EMAILS` in config (never the database) **and** a KIET sign-in **and**, in production, the Cloudflare Access email header must be the same person (`services/console.check_access`) |
+| Outside Google accounts | done | Only the exact addresses in `EXTERNAL_SIGN_IN_EMAILS` (server settings, never the database), for the development team named in the IT department's authorization of 8 Dec 2026. They must be verified Google accounts, must already be people in the portal (roles given by `kpp admin add`, logged), cannot self-register, and every sign-in is logged as `google_external` (`test_auth.py`) |
+| Console without Cloudflare | done | `CONSOLE_REQUIRES_CLOUDFLARE_ACCESS=false` only while the site is not behind Cloudflare (AWS); then a developer's own sign-in is the check. Every console query, fix and job action is still in the activity log |
 
 ## Access control
 | Check | Status | How |

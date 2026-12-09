@@ -121,3 +121,8 @@ API: `GET /api/teams/{id}/submissions`, `POST /api/slots/{id}/submissions`, `POS
 - Dashboards: staff home "Waiting for you" (`/api/me/waiting`), "Teams you mentor", the section grid with proposal, last
   review and rejections. The "send reminder to selected teams" button is not built yet.
 - Team page tabs: Overview, Proposal, Progress, Submissions, Notes, Timeline (opened by `#hash` from notifications).
+- 9 Dec 2026 (client request): a **synopsis** slot kind (migration 0023) takes PDF or Word only (pdf, doc, docx; a
+  legacy .doc is checked by its OLE signature), never images or links. Each upload emails the team's supervisor and the
+  department's project coordinators and department admins ("Group N uploaded its synopsis", or "changed" from version
+  2), and tells the other members. Students see a highlighted "Upload your synopsis" card on My team and Proposal while
+  the department has a synopsis slot and the team has not uploaded (or it came back returned or rejected).

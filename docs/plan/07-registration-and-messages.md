@@ -89,8 +89,11 @@ their section): one notice to many students, in their notifications and by email
 
 - Students: **Download PDF** on Results, made in the browser from the published results only. A mark not yet given
   reads "Awaiting"; nothing is estimated.
-- Staff with `marks.view_unpublished`: **Results as Excel** on the assessment page: one row per student, a column per
-  part, the total and its state. An incomplete part or total is left empty and the row says "Awaiting marks".
+- Staff with `marks.view_unpublished`: **Excel** and **PDF** on the assessment page (`results.xlsx`, and
+  `results-table` for the PDF, both from `results.results_table`, so they always agree): one row per student with the
+  team, panel and room, attendance (present, absent or not marked), a column per part, the total and its state. An
+  incomplete part or total is left empty and the row says "Awaiting marks". The PDF can be for one panel, with a line
+  for the panel chair's signature.
 - Assessment plans list **clashes in time**: two panels in the same room or with the same judge whose times overlap,
   and events in the same room or assessed by the same judge. A panel's length is estimated from its slots (median gap
   between slots, or one hour without slots), so clashes are warnings only.
