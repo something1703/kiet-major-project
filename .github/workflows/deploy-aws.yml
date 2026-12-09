@@ -1,0 +1,140 @@
+# Every push to main that passes CI goes live on the AWS instance (decided 10 Dec 2026; docs/plan/deployment.md §5.6). Runs after the
+# Build workflow succeeds for that push, so nothing untested is released, one release at a time, and only the newest
+# commit on main: an older run that finds main has moved on stops, the newer one releases.
+#
+# No AWS keys or app secrets in GitHub: the job signs in through GitHub's OpenID Connect and assumes the role made by
+# `deploy/aws/deploy.sh github` (deploy/aws/github-deploy.yml), which only this repository's "aws-production"
+# environment, limited to main, may assume. The passwords and settings stay in AWS; this job only names the new images.
+#
+# On the instance, update.sh refuses while the scoring freeze is on, takes a database dump first, migrates (migrations
+# only add), and if the new release does not start it starts the previous one again. Re-run by hand from the Actions tab
+# ("Run workflow") after a freeze ends, or to release main again.
+name: Deploy to AWS
+
+on:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-aws
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Release main
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    # The instance is arm64 (Graviton): build on an arm64 runner, no emulation.
+    runs-on: ubuntu-24.04-arm
+    environment:
+      name: aws-production
+      url: ${{ vars.AWS_PUBLIC_URL }}
+    timeout-minutes: 45
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ECR_REPOSITORY: ${{ vars.AWS_ECR_REPOSITORY }}
+      OPS_BUCKET: ${{ vars.AWS_OPS_BUCKET }}
+      INSTANCE_ID: ${{ vars.AWS_INSTANCE_ID }}
+      PUBLIC_URL: ${{ vars.AWS_PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Release only the newest commit on main
+        id: newest
+        run: |
+          set -euo pipefail
+          git fetch --quiet origin main
+          here="$(git rev-parse HEAD)"
+          tip="$(git rev-parse origin/main)"
+          if [ "$here" != "$tip" ]; then
+            echo "main has moved on to ${tip::7}; its own run releases it. Nothing to do for ${here::7}."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${here::7}-$(date -u +%Y%m%d%H%M)" >> "$GITHUB_OUTPUT"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check the settings
+        if: steps.newest.outputs.skip == 'false'
+        run: |
+          for name in AWS_REGION ECR_REPOSITORY OPS_BUCKET INSTANCE_ID PUBLIC_URL; do
+            if [ -z "${!name}" ]; then echo "Missing $name: run deploy/aws/deploy.sh github once." >&2; exit 1; fi
+          done
+
+      - name: Sign in to AWS
+        if: steps.newest.outputs.skip == 'false'
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          role-session-name: github-deploy-${{ github.run_id }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Build and push the images
+        if: steps.newest.outputs.skip == 'false'
+        env:
+          VERSION: ${{ steps.newest.outputs.version }}
+          GOOGLE_CLIENT_ID: ${{ vars.AWS_GOOGLE_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${ECR_REPOSITORY%%/*}" >/dev/null
+          docker build --build-arg "APP_VERSION=$VERSION" -t "$ECR_REPOSITORY:api-$VERSION" server
+          docker build -f web/Dockerfile --build-arg "NEXT_PUBLIC_GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID" -t "$ECR_REPOSITORY:web-$VERSION" .
+          docker push --quiet "$ECR_REPOSITORY:api-$VERSION"
+          docker push --quiet "$ECR_REPOSITORY:web-$VERSION"
+
+      - name: Release on the instance
+        if: steps.newest.outputs.skip == 'false'
+        env:
+          VERSION: ${{ steps.newest.outputs.version }}
+        run: |
+          set -euo pipefail
+          # The non-secret release files from this commit; the settings with passwords are already in the bucket.
+          aws s3 cp --quiet deploy/aws/compose.yml "s3://$OPS_BUCKET/release/compose.yml"
+          aws s3 cp --quiet deploy/aws/Caddyfile "s3://$OPS_BUCKET/release/Caddyfile"
+          aws s3 cp --quiet deploy/aws/remote/update.sh "s3://$OPS_BUCKET/release/update.sh"
+          aws s3 cp --quiet deploy/aws/remote/backup.sh "s3://$OPS_BUCKET/release/backup.sh"
+          script="set -euo pipefail; aws s3 cp --quiet s3://$OPS_BUCKET/release/update.sh /opt/kpp/update.sh; bash /opt/kpp/update.sh $VERSION"
+          command_id="$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
+            --comment "GitHub ${GITHUB_SHA::7} run $GITHUB_RUN_ID" \
+            --parameters "$(jq -n --arg c "$script" '{commands: [$c], executionTimeout: ["1800"]}')" \
+            --query Command.CommandId --output text)"
+          echo "SSM command $command_id"
+          while true; do
+            sleep 5
+            status="$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)"
+            case "$status" in Pending | InProgress | Delayed) continue ;; esac
+            break
+          done
+          aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" --query StandardOutputContent --output text
+          if [ "$status" != Success ]; then
+            aws ssm get-command-invocation --command-id "$command_id" --instance-id "$INSTANCE_ID" --query StandardErrorContent --output text >&2
+            echo "::error::The release did not complete ($status). The site keeps running the previous release; see the output above."
+            exit 1
+          fi
+
+      - name: Check the site
+        if: steps.newest.outputs.skip == 'false'
+        env:
+          VERSION: ${{ steps.newest.outputs.version }}
+        run: |
+          set -euo pipefail
+          for _ in $(seq 20); do
+            health="$(curl -fsS --max-time 10 "$PUBLIC_URL/api/health" || true)"
+            if [ "$(jq -r '.version // empty' <<<"$health")" = "$VERSION" ] && [ "$(jq -r '.status // empty' <<<"$health")" = ok ]; then
+              echo "$health"
+              echo "### Released $VERSION to $PUBLIC_URL" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 6
+          done
+          echo "::error::The site does not report $VERSION as healthy: $health"
+          exit 1

@@ -1,0 +1,98 @@
+# Lets GitHub Actions release main to the AWS instance (.github/workflows/deploy-aws.yml), with no AWS keys stored in
+# GitHub: the workflow signs in through GitHub's OpenID Connect and may assume this role only from the repository's
+# "aws-production" environment, which only main may use. A stack of its own, so creating or deleting it never touches
+# the instance, its disk or the database (the kiet-projects stack). Created by ./deploy.sh github.
+#
+# What the role may do, and nothing else: push images to the portal's ECR repository, put the four non-secret release
+# files (compose.yml, Caddyfile, update.sh, backup.sh) in the ops bucket, and run a shell command on the one instance
+# through SSM. It cannot read the bucket: the settings with passwords and the database dumps stay on AWS.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: KIET Projects - GitHub Actions deploy role (OIDC)
+
+Parameters:
+  Repository:
+    Type: String
+    Description: owner/name of the GitHub repository
+  Environment:
+    Type: String
+    Default: aws-production
+  InstanceId:
+    Type: String
+  EcrRepositoryName:
+    Type: String
+  OpsBucket:
+    Type: String
+  CreateProvider:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: false when the account already has the token.actions.githubusercontent.com provider
+  ExistingProviderArn:
+    Type: String
+    Default: ""
+
+Conditions:
+  MakeProvider: !Equals [!Ref CreateProvider, "true"]
+
+Resources:
+  GitHubProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+      ThumbprintList: [6938fd4d98bab03faadb97b34396831e3780aea1, 1c58a3a8518e8759bf075b76b750d4f2df264fcd]
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: GitHub Actions (main, aws-production environment) releases the KIET Projects portal
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If [MakeProvider, !Ref GitHubProvider, !Ref ExistingProviderArn]
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "repo:${Repository}:environment:${Environment}"
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [ecr:GetAuthorizationToken]
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:InitiateLayerUpload
+                  - ecr:UploadLayerPart
+                  - ecr:CompleteLayerUpload
+                  - ecr:PutImage
+                Resource: !Sub "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/${EcrRepositoryName}"
+              - Effect: Allow
+                Action: [s3:PutObject]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::${OpsBucket}/release/compose.yml"
+                  - !Sub "arn:${AWS::Partition}:s3:::${OpsBucket}/release/Caddyfile"
+                  - !Sub "arn:${AWS::Partition}:s3:::${OpsBucket}/release/update.sh"
+                  - !Sub "arn:${AWS::Partition}:s3:::${OpsBucket}/release/backup.sh"
+              - Effect: Allow
+                Action: [ssm:SendCommand]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${InstanceId}"
+                  - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript"
+              - Effect: Allow
+                Action: [ssm:GetCommandInvocation]
+                Resource: "*"
+
+Outputs:
+  RoleArn:
+    Value: !GetAtt DeployRole.Arn

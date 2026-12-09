@@ -10,6 +10,11 @@
 #   ./deploy.sh logs       last API/web log lines
 #   ./deploy.sh backup     a database dump to S3 now
 #   ./deploy.sh run CMD    a command on the instance (in /opt/kpp), e.g. ./deploy.sh run "docker compose ps"
+#   ./deploy.sh github     let GitHub Actions release main (deploy-aws.yml): the OIDC role stack and the repository's
+#                          aws-production environment and its variables. No AWS keys or app secrets go to GitHub.
+#
+# Every push to main that passes CI is released by GitHub (.github/workflows/deploy-aws.yml). A release from this Mac
+# still works; "release" refuses to put back an older build than the one running, so use "all" after pulling.
 #
 # Settings and secrets: deploy/aws/tejasvi.env, or the file in KPP_AWS_CONFIG (git-ignored). Stops on any account other than
 # the AWS_ACCOUNT_ID in that file. Email is off (written to the log) until that file sets EMAIL_BACKEND=smtp with
@@ -109,6 +114,15 @@ cmd_release() {
   bucket="$(output OpsBucket)"
   version="${1:-$(cat "$DIR/.last-build-$STACK-$AWS_ACCOUNT_ID")}"
   hosts
+  # GitHub may have released something newer since this Mac's last build: never go back to an older commit by accident.
+  local live
+  live="$(curl -fsS --max-time 10 "$PUBLIC_URL/api/health" 2>/dev/null | jq -r '.version // empty' || true)"
+  if [ -n "$live" ] && [ "$live" != "$version" ] && [ -z "${1:-}" ]; then
+    if git -C "$ROOT" merge-base --is-ancestor "${version%%-*}" "${live%%-*}" 2>/dev/null && [ "${version%%-*}" != "${live%%-*}" ]; then
+      echo "The site runs $live, newer than this Mac's last build ($version). Pull, then ./deploy.sh all." >&2
+      exit 1
+    fi
+  fi
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' RETURN
   umask 077
@@ -152,6 +166,45 @@ EOF
   echo "Portal: https://${PORTAL_HOSTS##*, }   Admin: https://${ADMIN_HOSTS##*, }"
 }
 
+# The role GitHub Actions assumes (github-deploy.yml, a stack of its own) and the repository settings deploy-aws.yml reads.
+cmd_github() {
+  check_account
+  command -v gh >/dev/null || { echo "Needs the GitHub CLI (gh), signed in as a repository admin." >&2; exit 1; }
+  local repo_slug ecr instance bucket provider create role env_name="aws-production"
+  repo_slug="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
+  ecr="$(output EcrRepository)"
+  instance="$(output InstanceId)"
+  bucket="$(output OpsBucket)"
+  hosts
+  provider="$(aws iam list-open-id-connect-providers --query "OpenIDConnectProviderList[?ends_with(Arn, '/token.actions.githubusercontent.com')].Arn | [0]" --output text)"
+  create=true
+  if [ -n "$provider" ] && [ "$provider" != None ]; then
+    # Made by an earlier run of this stack, or by something else in the account: reuse it.
+    if [ "$(aws cloudformation describe-stack-resources --stack-name "$STACK-github" --logical-resource-id GitHubProvider \
+      --query 'StackResources[0].PhysicalResourceId' --output text 2>/dev/null || true)" != "$provider" ]; then
+      create=false
+    fi
+  fi
+  aws cloudformation deploy --stack-name "$STACK-github" --template-file "$DIR/github-deploy.yml" --capabilities CAPABILITY_IAM \
+    --no-fail-on-empty-changeset --parameter-overrides "Repository=$repo_slug" "Environment=$env_name" "InstanceId=$instance" \
+    "EcrRepositoryName=${ecr#*/}" "OpsBucket=$bucket" "CreateProvider=$create" "ExistingProviderArn=${provider/None/}"
+  role="$(aws cloudformation describe-stacks --stack-name "$STACK-github" --query "Stacks[0].Outputs[?OutputKey=='RoleArn'].OutputValue" --output text)"
+  # Only main may use the environment, so only main can assume the role.
+  jq -n '{deployment_branch_policy: {protected_branches: false, custom_branch_policies: true}}' |
+    gh api -X PUT "repos/$repo_slug/environments/$env_name" --input - >/dev/null
+  gh api "repos/$repo_slug/environments/$env_name/deployment-branch-policies" -q '.branch_policies[].name' | grep -qx main ||
+    gh api -X POST "repos/$repo_slug/environments/$env_name/deployment-branch-policies" -f name=main -f type=branch >/dev/null
+  gh variable set AWS_DEPLOY_ROLE_ARN --env "$env_name" --body "$role"
+  gh variable set AWS_REGION --env "$env_name" --body "$AWS_REGION"
+  gh variable set AWS_INSTANCE_ID --env "$env_name" --body "$instance"
+  gh variable set AWS_ECR_REPOSITORY --env "$env_name" --body "$ecr"
+  gh variable set AWS_OPS_BUCKET --env "$env_name" --body "$bucket"
+  gh variable set AWS_PUBLIC_URL --env "$env_name" --body "$PUBLIC_URL"
+  # The OAuth web client id is baked into the static site; it is public, not a secret.
+  gh variable set AWS_GOOGLE_CLIENT_ID --env "$env_name" --body "$GOOGLE_CLIENT_ID"
+  echo "GitHub Actions may now release main to $PUBLIC_URL (role $role, environment $env_name)."
+}
+
 cmd_status() {
   check_account
   hosts
@@ -167,8 +220,9 @@ case "${1:-}" in
   release) shift; cmd_release "$@" ;;
   all) cmd_build; cmd_release ;;
   status) cmd_status ;;
+  github) cmd_github ;;
   logs) check_account; remote "cd /opt/kpp && docker compose --env-file compose.env logs --tail 60 api worker web" ;;
   backup) check_account; remote "bash /opt/kpp/backup.sh" ;;
   run) check_account; shift; remote "cd /opt/kpp && $*" ;;
-  *) sed -n '2,16p' "$0"; exit 1 ;;
+  *) sed -n '2,22p' "$0"; exit 1 ;;
 esac

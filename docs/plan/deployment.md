@@ -207,6 +207,30 @@ Cloudflare tunnel, `bootstrap.sh` (shellcheck only); these are tested on the lab
 - A release that changes marks maths needs a before/after comparison on a copy of production data (`kpp
   restore-staging` then the comparison script).
 
+### 5.6 The AWS instance: every push to main goes live (as built, 10 Dec 2026)
+
+Since 9 Dec 2026 the department's site runs on one AWS instance (`deploy/aws/`, Tejasvi's account, ap-south-1), not
+the lab server. On 10 Dec 2026 the department decided that **every push to main that passes CI goes live there**
+without a manual promote; §5.1's promote step and §5.5's staging rule still apply to the lab server only.
+
+- `.github/workflows/deploy-aws.yml` runs when **Build** succeeds for a push to main (and by hand from the Actions tab).
+  One release at a time; a run whose commit is no longer the tip of main does nothing (the newer run releases).
+- It builds the arm64 images on an arm64 runner, pushes them to the instance's ECR repository, uploads the non-secret
+  release files (`compose.yml`, `Caddyfile`, `update.sh`, `backup.sh`) and runs `update.sh VERSION` on the instance
+  through SSM, then waits until `/api/health` reports that version.
+- `update.sh` refuses while the scoring freeze is on (exit 3: re-run the workflow after the freeze), dumps the database to
+  S3 first, migrates (migrations only add), and if the new release does not migrate or start within 3 minutes it starts
+  the previous release again. The settings with passwords stay in the ops bucket; the job only names the new images.
+- **No AWS keys in GitHub.** The job signs in with GitHub's OpenID Connect and assumes the role in the stack
+  `kiet-projects-github` (`deploy/aws/github-deploy.yml`), whose trust allows only
+  `repo:<owner>/<repo>:environment:aws-production`; the `aws-production` environment allows only main. The role may push
+  to the one ECR repository, put those four files in `release/`, and run commands on the one instance; it cannot read
+  the bucket (settings, dumps). `./deploy.sh github` creates or updates it and the environment's variables.
+- From a Mac, `./deploy.sh all` still releases the checkout (and changes settings such as SMTP). `./deploy.sh release`
+  without a version refuses to put back a build older than the one GitHub released: pull, then `all`.
+- To stop automatic releases for a while: turn the scoring freeze on (`docker compose exec api python -m app.cli freeze
+  on --reason ...` on the instance), or disable the workflow in the Actions tab.
+
 ## 6. Backups
 
 | What | How | When | Kept |

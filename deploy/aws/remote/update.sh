@@ -1,8 +1,19 @@
 #!/bin/bash
 # Runs on the instance (deploy.sh release, through SSM): fetches the release files, backs up, pulls the images, creates
 # the database and its roles on the first run, migrates, and starts everything. Safe to run again.
+#
+#   bash update.sh            release what the settings in the ops bucket name (deploy.sh release)
+#   bash update.sh VERSION    the same settings, but the images api-VERSION and web-VERSION (deploy-aws.yml, GitHub)
+#
+# Never while the scoring freeze is on. If the new release does not migrate or start, the one before is started again
+# (migrations only add, so the earlier code runs on the newer schema).
 set -euo pipefail
 cd /opt/kpp
+VERSION="${1:-}"
+if [ -n "$VERSION" ] && ! [[ "$VERSION" =~ ^[A-Za-z0-9._-]{1,64}$ ]]; then
+  echo "Not a release version: $VERSION" >&2
+  exit 2
+fi
 # shellcheck source=/dev/null
 source /opt/kpp/bootstrap.env   # OPS_BUCKET, ECR_REPOSITORY, AWS_REGION (written at first boot)
 export AWS_REGION
@@ -11,22 +22,51 @@ export AWS_REGION
 for _ in $(seq 120); do docker compose version >/dev/null 2>&1 && break; sleep 5; done
 docker compose version >/dev/null
 
+dc() { docker compose --env-file compose.env "$@"; }
+
+# No release while the scoring freeze is on (CLAUDE.md); on the first run there is no API to ask.
+if [ -f compose.env ] && [ -n "$(dc ps -q api 2>/dev/null)" ]; then
+  frozen=0
+  dc exec -T api python -m app.cli freeze status || frozen=$?
+  if [ "$frozen" = 3 ]; then
+    echo "The scoring freeze is on, so nothing was released. Turn it off when marking is done, then release again." >&2
+    exit 3
+  fi
+fi
+
 umask 077
 mkdir -p caddy
+# What runs now, to go back to if the new release does not start.
+for f in .env compose.env compose.yml; do if [ -f "$f" ]; then cp -p "$f" "$f.previous"; fi; done
 aws s3 cp --quiet "s3://$OPS_BUCKET/release/compose.yml" compose.yml
 aws s3 cp --quiet "s3://$OPS_BUCKET/release/Caddyfile" caddy/Caddyfile
 aws s3 cp --quiet "s3://$OPS_BUCKET/release/backup.sh" backup.sh
 aws s3 cp --quiet "s3://$OPS_BUCKET/release/server.env" .env
 aws s3 cp --quiet "s3://$OPS_BUCKET/release/compose.env" compose.env
 chmod 644 caddy/Caddyfile
-dc() { docker compose --env-file compose.env "$@"; }
+if [ -n "$VERSION" ]; then
+  sed -i -E "s#^API_IMAGE=.*#API_IMAGE=$ECR_REPOSITORY:api-$VERSION#; s#^WEB_IMAGE=.*#WEB_IMAGE=$ECR_REPOSITORY:web-$VERSION#" compose.env
+  sed -i -E "s#^APP_VERSION=.*#APP_VERSION=$VERSION#" .env
+fi
+
+rollback() {
+  echo "The new release did not start; starting the one that ran before." >&2
+  for f in .env compose.env compose.yml; do if [ -f "$f.previous" ]; then cp -p "$f.previous" "$f"; fi; done
+  dc up -d --remove-orphans --wait || true
+  dc ps --format 'table {{.Service}}\t{{.Status}}' >&2 || true
+}
+
 set -a
 # shellcheck source=/dev/null
 source compose.env
 set +a
 
 aws ecr get-login-password | docker login --username AWS --password-stdin "${ECR_REPOSITORY%%/*}" >/dev/null
-dc pull --quiet
+if ! dc pull --quiet; then
+  echo "The new images could not be pulled; nothing was changed." >&2
+  for f in .env compose.env compose.yml; do if [ -f "$f.previous" ]; then cp -p "$f.previous" "$f"; fi; done
+  exit 1
+fi
 
 # A dump before anything changes, when there is a database to dump.
 if [ -n "$(dc ps -q db 2>/dev/null)" ]; then bash /opt/kpp/backup.sh pre-release; fi
@@ -49,9 +89,10 @@ if [ "$(psql -d postgres -Atc "SELECT 1 FROM pg_database WHERE datname = 'kpp'")
   psql -d kpp -c "ALTER SCHEMA public OWNER TO kpp_owner; REVOKE CREATE ON SCHEMA public FROM PUBLIC;"
 fi
 
-dc run --rm --no-deps -T api alembic upgrade head
-dc up -d --remove-orphans --wait api
-dc up -d --remove-orphans
+if ! { dc run --rm --no-deps -T api alembic upgrade head && dc up -d --remove-orphans --wait --wait-timeout 180 api && dc up -d --remove-orphans --wait --wait-timeout 180; }; then
+  rollback
+  exit 1
+fi
 
 # Database dumps to S3 every 15 minutes (kept 30 days by the bucket's lifecycle rule), on top of daily disk snapshots.
 cat > /etc/systemd/system/kpp-backup.service <<UNIT

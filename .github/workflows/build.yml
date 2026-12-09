@@ -1,6 +1,7 @@
 # Every merge to main (deployment §5.1): CI again, then the images and the release bundle, pushed to GitHub's container
 # registry, and the "staging" tag moved to this release. The lab server's updater picks it up within minutes; production
-# only moves when someone runs promote.yml.
+# only moves when someone runs promote.yml. The AWS instance is different: deploy-aws.yml releases every successful Build of
+# main there (deployment.md §5.6).
 #
 # Repository settings this needs: variable GOOGLE_CLIENT_ID (the OAuth web client, baked into the static site; not a
 # secret). Packages stay private; the server reads them with a bot account's read:packages token (§5.2).
