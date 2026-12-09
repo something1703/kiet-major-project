@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Download, Plus, Shuffle } from "lucide-react";
+import { Clock, Download, Eye, EyeOff, Megaphone, Plus, Search, Shuffle, UserRound, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SignedIn } from "@/components/SignedIn";
 import { useReason } from "@/components/useReason";
 import { Button } from "@/components/ui/Button";
-import { Field, Input, Select } from "@/components/ui/form";
+import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Loading, Notice } from "@/components/ui/Notice";
 import { EmptyState, PageHeader, Panel, Pill, TableFrame, tdClass, thClass } from "@/components/ui/Page";
 import { api, errorMessage } from "@/lib/api/client";
 import type { PhasePlan } from "@/lib/api/types";
+import { formatDateTime, groupName, groupRange } from "@/lib/format";
+import { GroupName } from "@/components/GroupName";
 import { useMe } from "@/lib/auth/AuthProvider";
 import { PROGRAMMES } from "@/lib/bank";
 import { useQuery } from "@/lib/use-query";
@@ -92,6 +94,15 @@ function PhaseView({ phaseId, runId }: { phaseId: string; runId: string }) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
         <Pill tone={STATE_TONE[p.phase.state]}>{p.phase.state}</Pill>
+        {p.phase.state === "published" ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-3 py-1 text-sm font-semibold text-sky-800">
+            <Eye aria-hidden="true" className="size-4" /> Marks visible to students
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-navy-900 px-3 py-1 text-sm font-semibold text-white">
+            <EyeOff aria-hidden="true" className="size-4" /> Marks hidden from students
+          </span>
+        )}
         {p.phase.state === "draft" || p.phase.state === "closed" ? (
           <Button onClick={() => void act(() => api.phaseState(phaseId, "open"))}>Open marking</Button>
         ) : null}
@@ -134,7 +145,7 @@ function PhaseView({ phaseId, runId }: { phaseId: string; runId: string }) {
       <Panel
         title="Rubric"
         id="rubric"
-        description={p.locked ? "Marks exist, so the rubric is locked." : "From the policy's template; criterion splits await confirmation (C10)."}
+        description={p.locked ? "Marks exist, so the rubric is locked." : "From the department's template. It locks as soon as anyone marks."}
         actions={
           superAdmin &&
           !p.locked && (
@@ -166,8 +177,13 @@ function PhaseView({ phaseId, runId }: { phaseId: string; runId: string }) {
           </div>
         )}
       </Panel>
+      {p.can_guide && p.rubric.length > 0 && <Guidance plan={p} phaseId={phaseId} onChange={plan.setData} />}
       <Panels plan={p} phaseId={phaseId} runId={runId} onChange={plan.setData} />
-      <Progress phaseId={phaseId} state={p.phase.state} />
+      <Progress phaseId={phaseId} state={p.phase.state} canCorrect={superAdmin && p.phase.state !== "draft"} panels={p.panels.map((panel) => panel.name)} />
+      <Notice tone="info" title="Who sees marks">
+        Students see nothing of this phase until a super admin closes marking and publishes it. To hide published marks again, use
+        Reopen (with a reason): students stop seeing them until you publish again.
+      </Notice>
       {superAdmin && p.phase.state === "closed" && <Publish phaseId={phaseId} name={p.phase.name} onDone={plan.reload} />}
       {dialog}
     </div>
@@ -221,21 +237,40 @@ function Panels({ plan, phaseId, runId, onChange }: { plan: PhasePlan; phaseId: 
           <div key={panel.id} className="rounded-2xl bg-surface p-4">
             <p className="font-semibold text-navy-900">
               {panel.name}
+              {panel.slots.length > 0 && <span className="ml-2 font-bold text-brand-700">{groupRange(panel.slots.map((s) => s.code))}</span>}
               {panel.room && <span className="ml-2 text-sm font-normal text-muted">{panel.room}</span>}
             </p>
-            <p className="mt-1 text-sm">
-              Judges: {panel.judges.map((j) => j.name + (j.is_chair ? " (chair)" : "")).join(", ") || <span className="text-muted">none yet</span>}
-            </p>
-            <JudgePicker idBase={`panel-${panel.id}`} onPick={(personId) => void act(() => api.addJudge(panel.id, personId))} />
-            <ol className="mt-3 space-y-1 text-sm">
-              {panel.slots.map((slot, index) => (
-                <li key={slot.team_id}>
-                  {index + 1}. <span className="font-semibold">{slot.code}</span> <span className="text-muted">{slot.title}</span>
+            <Judges panel={panel} onChange={onChange} />
+            <MarkingTime panel={panel} onChange={onChange} />
+            <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-muted">Groups ({panel.slots.length})</p>
+            <ol className="mt-2 divide-y divide-line rounded-xl bg-white text-sm ring-1 ring-line">
+              {panel.slots.map((slot) => (
+                <li key={slot.team_id} className="flex items-start gap-3 px-3 py-2">
+                  <span className="min-w-0 flex-1">
+                    <GroupName code={slot.code} /> <span className="block text-muted">{slot.title}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold text-muted hover:bg-red-50 hover:text-red-700"
+                    aria-label={`Take ${groupName(slot.code)} off ${panel.name}`}
+                    onClick={() => {
+                      if (!window.confirm(`Take ${groupName(slot.code)} (${slot.code}) off ${panel.name}? Its judges stop seeing it. Marks already given are kept.`)) return;
+                      void act(() =>
+                        api.setSlots(
+                          panel.id,
+                          panel.slots.filter((s) => s.team_id !== slot.team_id).map((s) => ({ team_id: s.team_id, starts_at: s.starts_at })),
+                        ),
+                      );
+                    }}
+                  >
+                    <X aria-hidden="true" className="size-3.5" /> Remove
+                  </button>
                 </li>
               ))}
+              {panel.slots.length === 0 && <li className="px-3 py-2 text-muted">No teams yet.</li>}
             </ol>
             <div className="mt-2 flex flex-wrap items-end gap-2">
-              <Field id={`add-team-${panel.id}`} label="Add a team">
+              <Field id={`add-team-${panel.id}`} label="Add a group">
                 <Select
                   id={`add-team-${panel.id}`}
                   value=""
@@ -249,7 +284,7 @@ function Panels({ plan, phaseId, runId, onChange }: { plan: PhasePlan; phaseId: 
                     .filter((t) => !placed.has(t.id))
                     .map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.code} {t.title ? `· ${t.title}` : ""}
+                        {groupName(t.code)} ({t.code}) {t.title ? `· ${t.title}` : ""}
                       </option>
                     ))}
                 </Select>
@@ -276,40 +311,407 @@ function Panels({ plan, phaseId, runId, onChange }: { plan: PhasePlan; phaseId: 
   );
 }
 
-function JudgePicker({ idBase, onPick }: { idBase: string; onPick: (personId: string) => void }) {
-  const [typed, setTyped] = useState("");
-  const [search, setSearch] = useState("");
-  const found = useQuery(search.length >= 2 ? `faculty-${search}` : null, () => api.facultyChoices(search));
+type PlanPanel = PhasePlan["panels"][number];
+
+/**
+ * Instructions to the people marking (marking.guide): to everyone marking the phase (with advised marks per part), or to
+ * one panel's judges. They are told at once (notification) and see it on their panel page and on every team they mark.
+ */
+function Guidance({ plan, phaseId, onChange }: { plan: PhasePlan; phaseId: string; onChange: (plan: PhasePlan) => void }) {
+  const [target, setTarget] = useState("everyone");
+  const [done, setDone] = useState<string | null>(null);
+  const panelNotes = plan.panels.filter((panel) => panel.marking_note);
+  const advised = plan.rubric.filter((c) => c.criteria.some((k) => k.advised_min != null || k.advised_max != null));
   return (
-    <div className="mt-2 flex flex-wrap items-end gap-2">
-      <Field id={`${idBase}-judge`} label="Add a judge">
-        <Input
-          id={`${idBase}-judge`}
-          type="search"
-          value={typed}
-          placeholder="Name"
-          onChange={(event) => setTyped(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              setSearch(typed.trim());
-            }
+    <Panel
+      title="Instructions for the people marking"
+      id="guidance"
+      description="Judges and supervisors get a notification and see these on their panel page and at the top of every team they mark. Advised marks are advice: a mark outside them is still saved, and the judge sees a reminder."
+    >
+      <div className="space-y-5">
+        {(plan.phase.marking_note || panelNotes.length > 0 || advised.length > 0) && (
+          <div className="rounded-2xl bg-brand-50 p-4 ring-1 ring-brand-100">
+            <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">Sent now</p>
+            <ul className="mt-2 space-y-2 text-sm">
+              {plan.phase.marking_note && (
+                <li>
+                  <span className="font-semibold text-navy-900">Everyone: </span>
+                  <span className="whitespace-pre-line">{plan.phase.marking_note}</span>
+                </li>
+              )}
+              {advised.map((c) => (
+                <li key={c.id}>
+                  <span className="font-semibold text-navy-900">{c.name}: </span>
+                  {advisedText(c.criteria[0])} for each criterion
+                </li>
+              ))}
+              {panelNotes.map((panel) => (
+                <li key={panel.id}>
+                  <span className="font-semibold text-navy-900">{panel.name} only: </span>
+                  <span className="whitespace-pre-line">{panel.marking_note}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <Field id="guidance-to" label="Send to">
+          <Select
+            id="guidance-to"
+            value={target}
+            onChange={(event) => {
+              setTarget(event.target.value);
+              setDone(null);
+            }}
+          >
+            <option value="everyone">Everyone marking {plan.phase.name}</option>
+            {plan.panels.map((panel) => (
+              <option key={panel.id} value={panel.id}>
+                {[panel.name, groupRange(panel.slots.map((s) => s.code)), panel.room].filter(Boolean).join(" · ")} only ({panel.judges.length} judges)
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <GuidanceForm
+          key={target}
+          plan={plan}
+          phaseId={phaseId}
+          panel={plan.panels.find((panel) => panel.id === target) ?? null}
+          onSaved={(next, message) => {
+            onChange(next);
+            setDone(message);
           }}
         />
+        {done && <Notice tone="success">{done}</Notice>}
+      </div>
+    </Panel>
+  );
+}
+
+function advisedText(criterion: { advised_min?: string | null; advised_max?: string | null; max_marks: string }): string {
+  const low = criterion.advised_min != null ? Number(criterion.advised_min) : null;
+  const high = criterion.advised_max != null ? Number(criterion.advised_max) : null;
+  if (low !== null && high !== null) return `advised ${low} to ${high} out of ${Number(criterion.max_marks)}`;
+  if (low !== null) return `advised at least ${low} out of ${Number(criterion.max_marks)}`;
+  if (high !== null) return `advised at most ${high} out of ${Number(criterion.max_marks)}`;
+  return "no advised marks";
+}
+
+function GuidanceForm({
+  plan,
+  phaseId,
+  panel,
+  onSaved,
+}: {
+  plan: PhasePlan;
+  phaseId: string;
+  panel: PlanPanel | null;
+  onSaved: (plan: PhasePlan, message: string) => void;
+}) {
+  const parts = plan.rubric.filter((c) => c.criteria.length > 0);
+  const [note, setNote] = useState((panel ? panel.marking_note : plan.phase.marking_note) ?? "");
+  const [ranges, setRanges] = useState<Record<string, { min: string; max: string }>>(() =>
+    Object.fromEntries(
+      parts.map((c) => [c.id, { min: c.criteria[0].advised_min != null ? String(Number(c.criteria[0].advised_min)) : "", max: c.criteria[0].advised_max != null ? String(Number(c.criteria[0].advised_max)) : "" }]),
+    ),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const who = panel ? `${panel.name}'s ${panel.judges.length} judges were` : "Everyone marking this phase was";
+
+  async function save(clear = false) {
+    setBusy(true);
+    setError(null);
+    try {
+      if (panel) {
+        const next = await api.panelMarkingNote(panel.id, clear ? null : note.trim() || null);
+        onSaved(next, clear || !note.trim() ? `Removed the instructions for ${panel.name}.` : `Saved. ${who} told.`);
+      } else {
+        const next = await api.markingGuidance(phaseId, {
+          note: note.trim() || null,
+          ranges: parts.map((c) => ({ component_id: c.id, min: ranges[c.id]?.min.trim() || null, max: ranges[c.id]?.max.trim() || null })),
+        });
+        onSaved(next, `Saved. ${who} told.`);
+      }
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <Field
+        id="guidance-note"
+        label={panel ? `Instructions for ${panel.name} only` : "Instructions for everyone"}
+        hint="Plain words, for example: Most teams should get 60 to 80 percent. Explain any mark below 2 in the remark."
+      >
+        <Textarea id="guidance-note" className="min-h-28" maxLength={4000} value={note} onChange={(event) => setNote(event.target.value)} aria-describedby="guidance-note-hint" />
       </Field>
-      <Button size="sm" variant="dark" onClick={() => setSearch(typed.trim())} disabled={typed.trim().length < 2}>
-        Find
-      </Button>
-      {found.data?.map((person) => (
-        <Button key={person.id} size="sm" variant="ghost" onClick={() => onPick(person.id)}>
-          <Plus aria-hidden="true" className="size-4" /> {person.name} {person.department && `(${person.department})`}
+      {!panel && (
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-semibold text-navy-900">Advised marks for each criterion (optional)</legend>
+          {parts.map((c) => {
+            const top = Math.min(...c.criteria.map((k) => Number(k.max_marks)));
+            return (
+              <div key={c.id} className="flex flex-wrap items-end gap-3 rounded-2xl bg-surface p-3">
+                <p className="min-w-40 flex-1 text-sm">
+                  <span className="font-semibold text-navy-900">{c.name}</span>
+                  <span className="block text-xs text-muted">
+                    {c.criteria.length} criteria, each out of {top}
+                  </span>
+                </p>
+                {(["min", "max"] as const).map((end) => (
+                  <label key={end} className="text-xs font-semibold text-muted">
+                    {end === "min" ? "Lowest" : "Highest"}
+                    <Input
+                      inputMode="decimal"
+                      className="mt-1 w-24 text-center"
+                      placeholder="–"
+                      value={ranges[c.id]?.[end] ?? ""}
+                      onChange={(event) => setRanges((r) => ({ ...r, [c.id]: { ...(r[c.id] ?? { min: "", max: "" }), [end]: event.target.value } }))}
+                    />
+                  </label>
+                ))}
+              </div>
+            );
+          })}
+        </fieldset>
+      )}
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="flex flex-wrap gap-3">
+        <Button pending={busy} onClick={() => void save()}>
+          <Megaphone aria-hidden="true" className="size-4" />
+          Save and tell {panel ? "the panel" : "everyone"}
         </Button>
-      ))}
+        {panel?.marking_note && (
+          <Button variant="ghost" disabled={busy} onClick={() => void save(true)}>
+            Remove these instructions
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
 
-function Progress({ phaseId, state }: { phaseId: string; state: string }) {
+/** `minutes` after the later of now, the judge's extra time and the panel's closing time (called from click handlers). */
+function minutesAfter(minutes: number, extra: string | null | undefined, deadline: string | null): string {
+  const base = Math.max(Date.now(), extra ? new Date(extra).getTime() : 0, deadline ? new Date(deadline).getTime() : 0);
+  return new Date(base + minutes * 60_000).toISOString();
+}
+
+/** When the panel's judges stop marking, and more time for one judge. Every change asks for a reason and is logged. */
+function MarkingTime({ panel, onChange }: { panel: PlanPanel; onChange: (plan: PhasePlan) => void }) {
+  const [closes, setCloses] = useState("");
+  const { ask, dialog } = useReason(() => undefined);
+  const deadline = panel.marks_close_at ?? null;
+  const later = (minutes: number, from: string | null | undefined) => minutesAfter(minutes, from, deadline);
+  return (
+    <div className="mt-3 rounded-xl bg-white p-3 ring-1 ring-line">
+      <p className="flex items-center gap-2 text-sm font-semibold text-navy-900">
+        <Clock aria-hidden="true" className="size-4 text-brand-500" />
+        Marking time: {deadline ? <span>judges mark until {formatDateTime(deadline)}</span> : <span className="font-normal text-muted">while the phase is open (no limit set)</span>}
+      </p>
+      <div className="mt-2 flex flex-wrap items-end gap-2">
+        <Field id={`closes-${panel.id}`} label="Judges mark until">
+          <Input id={`closes-${panel.id}`} type="datetime-local" value={closes} onChange={(event) => setCloses(event.target.value)} />
+        </Field>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={!closes}
+          onClick={() =>
+            ask({
+              title: `Set ${panel.name}'s marking time?`,
+              explanation: `Its judges can mark, take attendance and write remarks until ${formatDateTime(new Date(closes).toISOString())}. Judges you give more time keep it.`,
+              confirm: "Set time",
+              run: async (reason) => onChange(await api.panelMarkingTime(panel.id, new Date(closes).toISOString(), reason)),
+            })
+          }
+        >
+          Set time
+        </Button>
+        {deadline && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              ask({
+                title: `Remove ${panel.name}'s time limit?`,
+                explanation: "Its judges can then mark for as long as the phase is open.",
+                confirm: "Remove limit",
+                run: async (reason) => onChange(await api.panelMarkingTime(panel.id, null, reason)),
+              })
+            }
+          >
+            Remove limit
+          </Button>
+        )}
+      </div>
+      {panel.judges.length > 0 && (
+        <ul className="mt-3 space-y-2 text-sm">
+          {panel.judges.map((judge) => (
+            <li key={judge.id} className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold">{judge.name}</span>
+              <span className="text-muted">
+                {judge.marks_until ? `extra time until ${formatDateTime(judge.marks_until)}` : deadline ? "no extra time" : ""}
+              </span>
+              {[15, 30].map((minutes) => (
+                <Button
+                  key={minutes}
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    ask({
+                      title: `Give ${judge.name} ${minutes} more minutes?`,
+                      explanation: `They can mark ${panel.name}'s teams until ${formatDateTime(later(minutes, judge.marks_until))}. They get a notification.`,
+                      confirm: "Give more time",
+                      run: async (reason) => onChange(await api.judgeMarkingTime(panel.id, judge.id, later(minutes, judge.marks_until), reason)),
+                    })
+                  }
+                >
+                  <Plus aria-hidden="true" className="size-3.5" /> {minutes} min
+                </Button>
+              ))}
+              {judge.marks_until && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    ask({
+                      title: `Take ${judge.name}'s extra time away?`,
+                      explanation: "They are back on the panel's marking time.",
+                      confirm: "Take away",
+                      run: async (reason) => onChange(await api.judgeMarkingTime(panel.id, judge.id, null, reason)),
+                    })
+                  }
+                >
+                  Remove extra time
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {dialog}
+    </div>
+  );
+}
+
+/** The panel's judges as cards (remove with a reason) and a search that adds one and then clears itself. */
+function Judges({ panel, onChange }: { panel: PlanPanel; onChange: (plan: PhasePlan) => void }) {
+  const [typed, setTyped] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const search = typed.trim();
+  const found = useQuery(search.length >= 2 ? `faculty-${search}` : null, () => api.facultyChoices(search));
+  const { ask, dialog } = useReason(() => undefined);
+  const onPanel = new Set(panel.judges.map((j) => j.id));
+  const choices = (found.data ?? []).filter((person) => !onPanel.has(person.id));
+  const add = async (personId: string, name: string) => {
+    setBusy(true);
+    setError(null);
+    setAdded(null);
+    try {
+      onChange(await api.addJudge(panel.id, personId, panel.judges.length === 0));
+      setTyped("");
+      setAdded(`${name} added to ${panel.name}.`);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-3">
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted">Judges ({panel.judges.length})</p>
+      <ul className="mt-2 flex flex-wrap gap-2">
+        {panel.judges.map((judge) => (
+          <li key={judge.id} className="inline-flex items-center gap-2 rounded-full bg-white py-1 pr-1 pl-3 text-sm ring-1 ring-line">
+            <UserRound aria-hidden="true" className="size-4 text-brand-500" />
+            <span className="font-semibold text-navy-900">{judge.name}</span>
+            {judge.is_chair && <Pill tone="navy">Chair</Pill>}
+            <button
+              type="button"
+              aria-label={`Remove ${judge.name} from ${panel.name}`}
+              className="inline-flex size-8 items-center justify-center rounded-full text-muted hover:bg-red-50 hover:text-red-700"
+              onClick={() =>
+                ask({
+                  title: `Remove ${judge.name} from ${panel.name}?`,
+                  explanation: "They stop seeing this panel's teams. Marks they already gave are kept and still count.",
+                  confirm: "Remove judge",
+                  tone: "danger",
+                  run: async (reason) => onChange(await api.removeJudge(panel.id, judge.id, reason)),
+                })
+              }
+            >
+              <X aria-hidden="true" className="size-4" />
+            </button>
+          </li>
+        ))}
+        {panel.judges.length === 0 && <li className="text-sm text-muted">No judges yet. The first one you add is the chair.</li>}
+      </ul>
+      <div className="mt-3 max-w-md">
+        <Field id={`judge-search-${panel.id}`} label="Add a judge" hint="Type at least 2 letters of their name, then pick them from the list.">
+          <div className="relative">
+            <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
+            <Input
+              id={`judge-search-${panel.id}`}
+              type="search"
+              autoComplete="off"
+              className="pl-9"
+              value={typed}
+              placeholder="Faculty name"
+              onChange={(event) => {
+                setTyped(event.target.value);
+                setAdded(null);
+                setError(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setTyped("");
+              }}
+            />
+          </div>
+        </Field>
+        {search.length >= 2 && (
+          <div className="mt-1 overflow-hidden rounded-xl bg-white ring-1 ring-line">
+            {found.loading && <p className="px-3 py-2 text-sm text-muted">Searching…</p>}
+            {!found.loading && choices.length === 0 && <p className="px-3 py-2 text-sm text-muted">No faculty match “{search}”, or they are already on this panel.</p>}
+            <ul>
+              {choices.map((person) => (
+                <li key={person.id}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void add(person.id, person.name)}
+                    className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm hover:bg-surface disabled:opacity-60"
+                  >
+                    <Plus aria-hidden="true" className="size-4 text-brand-500" />
+                    <span className="font-semibold text-navy-900">{person.name}</span>
+                    {person.department && <span className="text-muted">({person.department})</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button type="button" onClick={() => setTyped("")} className="w-full border-t border-line px-3 py-2 text-left text-xs font-semibold text-muted hover:bg-surface">
+              Close
+            </button>
+          </div>
+        )}
+        {added && <p className="mt-2 text-sm font-semibold text-green-700">{added}</p>}
+        {error && (
+          <div className="mt-2">
+            <Notice tone="error">{error}</Notice>
+          </div>
+        )}
+      </div>
+      {dialog}
+    </div>
+  );
+}
+
+function Progress({ phaseId, state, canCorrect, panels }: { phaseId: string; state: string; canCorrect: boolean; panels: string[] }) {
   const progress = useQuery(`progress-${phaseId}-${state}`, () => api.markingProgress(phaseId));
   if (!progress.data) return progress.error ? <Notice tone="error">{progress.error}</Notice> : null;
   const tone = { complete: "green", partial: "orange", missing: "red" } as const;
@@ -317,8 +719,8 @@ function Progress({ phaseId, state }: { phaseId: string; state: string }) {
     <Panel
       title="Marking progress"
       id="progress"
-      description="Results as Excel: one row per student, a column per part. A part not yet fully marked stays empty and the row says Awaiting marks."
-      actions={<ExcelButton phaseId={phaseId} />}
+      description="Download results as Excel or PDF, for every panel or one: one row per student with their panel, attendance and each part. A part not yet fully marked stays empty and the row says Awaiting marks."
+      actions={<Downloads phaseId={phaseId} panels={panels} />}
     >
       {progress.data.teams.length === 0 ? (
         <p className="text-sm text-muted">No teams in this run.</p>
@@ -326,18 +728,19 @@ function Progress({ phaseId, state }: { phaseId: string; state: string }) {
         <TableFrame label="Marking progress">
           <thead>
             <tr>
-              <th scope="col" className={thClass}>Team</th>
+              <th scope="col" className={thClass}>Group</th>
               <th scope="col" className={thClass}>Students complete</th>
               <th scope="col" className={thClass}>Submitted by</th>
               <th scope="col" className={thClass}>State</th>
+              {canCorrect && <th scope="col" className={thClass}><span className="sr-only">Marks</span></th>}
             </tr>
           </thead>
           <tbody>
             {progress.data.teams.map((team) => (
               <tr key={team.team_id}>
                 <td className={tdClass}>
-                  <Link href={`/staff/team/?id=${team.team_id}`} className="font-semibold text-navy-900 hover:underline">
-                    {team.code}
+                  <Link href={`/staff/team/?id=${team.team_id}`} className="hover:underline">
+                    <GroupName code={team.code} />
                   </Link>
                 </td>
                 <td className={`${tdClass} tabular`}>
@@ -347,6 +750,13 @@ function Progress({ phaseId, state }: { phaseId: string; state: string }) {
                 <td className={tdClass}>
                   <Pill tone={tone[team.state]}>{team.state}</Pill>
                 </td>
+                {canCorrect && (
+                  <td className={tdClass}>
+                    <Link href={`/staff/assessment/marks/?phase=${phaseId}&team=${team.team_id}`} className="text-sm font-semibold text-brand-600 hover:underline">
+                      See and correct marks
+                    </Link>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -356,30 +766,74 @@ function Progress({ phaseId, state }: { phaseId: string; state: string }) {
   );
 }
 
-function ExcelButton({ phaseId }: { phaseId: string }) {
-  const [busy, setBusy] = useState(false);
+/** Results as Excel (every panel) or PDF (every panel, or one with a line for the chair's signature). Same rows as Excel. */
+function Downloads({ phaseId, panels }: { phaseId: string; panels: string[] }) {
+  const [panel, setPanel] = useState("");
+  const [busy, setBusy] = useState<"xlsx" | "pdf" | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  async function run(kind: "xlsx" | "pdf") {
+    setBusy(kind);
+    setError(null);
+    try {
+      if (kind === "xlsx") {
+        await api.phaseResultsXlsx(phaseId);
+        return;
+      }
+      const table = await api.phaseResultsTable(phaseId);
+      const at = table.head.indexOf("Panel");
+      const rows = panel ? table.rows.filter((row) => row[at] === panel || String(row[at]).startsWith(`${panel} (`)) : table.rows;
+      const { downloadTablePdf } = await import("@/lib/pdf");
+      await downloadTablePdf({
+        title: panel ? `${table.title} · ${panel}` : table.title,
+        details: [table.subtitle, `${rows.length} students. A blank part means its marks are not all in yet.`, table.made],
+        head: table.head,
+        // Blank stays blank: a missing mark is shown as missing, never as zero.
+        body: rows.map((row) => row.map((cell) => (cell === null ? "" : cell))),
+        fileName: `${table.file}${panel ? `-${panel.replace(/[^\w-]+/g, "-")}` : ""}.pdf`,
+        landscape: true,
+        signature: panel ? "Panel chair: signature and date" : undefined,
+      });
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
-    <div className="flex flex-col items-end gap-2">
-      <Button
-        size="sm"
-        variant="secondary"
-        pending={busy}
-        onClick={async () => {
-          setBusy(true);
-          setError(null);
-          try {
-            await api.phaseResultsXlsx(phaseId);
-          } catch (failure) {
-            setError(errorMessage(failure));
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <Download aria-hidden="true" className="size-4" />
-        Results as Excel
-      </Button>
+    <div className="flex flex-col items-stretch gap-2 sm:items-end">
+      <div className="flex flex-wrap items-center gap-2">
+        {panels.length > 0 && (
+          <label className="sr-only" htmlFor={`pdf-panel-${phaseId}`}>
+            Panel for the PDF
+          </label>
+        )}
+        {panels.length > 0 && (
+          <select
+            id={`pdf-panel-${phaseId}`}
+            value={panel}
+            onChange={(event) => setPanel(event.target.value)}
+            className="min-h-10 rounded-full border border-line bg-white px-3 text-sm font-semibold text-navy-900"
+          >
+            <option value="">Every panel</option>
+            {panels.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        )}
+        <Button size="sm" variant="secondary" pending={busy === "pdf"} disabled={busy !== null} onClick={() => void run("pdf")}>
+          <Download aria-hidden="true" className="size-4" />
+          PDF
+        </Button>
+        <Button size="sm" variant="secondary" pending={busy === "xlsx"} disabled={busy !== null} onClick={() => void run("xlsx")}>
+          <Download aria-hidden="true" className="size-4" />
+          Excel
+        </Button>
+      </div>
+      {panel && <p className="text-xs text-muted">The Excel file always has every panel; filter it by the Panel column.</p>}
       {error && <p className="text-sm text-critical">{error}</p>}
     </div>
   );

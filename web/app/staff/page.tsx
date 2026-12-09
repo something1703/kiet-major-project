@@ -90,7 +90,7 @@ function StaffHome() {
   const waiting = useQuery("waiting", api.waiting);
   return (
     <>
-      <PageHeader eyebrow={active ? roleLabel(active) : "Staff"} title={`Hi ${person.name.split(" ")[0]}`} description={person.department ?? undefined} />
+      <PageHeader eyebrow={active ? roleLabel(active) : "Staff"} title={`Hi ${firstName(person.name)}`} description={person.department ?? undefined} />
       {person.roles.length === 0 ? (
         <Notice title="You don't have a role yet">
           Your department admin gives staff their roles (mentor, judge, coordinator). Once they have, reload this page to see your work here.
@@ -143,4 +143,10 @@ function StaffHome() {
       )}
     </>
   );
+}
+
+/** "Mr. Ankit Kumar" → "Ankit": the first word that is not a title. */
+function firstName(name: string): string {
+  const words = name.split(/\s+/).filter(Boolean);
+  return words.find((word) => !/^(dr|mr|mrs|ms|miss|prof|er|sh|smt)\.?$/i.test(word)) ?? words[0] ?? name;
 }

@@ -28,6 +28,7 @@ const PHASES = {
   ],
 } as const;
 const SLOT_KINDS = {
+  synopsis: "Synopsis (PDF or Word)",
   report: "Report",
   presentation: "Presentation",
   code: "Code repository",
@@ -36,7 +37,9 @@ const SLOT_KINDS = {
   outcome_evidence: "Outcome evidence",
   other: "Other",
 };
-const TYPES = ["pdf", "docx", "pptx", "xlsx", "zip", "png", "jpg"];
+const TYPES = ["pdf", "doc", "docx", "pptx", "xlsx", "zip", "png", "jpg"];
+/** A synopsis is a document: PDF or Word only, never photos of pages. */
+const SYNOPSIS_TYPES = ["pdf", "doc", "docx"];
 
 /** Phases and submission slots (Phase 3 steps 1 and 5): what each batch submits, by when. */
 export default function PhasesPage() {
@@ -201,7 +204,17 @@ function SlotForm({ phase, slot, onDone, onCancel }: { phase: PhaseItem; slot: S
     <form onSubmit={save} className="mt-4 space-y-4 rounded-2xl bg-surface p-4">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Field id="slot-kind" label="Kind">
-          <Select id="slot-kind" value={values.kind} onChange={(event) => set({ kind: event.target.value, accepts: ["code", "moodle_link", "demo_video"].includes(event.target.value) ? "url" : values.accepts })}>
+          <Select
+            id="slot-kind"
+            value={values.kind}
+            onChange={(event) =>
+              set(
+                event.target.value === "synopsis"
+                  ? { kind: "synopsis", accepts: "file", allowed_types: SYNOPSIS_TYPES, title: values.title || "Synopsis" }
+                  : { kind: event.target.value, accepts: ["code", "moodle_link", "demo_video"].includes(event.target.value) ? "url" : values.accepts },
+              )
+            }
+          >
             {Object.entries(SLOT_KINDS).map(([key, label]) => (
               <option key={key} value={key}>
                 {label}
@@ -227,7 +240,7 @@ function SlotForm({ phase, slot, onDone, onCancel }: { phase: PhaseItem; slot: S
         <fieldset>
           <legend className="mb-1 text-sm font-semibold text-navy-900">File types</legend>
           <div className="flex flex-wrap gap-x-5">
-            {TYPES.map((type) => (
+            {(values.kind === "synopsis" ? SYNOPSIS_TYPES : TYPES).map((type) => (
               <label key={type} className="flex min-h-11 items-center gap-2 text-sm">
                 <input
                   type="checkbox"

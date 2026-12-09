@@ -6,7 +6,7 @@ import { ChevronLeft, Crown, Plus, Search, UserMinus } from "lucide-react";
 import { ContactCard } from "@/components/ContactCard";
 import { ChangeRequests } from "./ChangeRequests";
 import { PreferencesPanel } from "./PreferencesPanel";
-import { NotesTab, ProgressTab, SubmissionsTab, TimelineTab } from "./MonitoringTabs";
+import { NotesTab, ProgressTab, SubmissionsTab, SynopsisCallout, TimelineTab } from "./MonitoringTabs";
 import { ProposalTab } from "./ProposalTab";
 import { MarkingLinks, OutcomesPanel } from "./AssessmentPanels";
 import { RejectionBanner } from "@/components/RejectionBanner";
@@ -20,7 +20,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import type { InterdisciplinaryType, RoleName, TeamDetail } from "@/lib/api/types";
 import { useMe } from "@/lib/auth/AuthProvider";
 import { PROGRAMMES, SDGS } from "@/lib/bank";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, groupName, groupNumber } from "@/lib/format";
 import { INTERDISCIPLINARY, MENTOR_KIND, TEAM_STATUS } from "@/lib/teams";
 import { useQuery } from "@/lib/use-query";
 
@@ -59,7 +59,7 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
         </Link>
       )}
       <PageHeader
-        eyebrow={`${team.code} · ${PROGRAMMES[team.programme]}`}
+        eyebrow={[groupNumber(team.code) !== null ? groupName(team.code) : null, team.code, PROGRAMMES[team.programme]].filter(Boolean).join(" · ")}
         title={team.title || "No project yet"}
         description={
           <span className="flex flex-wrap items-center gap-2">
@@ -76,6 +76,8 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
         actions={
           area === "staff" &&
           team.can_allocate &&
+          // A team that already has its title (given by the department) needs no Project Bank allocation.
+          (team.bank_entry || !team.title) &&
           (team.status === "forming" || team.status === "active") && (
             <ButtonLink href={`/staff/allocation/?team=${team.id}`} variant={team.bank_entry ? "secondary" : "primary"}>
               {team.bank_entry ? "Change project" : "Allocate a project"}
@@ -85,6 +87,11 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
       />
       {area === "student" && <RejectionBanner teamId={team.id} />}
       <TeamTabs tab={tab} onTab={setTab} />
+      {area === "student" && (tab === "overview" || tab === "proposal") && (
+        <div className="mb-6">
+          <SynopsisCallout team={team} />
+        </div>
+      )}
       {tab === "proposal" && <ProposalTab team={team} />}
       {tab === "progress" && <ProgressTab team={team} area={area} />}
       {tab === "submissions" && <SubmissionsTab team={team} />}
@@ -93,11 +100,12 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
       {tab === "overview" && (
       <div className="space-y-6">
         <div aria-live="polite">{done && <Notice tone="success">{done}</Notice>}</div>
-        {!team.bank_entry && team.status === "forming" && (
+        {!team.bank_entry && !team.title && team.status === "forming" && (
           <Notice title="No project allocated yet">
             {area === "student" ? "Your department allocates a project from its Project Bank. You'll see it here." : "Allocate an approved Project Bank idea when the team is complete."}
           </Notice>
         )}
+        {!team.bank_entry && team.title && <ProjectTitle team={team} canEdit={area === "staff" && team.can_edit} onDone={changed} />}
         {team.bank_entry && (
           <Panel title="Project" id="project">
             <p className="font-semibold text-ink">{team.bank_entry.title}</p>
@@ -226,7 +234,7 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
 
         {area === "staff" && <MarkingLinks team={team} />}
         <OutcomesPanel team={team} />
-        {!team.bank_entry && <PreferencesPanel team={team} />}
+        {!team.bank_entry && !team.title && <PreferencesPanel team={team} />}
         <ChangeRequests team={team} onApplied={reload} />
         <Interdisciplinary team={team} onDone={changed} />
         {area === "staff" && team.can_edit && <TeamStatus team={team} onDone={changed} />}
@@ -534,6 +542,78 @@ function Interdisciplinary({ team, onDone }: { team: TeamDetail; onDone: (team: 
             </Button>
           </div>
         </form>
+      )}
+      {dialog}
+    </Panel>
+  );
+}
+
+/** A project given by its title (the department's list), not a Project Bank idea: staff correct the title with a reason,
+ * and mark the team active once its project is settled. */
+function ProjectTitle({ team, canEdit, onDone }: { team: TeamDetail; canEdit: boolean; onDone: (team: TeamDetail, message: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(team.title);
+  const { ask, dialog } = useReason(() => undefined);
+  return (
+    <Panel
+      title="Project"
+      id="project"
+      description="The project title from the department's list. Students ask for a change with a change request; staff change it here with a reason."
+      actions={
+        canEdit &&
+        !editing && (
+          <div className="flex flex-wrap gap-2">
+            {team.status === "forming" && (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() =>
+                  ask({
+                    title: `Mark ${team.code} active?`,
+                    explanation: "The team and its project are settled. Nothing else changes.",
+                    confirm: "Mark active",
+                    run: async (reason) => onDone(await api.changeTeam(team.id, { status: "active", reason }), "The team is active."),
+                  })
+                }
+              >
+                Mark active
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+              Change title
+            </Button>
+          </div>
+        )
+      }
+    >
+      {editing ? (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            ask({
+              title: "Change the project title?",
+              explanation: `From “${team.title}” to “${title.trim()}”. The old title stays in the team's history.`,
+              confirm: "Change title",
+              run: async (reason) => {
+                onDone(await api.changeTeam(team.id, { title: title.trim(), reason }), "Title changed.");
+                setEditing(false);
+              },
+            });
+          }}
+        >
+          <Field id="team-title" label="Title" className="min-w-0 flex-1">
+            <Input id="team-title" value={title} onChange={(event) => setTitle(event.target.value)} minLength={5} maxLength={300} required />
+          </Field>
+          <Button type="submit" size="sm" disabled={title.trim().length < 5 || title.trim() === team.title}>
+            Save
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
+            Cancel
+          </Button>
+        </form>
+      ) : (
+        <p className="font-semibold text-ink">{team.title}</p>
       )}
       {dialog}
     </Panel>

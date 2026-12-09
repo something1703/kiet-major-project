@@ -352,6 +352,53 @@ export function SubmissionsTab({ team }: { team: TeamDetail }) {
   );
 }
 
+/**
+ * Students: the team's synopsis upload, highlighted on My team and the proposal so nobody misses it. Bright while it is
+ * still to upload (or was returned or rejected), calm once it is in. Nothing when the department has no synopsis slot.
+ */
+export function SynopsisCallout({ team }: { team: TeamDetail }) {
+  const data = useQuery(`submissions-${team.id}`, () => api.teamSubmissions(team.id));
+  if (!data.data) return null;
+  const { phases, can_upload } = data.data;
+  const slots = phases.flatMap((phase) => phase.slots.filter((slot) => slot.kind === "synopsis").map((slot) => ({ slot, phase: phase.name })));
+  if (slots.length === 0) return null;
+  return (
+    <div className="space-y-4">
+      {slots.map(({ slot, phase }) => {
+        const latest = slot.versions[0];
+        const todo = !latest || latest.status === "returned" || latest.status === "rejected";
+        return (
+          <section
+            key={slot.id}
+            aria-labelledby={`synopsis-${slot.id}`}
+            className={`rounded-3xl p-1 ${todo ? "bg-gradient-to-r from-brand-500 to-amber-400 shadow-lg shadow-brand-500/20" : "bg-emerald-100"}`}
+          >
+            <div className="rounded-[1.25rem] bg-white p-4 sm:p-5">
+              <div className="flex flex-wrap items-center gap-3">
+                <span aria-hidden="true" className={`flex size-10 items-center justify-center rounded-2xl ${todo ? "bg-brand-500 text-white" : "bg-emerald-600 text-white"}`}>
+                  <FileUp className="size-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h2 id={`synopsis-${slot.id}`} className="font-display text-lg font-bold text-navy-900">
+                    {!latest ? "Upload your synopsis" : todo ? "Upload your synopsis again" : "Your synopsis is uploaded"}
+                  </h2>
+                  <p className="text-sm text-muted">
+                    {phase} · PDF or Word (.pdf, .doc, .docx), not photos.{" "}
+                    {todo ? "One member uploads it for the team; your guide and coordinator are emailed." : "Upload a new version here if you change it, until your guide accepts it."}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-3">
+                <SlotCard team={team} slot={slot} canUpload={can_upload} canReview={false} onChange={data.setData} />
+              </div>
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
 function SlotCard({
   team,
   slot,

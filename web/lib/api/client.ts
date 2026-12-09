@@ -25,6 +25,9 @@ import type {
   SentMessage,
   TeamRequest,
   KpiBoard,
+  AllMarks,
+  ResultsTable,
+  GuideTeam,
   JudgePanel,
   MarkingProgress,
   MarkingSheet,
@@ -270,6 +273,17 @@ export const api = {
   setSlots: (panel: string, slots: { team_id: string; starts_at?: string | null }[]) => request<PhasePlan>("PUT", `/panels/${encodeURIComponent(panel)}/slots`, { slots }),
   autoFill: (phase: string) => request<{ added: Record<string, string[]>; plan: PhasePlan }>("POST", `/phases/${encodeURIComponent(phase)}/auto-fill`),
   judgePanels: () => request<JudgePanel[]>("GET", "/judge/panels"),
+  guideTeams: () => request<GuideTeam[]>("GET", "/judge/guide-teams"),
+  panelMarkingTime: (panel: string, closes_at: string | null, reason: string) =>
+    request<PhasePlan>("PUT", `/panels/${encodeURIComponent(panel)}/marking-time`, { closes_at, reason }),
+  judgeMarkingTime: (panel: string, person: string, until: string | null, reason: string) =>
+    request<PhasePlan>("PUT", `/panels/${encodeURIComponent(panel)}/judges/${encodeURIComponent(person)}/marking-time`, { until, reason }),
+  allMarks: (phase: string, team: string) => request<AllMarks>("GET", `/phases/${encodeURIComponent(phase)}/teams/${encodeURIComponent(team)}/all-marks`),
+  correctMark: (input: { phase_id: string; team_id: string; criterion_id: string; student_id: string; assessor_id: string; value: string; reason: string }) =>
+    request<{ id: string; value: string; version: number; publish_again?: boolean }>("PUT", "/marks/correction", input),
+  markingGuidance: (phase: string, input: { note: string | null; ranges: { component_id: string; min: string | null; max: string | null }[] }) =>
+    request<PhasePlan>("PUT", `/phases/${encodeURIComponent(phase)}/marking-guidance`, input),
+  panelMarkingNote: (panel: string, note: string | null) => request<PhasePlan>("PUT", `/panels/${encodeURIComponent(panel)}/marking-note`, { note }),
   sheet: (phase: string, team: string) => request<MarkingSheet>("GET", `/phases/${encodeURIComponent(phase)}/teams/${encodeURIComponent(team)}/sheet`),
   putMark: (input: { phase_id: string; team_id: string; criterion_id: string; student_id: string; value: string | null; version?: number | null; reason?: string | null }) =>
     request<{ id: string | null; value: string | null; version: number }>("PUT", "/marks", input),
@@ -317,7 +331,7 @@ export const api = {
   removeAssessor: (id: string, person: string, reason: string) =>
     request<EventDetail>("POST", `/events/${encodeURIComponent(id)}/assessors/${encodeURIComponent(person)}/remove`, { reason }),
   eventRoster: (id: string) => request<EventRoster>("GET", `/events/${encodeURIComponent(id)}/roster`),
-  setAttendance: (id: string, entries: { person_id: string; status: "present" | "absent" }[], reason?: string) =>
+  setAttendance: (id: string, entries: { person_id: string; status: "present" | "absent" | "leave" }[], reason?: string) =>
     request<EventRoster>("POST", `/events/${encodeURIComponent(id)}/attendance`, { entries, ...(reason ? { reason } : {}) }),
   saveEventMarks: (id: string, student: string, input: { values: Record<string, number>; remark?: string; reason?: string }) =>
     request<{ changed: number }>("PUT", `/events/${encodeURIComponent(id)}/marks/${encodeURIComponent(student)}`, input),
@@ -355,22 +369,12 @@ export const api = {
     request<{ id: string; recipients: number; to: string }>("POST", "/messages", body),
   messages: () => request<SentMessage[]>("GET", "/messages"),
   phaseResultsXlsx: (phaseId: string) => download(`/phases/${phaseId}/results.xlsx`, "results.xlsx"),
+  phaseResultsTable: (phaseId: string) => request<ResultsTable>("GET", `/phases/${encodeURIComponent(phaseId)}/results-table`),
   kpiTeams: (key: string, department?: number) =>
     request<{ team_id: string; code: string; title: string; department: string }[]>("GET", `/kpis/${encodeURIComponent(key)}/teams${query({ department })}`),
   myResults: () => request<MyResults>("GET", "/me/results"),
   rejectPhase: (phase: string, team: string, reason: string) =>
     request<void>("POST", `/phases/${encodeURIComponent(phase)}/teams/${encodeURIComponent(team)}/reject`, { reason }),
-  snapshot: (input: { phase_id: string; team_id: string; photo: Blob; lat?: number; lng?: number; accuracy_m?: number; client_time: string }) => {
-    const form = new FormData();
-    form.append("phase_id", input.phase_id);
-    form.append("team_id", input.team_id);
-    form.append("photo", input.photo, "photo.jpg");
-    if (input.lat !== undefined) form.append("lat", String(input.lat));
-    if (input.lng !== undefined) form.append("lng", String(input.lng));
-    if (input.accuracy_m !== undefined) form.append("accuracy_m", String(input.accuracy_m));
-    form.append("client_time", input.client_time);
-    return request<{ id: string; flags: string[]; distance_m: string | null; inside: boolean | null }>("POST", "/snapshots", form);
-  },
   phases: (run: string) => request<PhaseItem[]>("GET", `/programme-runs/${encodeURIComponent(run)}/phases`),
   createPhase: (run: string, code: string, name?: string) => request<PhaseItem>("POST", `/programme-runs/${encodeURIComponent(run)}/phases`, { code, name: name || null }),
   slots: (phase: string) => request<SlotItem[]>("GET", `/phases/${encodeURIComponent(phase)}/slots`),

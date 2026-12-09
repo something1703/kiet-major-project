@@ -81,7 +81,7 @@ export const STUDENT_HELP: HelpTopic[] = [
     steps: [
       "Results appear only after the department publishes them. You get a notification when they do.",
       "Each total is worked out from your assessors' marks. A missing mark shows as awaiting marks, never as zero.",
-      "If you were absent, the result says absent.",
+      "If you were absent or on leave, the result says so. Neither gives you a zero; there are simply no marks.",
       "Download PDF saves your published marks. Anything not yet marked shows as awaiting.",
     ],
   },
@@ -116,9 +116,9 @@ export const STAFF_HELP: HelpTopic[] = [
     steps: [
       "Open Judging. You see only the panels you are on, while marking is open.",
       "Open a team. Mark each student on each criterion. Marks save as you enter them.",
-      "If a student is absent, mark them absent. They get no marks, not a zero.",
-      "Take the presentation photo. It records the time and place; a warning never blocks your marks.",
-      "Add your remark and choose Submit team. After that, any change needs a reason and is kept as a revision.",
+      "If a student is absent, mark them absent; if they have approved leave, mark them on leave. Either way they get no marks, not a zero.",
+      "Add your remark and choose Submit team. If anything is missing, a pop-up lists it with a Fix button that takes you there.",
+      "Once submitted, a pop-up confirms it with each student's total and a button to the next team. After that, any change needs a reason and is kept as a revision.",
     ],
   },
   {
@@ -130,7 +130,7 @@ export const STAFF_HELP: HelpTopic[] = [
       "Review the proposal: approve it, return it with a remark, or reject it. Students see your remark.",
       "Add a progress entry after each review. A change more than a day later needs a reason.",
       "Accept, return or reject each submission. A rejection is shown to every member of the team.",
-      "As supervisor you also mark the supervisor component on the team's sheet.",
+      "As supervisor (guide) you also give the guide marks. When marking opens, Judging lists your teams under Your teams as guide (the team page has a Mark button too). Mark each student, write a remark for the team and choose Submit team.",
     ],
   },
   {
@@ -229,8 +229,8 @@ export const STAFF_HELP: HelpTopic[] = [
     steps: [
       "To mark an event, tick Assessors give marks when you create it and choose the total (50, 80, 100 or any number). Criteria are optional and must add up to it.",
       "Add the assessors on the event page. They are told, and the event appears in their Events.",
-      "The sheet opens an hour before the start: mark each student Present or Absent, or Mark the rest present. Download the attendance PDF for signing.",
-      "Each assessor gives every present student marks per criterion and an optional remark. Absent students get no marks.",
+      "The sheet opens an hour before the start: mark each student Present, Absent or Leave, or Mark the rest present. Download the attendance PDF for signing.",
+      "Each assessor gives every present student marks per criterion and an optional remark. Students absent or on leave get no marks.",
       "Release marks when they are in: students are told and see their marks and remarks. Later changes need a reason.",
       "Overview (All departments for the super admin) shows every event's attendance, assessors and marking progress.",
     ],

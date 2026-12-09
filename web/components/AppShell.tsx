@@ -9,6 +9,7 @@ import { useAuth, useMe } from "@/lib/auth/AuthProvider";
 import { rememberRole, rememberedRole, roleLabel } from "@/lib/roles";
 import { Bell } from "./Bell";
 import { KietLogo, Wordmark } from "./Brand";
+import { MarkingBanner } from "./MarkingBanner";
 
 const ActiveRoleContext = createContext<Role | null>(null);
 
@@ -37,7 +38,6 @@ const STUDENT_TABS = [
   { label: "Home", href: "/" },
   { label: "My team", href: "/team/" },
   { label: "Schedule", href: "/schedule/" },
-  { label: "Project ideas", href: "/bank/" },
   { label: "Results", href: "/results/" },
   { label: "Profile", href: "/profile/" },
   { label: "Feedback", href: "/feedback/" },
@@ -99,7 +99,8 @@ function StudentShell({ me, children }: { me: Me; children: ReactNode }) {
 
 // ---------- Staff: InnoTech26's panel frame ----------
 
-type NavItem = { href: string; label: string; Icon: LucideIcon; roles: RoleName[] | "all"; also?: string[] };
+// highlight: where presentations and marking are run, so it stands out in the menu.
+type NavItem = { href: string; label: string; Icon: LucideIcon; roles: RoleName[] | "all"; also?: string[]; highlight?: boolean };
 
 const NAV: { title: string; items: NavItem[] }[] = [
   { title: "Dashboard", items: [{ href: "/staff/", label: "Home", Icon: House, roles: "all" }] },
@@ -123,8 +124,8 @@ const NAV: { title: string; items: NavItem[] }[] = [
         roles: ["super_admin", "dean", "dept_admin", "project_coordinator", "mentor", "committee_member"],
       },
       { href: "/staff/section/", label: "My section", Icon: Grid3x3, roles: ["class_coordinator"] },
-      { href: "/staff/judge/", label: "Judging", Icon: ClipboardCheck, roles: ["judge", "external_examiner"] },
-      { href: "/staff/assessment/", label: "Assessment", Icon: Gauge, roles: ["super_admin", "dean", "dept_admin", "project_coordinator"] },
+      { href: "/staff/judge/", label: "Judging", Icon: ClipboardCheck, roles: ["judge", "external_examiner", "mentor"], highlight: true },
+      { href: "/staff/assessment/", label: "Assessment", Icon: Gauge, roles: ["super_admin", "dean", "dept_admin", "project_coordinator"], highlight: true },
       {
         href: "/staff/committees/",
         label: "Committees",
@@ -187,18 +188,26 @@ function NavLinks({ roles, onNavigate }: { roles: Role[]; onNavigate?: () => voi
           <div key={section.title}>
             <p className="px-4 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-white/45">{section.title}</p>
             <ul className="grid gap-0.5">
-              {items.map(({ href, label, Icon, also }) => {
+              {items.map(({ href, label, Icon, also, highlight }) => {
                 const active = isActive(pathname, href, also);
+                const look = active
+                  ? "bg-white text-navy-900"
+                  : highlight
+                    ? "bg-brand-500/15 text-white ring-1 ring-inset ring-brand-400/60 hover:bg-brand-500/25"
+                    : "text-white/75 hover:bg-white/10 hover:text-white";
                 return (
                   <li key={href}>
                     <Link
                       href={href}
                       onClick={onNavigate}
                       aria-current={active ? "page" : undefined}
-                      className={`flex min-h-10 items-center gap-3 rounded-full px-4 text-sm font-semibold transition ${active ? "bg-white text-navy-900" : "text-white/75 hover:bg-white/10 hover:text-white"}`}
+                      className={`flex min-h-10 items-center gap-3 rounded-full px-4 text-sm font-semibold transition ${look}`}
                     >
-                      <Icon aria-hidden="true" className={`size-4 ${active ? "text-brand-500" : ""}`} />
+                      <Icon aria-hidden="true" className={`size-4 ${active || highlight ? "text-brand-400" : ""}`} />
                       {label}
+                      {highlight && !active && (
+                        <span className="ml-auto rounded-full bg-brand-500 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">Marking</span>
+                      )}
                     </Link>
                   </li>
                 );
@@ -292,7 +301,8 @@ function StaffShell({ me, children }: { me: Me; children: ReactNode }) {
         </aside>
 
         {/* Top bar and drop-down menu, below lg */}
-        <header className="sticky top-0 z-30 bg-navy-950 lg:hidden">
+        {/* Stuck to the top except on short screens (a phone turned sideways), where it would hide too much of the page. */}
+        <header className="sticky top-0 z-30 bg-navy-950 lg:hidden [@media(max-height:500px)]:static">
           <div className="flex h-14 items-center justify-between gap-3 px-4">
             <Link href="/staff/" onClick={() => setMenuOpen(false)} aria-label="KIET Projects staff home">
               <Wordmark light />
@@ -322,6 +332,7 @@ function StaffShell({ me, children }: { me: Me; children: ReactNode }) {
         </header>
 
         <main id="main" className="min-w-0 lg:pl-64">
+          <MarkingBanner />
           <div className="mx-auto max-w-6xl animate-fade-up px-4 py-6 sm:px-6 lg:px-10 lg:py-10">{children}</div>
         </main>
       </div>

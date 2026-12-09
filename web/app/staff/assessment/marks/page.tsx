@@ -1,0 +1,338 @@
+"use client";
+
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { ChevronLeft, History, Pencil } from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+import { SignedIn } from "@/components/SignedIn";
+import { Button } from "@/components/ui/Button";
+import { Field, Input } from "@/components/ui/form";
+import { Loading, Notice } from "@/components/ui/Notice";
+import { PageHeader, Panel, TableFrame, tdClass, thClass } from "@/components/ui/Page";
+import { api, errorMessage } from "@/lib/api/client";
+import type { AllMarks, StudentResult } from "@/lib/api/types";
+import { formatDateTime, groupName } from "@/lib/format";
+import { useQuery } from "@/lib/use-query";
+
+/** Every judge's marks for one team, and a super admin's correction of one of them (with a reason, kept as history). */
+export default function TeamMarksPage() {
+  return (
+    <SignedIn area="staff">
+      <AppShell>
+        <Suspense fallback={<Loading />}>
+          <FromQuery />
+        </Suspense>
+      </AppShell>
+    </SignedIn>
+  );
+}
+
+function FromQuery() {
+  const params = useSearchParams();
+  const phase = params.get("phase");
+  const team = params.get("team");
+  if (!phase || !team) return <Notice tone="error">Open this page from Assessment, Marking progress.</Notice>;
+  return <TeamMarks phaseId={phase} teamId={team} />;
+}
+
+type Cell = { markId: string; assessorId: string; assessor: string; criterionId: string; criterion: string; max: string; studentId: string; student: string; value: string };
+
+function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
+  const data = useQuery(`all-marks-${phaseId}-${teamId}`, () => api.allMarks(phaseId, teamId));
+  // The computed scores (average of the judges, by the same code as the Excel file and published results).
+  const results = useQuery(`live-results-${phaseId}-${teamId}-${data.data?.marks.map((m) => m.version).join(".") ?? ""}`, () =>
+    api.liveResults(phaseId, teamId),
+  );
+  const [editing, setEditing] = useState<Cell | null>(null);
+  if (data.error) return <Notice tone="error">{data.error}</Notice>;
+  if (!data.data) return <Loading />;
+  const d = data.data;
+  const criteria = d.components.flatMap((c) => c.criteria.map((k) => ({ ...k, component: c.name })));
+  const mark = (assessor: string, criterion: string, student: string) =>
+    d.marks.find((m) => m.assessor_id === assessor && m.criterion_id === criterion && m.student_id === student);
+  const changed = d.marks.filter((m) => m.history.length > 0);
+  return (
+    <>
+      <Link href="/staff/assessment/" className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-navy-900 hover:underline">
+        <ChevronLeft aria-hidden="true" className="size-4" /> Assessment
+      </Link>
+      <PageHeader
+        eyebrow={`${d.phase.name} · ${d.team.code}`}
+        title={`${groupName(d.team.code)} marks`}
+        description={`${d.team.title || "No title yet"}. Every judge's marks, as they gave them. A correction needs a reason; the old value, the reason and your name are kept and shown below.`}
+      />
+      {d.phase.state === "published" && (
+        <Notice tone="warning" title="Results are published">
+          You can still correct a mark. Students keep seeing the published results until you publish this phase again on the Assessment
+          page.
+        </Notice>
+      )}
+      {d.assessors.length === 0 ? (
+        <Notice tone="info">No judge has marked this team yet.</Notice>
+      ) : (
+        <div className="space-y-6">
+          {results.data && <SideBySide d={d} results={results.data} />}
+          {results.error && <Notice tone="error">{results.error}</Notice>}
+          <h2 className="pt-2 font-display text-lg font-bold text-navy-900">Each judge&apos;s marks (tap a mark to correct it)</h2>
+          {d.assessors.map((assessor) => (
+            <Panel
+              key={assessor.id}
+              title={assessor.name}
+              id={`assessor-${assessor.id}`}
+              description={assessor.submitted_at ? `Submitted ${formatDateTime(assessor.submitted_at)}` : "Not submitted yet"}
+            >
+              <TableFrame label={`${assessor.name}'s marks`}>
+                <thead>
+                  <tr>
+                    <th scope="col" className={thClass}>Student</th>
+                    {criteria.map((k) => (
+                      <th key={k.id} scope="col" className={thClass}>
+                        {k.title} <span className="font-normal text-muted">/ {Number(k.max_marks)}</span>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.students.map((student) => (
+                    <tr key={student.id}>
+                      <th scope="row" className={`${tdClass} text-left font-semibold`}>
+                        {student.name}
+                        <span className="block text-xs font-normal text-muted">{student.roll_no}</span>
+                      </th>
+                      {criteria.map((k) => {
+                        const m = mark(assessor.id, k.id, student.id);
+                        if (!m) return <td key={k.id} className={`${tdClass} text-muted`}>—</td>;
+                        return (
+                          <td key={k.id} className={`${tdClass} tabular`}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditing({
+                                  markId: m.id,
+                                  assessorId: assessor.id,
+                                  assessor: assessor.name,
+                                  criterionId: k.id,
+                                  criterion: k.title,
+                                  max: k.max_marks,
+                                  studentId: student.id,
+                                  student: student.name,
+                                  value: m.value,
+                                })
+                              }
+                              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 font-semibold text-navy-900 hover:bg-surface disabled:cursor-default disabled:hover:bg-transparent"
+                              aria-label={`Correct ${assessor.name}'s mark for ${student.name}, ${k.title}: ${Number(m.value)}`}
+                            >
+                              {Number(m.value)}
+                              {m.history.length > 0 && <History aria-hidden="true" className="size-3.5 text-brand-500" />}
+                              <Pencil aria-hidden="true" className="size-3 text-muted" />
+                            </button>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </TableFrame>
+            </Panel>
+          ))}
+          {changed.length > 0 && (
+            <Panel title="Changes after marking" id="history">
+              <ul className="space-y-2 text-sm">
+                {changed.flatMap((m) =>
+                  m.history.map((h, i) => {
+                    const student = d.students.find((s) => s.id === m.student_id)?.name ?? "";
+                    const criterion = criteria.find((k) => k.id === m.criterion_id)?.title ?? "";
+                    const assessor = d.assessors.find((a) => a.id === m.assessor_id)?.name ?? "";
+                    return (
+                      <li key={`${m.id}-${i}`}>
+                        <span className="font-semibold">{student}</span>, {criterion} ({assessor}&apos;s mark): {h.old === null ? "—" : Number(h.old)} →{" "}
+                        {h.new === null ? "removed" : Number(h.new)} by {h.by}, {formatDateTime(h.at)}. <span className="text-muted">Reason: {h.reason}</span>
+                      </li>
+                    );
+                  }),
+                )}
+              </ul>
+            </Panel>
+          )}
+        </div>
+      )}
+      {editing && (
+        <Correction
+          cell={editing}
+          phaseId={phaseId}
+          teamId={teamId}
+          onClose={() => setEditing(null)}
+          onDone={() => {
+            setEditing(null);
+            data.reload();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * Per student: each judge's mark per criterion next to the score that counts (their average, worked out on the server),
+ * the part totals and the total. A criterion not yet marked by everyone who must mark it says so; nothing is filled in.
+ */
+function SideBySide({ d, results }: { d: AllMarks; results: StudentResult[] }) {
+  const value = (assessor: string, criterion: string, student: string) =>
+    d.marks.find((m) => m.assessor_id === assessor && m.criterion_id === criterion && m.student_id === student)?.value;
+  const show = (v: string | null | undefined) => (v === null || v === undefined ? null : String(Number(v)));
+  return (
+    <Panel
+      title="Side by side"
+      id="side-by-side"
+      description="Each judge's mark and the score that counts: the average of the judges who must mark it (a judge who mentors the team is left out). Totals add up the parts."
+    >
+      <div className="grid gap-4 xl:grid-cols-2">
+        {results.map((student) => (
+          <section key={student.student_id} aria-label={student.name} className="rounded-2xl bg-surface p-4 ring-1 ring-line">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="font-semibold text-navy-900">
+                {student.name} <span className="text-xs font-normal text-muted">{student.roll_no}</span>
+              </p>
+              <p className="text-sm font-bold tabular text-navy-900">
+                {student.on_leave
+                  ? "On leave"
+                  : student.absent
+                  ? "Absent"
+                  : student.rejected
+                    ? "Rejected"
+                    : student.complete && student.total !== null
+                      ? `${show(student.total)} / ${show(student.max_marks)}`
+                      : "Awaiting marks"}
+              </p>
+            </div>
+            {!student.absent && (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full min-w-[420px] text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-muted">
+                      <th scope="col" className="py-1 pr-2 font-semibold">Criterion</th>
+                      {d.assessors.map((a) => (
+                        <th key={a.id} scope="col" className="px-2 py-1 text-right font-semibold">
+                          {a.name}
+                        </th>
+                      ))}
+                      <th scope="col" className="py-1 pl-2 text-right font-semibold text-navy-900">Score</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {student.components.map((part) => (
+                      <PartRows key={part.id} part={part} studentId={student.student_id} assessors={d.assessors} value={value} show={show} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+function PartRows({
+  part,
+  studentId,
+  assessors,
+  value,
+  show,
+}: {
+  part: StudentResult["components"][number];
+  studentId: string;
+  assessors: AllMarks["assessors"];
+  value: (assessor: string, criterion: string, student: string) => string | undefined;
+  show: (v: string | null | undefined) => string | null;
+}) {
+  return (
+    <>
+      {part.criteria.map((k) => (
+        <tr key={k.id} className="border-t border-line/70">
+          <th scope="row" className="py-1.5 pr-2 text-left font-normal text-ink">
+            {k.title} <span className="text-xs text-muted">/ {show(k.max_marks)}</span>
+          </th>
+          {assessors.map((a) => (
+            <td key={a.id} className="px-2 py-1.5 text-right tabular text-ink">
+              {show(value(a.id, k.id, studentId)) ?? <span className="text-muted">–</span>}
+            </td>
+          ))}
+          <td className="py-1.5 pl-2 text-right font-semibold tabular text-navy-900">
+            {k.score !== null ? show(k.score) : <span className="text-xs font-normal text-orange-700">{`${k.given} of ${k.required} marked`}</span>}
+          </td>
+        </tr>
+      ))}
+      <tr className="border-t border-line bg-white/60">
+        <th scope="row" colSpan={assessors.length + 1} className="py-1.5 pr-2 text-left font-semibold text-navy-900">
+          {part.name}
+        </th>
+        <td className="py-1.5 pl-2 text-right font-bold tabular text-navy-900">
+          {part.score !== null ? `${show(part.score)} / ${show(part.max_marks)}` : <span className="text-xs font-normal text-orange-700">Awaiting</span>}
+        </td>
+      </tr>
+    </>
+  );
+}
+
+function Correction({ cell, phaseId, teamId, onClose, onDone }: { cell: Cell; phaseId: string; teamId: string; onClose: () => void; onDone: () => void }) {
+  const [value, setValue] = useState(String(Number(cell.value)));
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const number = Number(value);
+  const valid = value.trim() !== "" && !Number.isNaN(number) && number >= 0 && number <= Number(cell.max) && number !== Number(cell.value);
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="correct-title" className="fixed inset-0 z-50 flex items-center justify-center bg-navy-900/40 p-4">
+      <form
+        className="w-full max-w-lg space-y-4 rounded-3xl bg-white p-6 shadow-xl"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          setBusy(true);
+          setError(null);
+          try {
+            await api.correctMark({
+              phase_id: phaseId,
+              team_id: teamId,
+              criterion_id: cell.criterionId,
+              student_id: cell.studentId,
+              assessor_id: cell.assessorId,
+              value: String(number),
+              reason: reason.trim(),
+            });
+            onDone();
+          } catch (failure) {
+            setError(errorMessage(failure));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <h2 id="correct-title" className="text-lg font-bold text-navy-900">
+          Correct {cell.assessor}&apos;s mark
+        </h2>
+        <p className="text-sm text-muted">
+          {cell.student}, {cell.criterion}: now {Number(cell.value)} of {Number(cell.max)}. The judge&apos;s original value, your reason and your name are kept in the
+          team&apos;s history and the activity log.
+        </p>
+        <Field id="correct-value" label={`New mark (0 to ${Number(cell.max)})`}>
+          <Input id="correct-value" type="number" inputMode="decimal" step="0.5" min={0} max={Number(cell.max)} value={value} onChange={(event) => setValue(event.target.value)} required />
+        </Field>
+        <Field id="correct-reason" label="Reason" hint="At least 10 characters, for example what the judge asked to change.">
+          <Input id="correct-reason" value={reason} onChange={(event) => setReason(event.target.value)} required minLength={10} maxLength={2000} />
+        </Field>
+        {error && <Notice tone="error">{error}</Notice>}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={!valid || reason.trim().length < 10 || busy}>
+            {busy ? "Saving…" : "Save correction"}
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}

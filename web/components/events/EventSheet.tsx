@@ -14,7 +14,9 @@ import { formatDateTime } from "@/lib/format";
 import { downloadTablePdf, pdfName } from "@/lib/pdf";
 import { useQuery } from "@/lib/use-query";
 
-const STATE_WORDS = { complete: "Marked", absent: "Absent", not_marked: "Not marked yet" };
+const STATE_WORDS = { complete: "Marked", absent: "Absent", leave: "On leave", not_marked: "Not marked yet" };
+const ATTENDANCE_WORDS = { present: "Present", absent: "Absent", leave: "On leave" } as const;
+type Status = "present" | "absent" | "leave";
 
 /**
  * Taking an event (docs/plan/06 §7): attendance for everyone it concerns and, for a marked event, each assessor's
@@ -37,7 +39,7 @@ export function EventSheet({ event }: { event: EventDetail }) {
   const sheet = roster.data;
   const unmarked = sheet.students.filter((row) => row.attendance === null);
 
-  async function attendance(entries: { person_id: string; status: "present" | "absent" }[], reason?: string) {
+  async function attendance(entries: { person_id: string; status: Status }[], reason?: string) {
     setMessage(null);
     try {
       roster.setData(await api.setAttendance(event.id, entries, reason));
@@ -46,7 +48,7 @@ export function EventSheet({ event }: { event: EventDetail }) {
     }
   }
 
-  function mark(entries: { person_id: string; status: "present" | "absent" }[], what: string) {
+  function mark(entries: { person_id: string; status: Status }[], what: string) {
     if (!released) return attendance(entries);
     ask({
       title: `Change attendance: ${what}?`,
@@ -62,14 +64,15 @@ export function EventSheet({ event }: { event: EventDetail }) {
       id="sheet"
       description={
         event.max_marks
-          ? `Out of ${Number(event.max_marks)}. An absent student has no marks; a student is marked once every assessor has given every criterion.`
-          : "Mark each student present or absent during the event."
+          ? `Out of ${Number(event.max_marks)}. A student who is absent or on leave has no marks; a student is marked once every assessor has given every criterion.`
+          : "Mark each student present, absent or on leave during the event."
       }
     >
       {dialog}
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
         <Pill tone="green">Present {sheet.attendance.present}</Pill>
         <Pill tone="red">Absent {sheet.attendance.absent}</Pill>
+        <Pill tone="amber">On leave {sheet.attendance.leave ?? 0}</Pill>
         <Pill tone="slate">Not marked {sheet.attendance.unmarked}</Pill>
         {sheet.sees_all_marks && event.max_marks && <Pill tone="navy">Marks complete {sheet.marked} of {sheet.students.length}</Pill>}
         {released && <Pill tone="sky">Marks released</Pill>}
@@ -117,7 +120,7 @@ export function EventSheet({ event }: { event: EventDetail }) {
   );
 }
 
-function StudentRow({ event, sheet, row, onAttendance, onSaved }: { event: EventDetail; sheet: EventRoster; row: RosterRow; onAttendance: (status: "present" | "absent") => void; onSaved: () => void }) {
+function StudentRow({ event, sheet, row, onAttendance, onSaved }: { event: EventDetail; sheet: EventRoster; row: RosterRow; onAttendance: (status: Status) => void; onSaved: () => void }) {
   return (
     <li className="rounded-2xl bg-white p-4 ring-1 ring-line">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -149,9 +152,19 @@ function StudentRow({ event, sheet, row, onAttendance, onSaved }: { event: Event
               >
                 <UserX aria-hidden="true" className="size-4" /> Absent
               </button>
+              <button
+                type="button"
+                aria-pressed={row.attendance === "leave"}
+                onClick={() => row.attendance !== "leave" && onAttendance("leave")}
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition ${row.attendance === "leave" ? "bg-amber-500 text-navy-900" : "text-navy-900 hover:bg-white"}`}
+              >
+                Leave
+              </button>
             </div>
           ) : (
-            <Pill tone={row.attendance === "present" ? "green" : row.attendance === "absent" ? "red" : "slate"}>{row.attendance ?? "Not marked"}</Pill>
+            <Pill tone={row.attendance === "present" ? "green" : row.attendance === "absent" ? "red" : row.attendance === "leave" ? "amber" : "slate"}>
+              {row.attendance ? ATTENDANCE_WORDS[row.attendance] : "Not marked"}
+            </Pill>
           )}
           {row.state && (
             <Pill tone={row.state === "complete" ? "navy" : "slate"}>
@@ -160,7 +173,7 @@ function StudentRow({ event, sheet, row, onAttendance, onSaved }: { event: Event
           )}
         </div>
       </div>
-      {sheet.can_mark && row.attendance !== "absent" && <MarksEntry event={event} sheet={sheet} row={row} onSaved={onSaved} />}
+      {sheet.can_mark && row.attendance !== "absent" && row.attendance !== "leave" && <MarksEntry event={event} sheet={sheet} row={row} onSaved={onSaved} />}
     </li>
   );
 }
@@ -287,7 +300,7 @@ function attendancePdf(event: EventDetail, sheet: EventRoster) {
   return downloadTablePdf({
     title: `Attendance: ${event.title}`,
     details: details(event, [
-      `Present ${sheet.attendance.present} · Absent ${sheet.attendance.absent} · Not marked ${sheet.attendance.unmarked} · Total ${sheet.students.length}`,
+      `Present ${sheet.attendance.present} · Absent ${sheet.attendance.absent} · On leave ${sheet.attendance.leave ?? 0} · Not marked ${sheet.attendance.unmarked} · Total ${sheet.students.length}`,
       ...(sheet.assessors.length ? [`Taken by: ${sheet.assessors.map((a) => a.name).join(", ")}`] : []),
     ]),
     head: ["#", "Roll no.", "Name", "Department", "Team", "Attendance", "Marked by"],
@@ -297,7 +310,7 @@ function attendancePdf(event: EventDetail, sheet: EventRoster) {
       row.name,
       row.department ?? "",
       row.team ?? "",
-      row.attendance === "present" ? "Present" : row.attendance === "absent" ? "Absent" : "Not marked",
+      row.attendance ? ATTENDANCE_WORDS[row.attendance] : "Not marked",
       row.attendance_by ?? "",
     ]),
     fileName: pdfName(event.title, "attendance"),
@@ -317,10 +330,10 @@ function marksPdf(event: EventDetail, sheet: EventRoster) {
     body: sheet.students.map((row, index) => {
       const cells = sheet.criteria.map((c) => {
         const value = all ? row.scores?.[c.id] : row.my_marks?.[c.id];
-        return row.attendance === "absent" ? "Absent" : value ? String(Number(value)) : "–";
+        return row.attendance === "absent" || row.attendance === "leave" ? ATTENDANCE_WORDS[row.attendance] : value ? String(Number(value)) : "–";
       });
       let total: string;
-      if (row.attendance === "absent") total = "Absent";
+      if (row.attendance === "absent" || row.attendance === "leave") total = ATTENDANCE_WORDS[row.attendance];
       else if (all) total = row.state === "complete" && row.total ? String(Number(row.total)) : "Not marked yet";
       else {
         const own = sheet.criteria.map((c) => row.my_marks?.[c.id]);

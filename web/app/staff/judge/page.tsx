@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { AppShell } from "@/components/AppShell";
+import { MarkingInstructions } from "@/components/MarkingInstructions";
 import { SignedIn } from "@/components/SignedIn";
 import { Loading, Notice } from "@/components/ui/Notice";
 import { EmptyState, PageHeader, Panel, Pill } from "@/components/ui/Page";
 import { api } from "@/lib/api/client";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, groupName, groupNumber, groupRange } from "@/lib/format";
 import { useQuery } from "@/lib/use-query";
 
-/** Judge home (Phase 4 step 4): today's panels, teams in slot order, how far marking is. */
+/** Judge home (Phase 4 step 4): today's panels, teams in slot order, how far marking is; and a guide's own teams to mark. */
 export default function JudgePage() {
   return (
     <SignedIn area="staff">
@@ -22,13 +23,59 @@ export default function JudgePage() {
 
 function Judge() {
   const panels = useQuery("judge-panels", api.judgePanels);
+  const guide = useQuery("guide-teams", api.guideTeams);
+  const guiding = guide.data ?? [];
   return (
     <>
-      <PageHeader eyebrow="Assessment" title="Your panels" description="Open a team to mark each student, take the presentation photo and submit." />
+      <PageHeader eyebrow="Assessment" title="Your marking" description="Open a team to mark each student and submit. Panel members also take attendance." />
       {panels.error && <Notice tone="error">{panels.error}</Notice>}
-      {panels.loading && !panels.data && <Loading />}
-      {panels.data && panels.data.length === 0 && <EmptyState title="No panels yet">When the department puts you on a panel, its teams appear here.</EmptyState>}
+      {guide.error && <Notice tone="error">{guide.error}</Notice>}
+      {((panels.loading && !panels.data) || (guide.loading && !guide.data)) && <Loading />}
+      {panels.data && guide.data && panels.data.length === 0 && guiding.length === 0 && (
+        <EmptyState title="Nothing to mark right now">
+          When the department puts you on a panel, or opens marking for a phase in which you guide a team, the teams appear here.
+        </EmptyState>
+      )}
       <div className="space-y-6">
+        {guiding.length > 0 && (
+          <Panel
+            title="Your teams as guide"
+            id="guide"
+            description={`Give the supervisor (guide) marks for each team you guide. The panel takes attendance; students absent or on leave get no marks. ${guiding.filter((t) => t.submitted).length} of ${guiding.length} submitted.`}
+            actions={<Pill tone="green">Marking open</Pill>}
+          >
+            {guiding[0].marking_note && (
+              <div className="mb-4">
+                <MarkingInstructions everyone={guiding[0].marking_note} />
+              </div>
+            )}
+            <ol className="space-y-2">
+              {guiding.map((team) => (
+                <li key={`${team.phase_id}-${team.team_id}`}>
+                  <Link
+                    href={`/staff/score/?phase=${team.phase_id}&team=${team.team_id}`}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line hover:ring-navy-900/30"
+                  >
+                    <span className="flex min-w-0 items-start gap-3">
+                      {groupNumber(team.code) !== null && (
+                        <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-600 font-display text-lg font-bold text-white">
+                          {groupNumber(team.code)}
+                        </span>
+                      )}
+                      <span className="min-w-0">
+                        <span className="font-bold text-navy-900">{groupName(team.code)}</span>
+                        <span className="ml-2 text-xs text-muted">{team.code}</span>
+                        <span className="block text-sm text-muted">{team.title}</span>
+                        <span className="block text-xs text-muted">{team.phase}</span>
+                      </span>
+                    </span>
+                    {team.submitted ? <Pill tone="green">Submitted</Pill> : <Pill>To mark</Pill>}
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </Panel>
+        )}
         {panels.data?.map((panel) => {
           const done = panel.teams.filter((t) => t.submitted).length;
           return (
@@ -36,21 +83,33 @@ function Judge() {
               key={panel.panel_id}
               title={`${panel.panel}${panel.room ? ` · ${panel.room}` : ""}`}
               id={`panel-${panel.panel_id}`}
-              description={`${panel.phase} · ${done} of ${panel.teams.length} teams submitted`}
+              description={`${[groupRange(panel.teams.map((t) => t.code)), panel.phase].filter(Boolean).join(" · ")} · ${done} of ${panel.teams.length} groups submitted${panel.marks_until ? ` · you can mark until ${formatDateTime(panel.marks_until)}` : ""}`}
               actions={<Pill tone={panel.state === "open" ? "green" : "slate"}>{panel.state === "open" ? "Marking open" : "Closed"}</Pill>}
             >
+              {panel.state === "open" && (panel.marking_note || panel.panel_note) && (
+                <div className="mb-4">
+                  <MarkingInstructions everyone={panel.marking_note} panel={panel.panel_note} panelName={panel.panel} />
+                </div>
+              )}
               <ol className="space-y-2">
-                {panel.teams.map((team, index) => (
+                {panel.teams.map((team) => (
                   <li key={team.team_id}>
                     <Link
                       href={`/staff/score/?phase=${panel.phase_id}&team=${team.team_id}`}
                       className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line hover:ring-navy-900/30"
                     >
-                      <span>
-                        <span className="mr-2 font-display font-bold text-brand-600">{index + 1}</span>
-                        <span className="font-semibold text-navy-900">{team.code}</span>
-                        <span className="ml-2 text-sm text-muted">{team.title}</span>
-                        {team.starts_at && <span className="block text-xs text-muted">{formatDateTime(team.starts_at)}</span>}
+                      <span className="flex min-w-0 items-start gap-3">
+                        {groupNumber(team.code) !== null && (
+                          <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-navy-900 font-display text-lg font-bold text-white">
+                            {groupNumber(team.code)}
+                          </span>
+                        )}
+                        <span className="min-w-0">
+                          <span className="font-bold text-navy-900">{groupName(team.code)}</span>
+                          <span className="ml-2 text-xs text-muted">{team.code}</span>
+                          <span className="block text-sm text-muted">{team.title}</span>
+                          {team.starts_at && <span className="block text-xs text-muted">{formatDateTime(team.starts_at)}</span>}
+                        </span>
                       </span>
                       {team.conflict ? <Pill tone="orange">You mentor this team</Pill> : team.submitted ? <Pill tone="green">Submitted</Pill> : <Pill>To mark</Pill>}
                     </Link>

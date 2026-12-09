@@ -281,8 +281,8 @@ function StudentResult({ event }: { event: EventDetail }) {
     <Panel title={event.max_marks ? "Your attendance and marks" : "Your attendance"}>
       <p className="text-sm text-ink">
         Attendance:{" "}
-        <Pill tone={event.my_attendance === "present" ? "green" : event.my_attendance === "absent" ? "red" : "slate"}>
-          {event.my_attendance === "present" ? "Present" : event.my_attendance === "absent" ? "Absent" : "Not marked yet"}
+        <Pill tone={event.my_attendance === "present" ? "green" : event.my_attendance === "absent" ? "red" : event.my_attendance === "leave" ? "amber" : "slate"}>
+          {event.my_attendance === "present" ? "Present" : event.my_attendance === "absent" ? "Absent" : event.my_attendance === "leave" ? "On leave" : "Not marked yet"}
         </Pill>
       </p>
       {event.max_marks && !result && <p className="mt-3 text-sm text-muted">Your marks show here when your department releases them. You get a notification.</p>}
@@ -294,8 +294,9 @@ function StudentResult({ event }: { event: EventDetail }) {
             </p>
           )}
           {result.state === "absent" && <Notice tone="warning">You were marked absent, so this event gives you no marks. Speak to your coordinator if this is wrong.</Notice>}
+          {result.state === "leave" && <Notice tone="warning">You were marked on leave, so this event gives you no marks. Speak to your coordinator if this is wrong.</Notice>}
           {result.state === "not_marked" && <Notice>Your marks are not all in yet. They show here as soon as every assessor has marked you.</Notice>}
-          {result.state !== "absent" && (
+          {result.state !== "absent" && result.state !== "leave" && (
             <ul className="mt-4 space-y-1 text-sm">
               {result.criteria.map((criterion) => (
                 <li key={criterion.title} className="flex justify-between gap-3">

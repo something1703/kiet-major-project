@@ -42,6 +42,24 @@ html {
   color-scheme: light;
   /* Space for the scrollbar is always kept, so pages do not shift sideways when they become long enough to scroll. */
   scrollbar-gutter: stable;
+  /* iPhones and iPads enlarge text when turned sideways unless told not to; keep sizes the same in both orientations. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* On phones and tablets a field under 16px makes iOS Safari zoom in when it is tapped, and the page stays zoomed after
+   turning the phone; judges then mark in a sideways-scrolling page. 16px avoids the zoom without blocking pinch-zoom. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}
+
+/* Nothing on a page may be wider than the screen (a long email or code would otherwise push the whole page sideways). */
+body {
+  overflow-x: clip;
 }
 
 body {

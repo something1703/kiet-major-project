@@ -538,45 +538,109 @@ export type ProposalQueueItem = { proposal_id: string; team_id: string; team_cod
 
 // ---------- Assessment (Phase 4) ----------
 
-export type RubricCriterion = { id: string; title: string; max_marks: string; bands: { level: string; min: string; max: string }[] };
+export type RubricCriterion = {
+  id: string;
+  title: string;
+  max_marks: string;
+  /** The department's advised range for this criterion: advice to the people marking, never a limit. */
+  advised_min?: string | null;
+  advised_max?: string | null;
+  bands: { level: string; min: string; max: string }[];
+};
 export type RubricComponent = { id: string; name: string; assessor_kind: "panel" | "supervisor" | "external"; max_marks: string; criteria: RubricCriterion[] };
 
 export type PhasePlan = {
-  phase: { id: string; code: string; name: string; state: "draft" | "open" | "closed" | "published" };
+  /** marking_note: the department's instructions to everyone marking the phase. */
+  phase: { id: string; code: string; name: string; state: "draft" | "open" | "closed" | "published"; marking_note?: string | null };
   rubric: RubricComponent[];
   locked: boolean;
+  /** The reader may write marking instructions and advised marks (marking.guide). */
+  can_guide?: boolean;
   panels: {
     id: string;
     name: string;
     room: string | null;
     starts_at: string | null;
-    judges: { id: string; name: string; is_chair: boolean }[];
+    /** Judges mark until this time (null: while the phase is open). */
+    marks_close_at?: string | null;
+    /** Instructions for this panel's judges only. */
+    marking_note?: string | null;
+    /** marks_until: extra time given to this judge. */
+    judges: { id: string; name: string; is_chair: boolean; marks_until?: string | null }[];
     slots: { team_id: string; code: string; title: string; starts_at: string | null }[];
   }[];
   conflicts: string[];
   clashes?: string[];
 };
 
+/** A team the reader supervises (guides) in a phase open for marking: they give its supervisor (guide) marks. */
+export type GuideTeam = {
+  phase_id: string;
+  phase: string;
+  marking_note?: string | null;
+  team_id: string;
+  code: string;
+  title: string | null;
+  submitted: boolean;
+};
+
 export type JudgePanel = {
+  /** Instructions: for everyone marking the phase, and for this panel only. */
+  marking_note?: string | null;
+  panel_note?: string | null;
   panel_id: string;
   panel: string;
   room: string | null;
   phase_id: string;
   phase: string;
   state: string;
+  /** The judge's own marking deadline, if one is set. */
+  marks_until?: string | null;
   teams: { team_id: string; code: string; title: string; starts_at: string | null; submitted: boolean; conflict: boolean }[];
 };
 
+/** The rows of a phase's results download (results.xlsx and the PDF are made from the same rows). Blank = missing. */
+export type ResultsTable = {
+  title: string;
+  subtitle: string;
+  made: string;
+  file: string;
+  parts: number;
+  head: string[];
+  rows: (string | number | null)[][];
+};
+
 export type MarkingSheet = {
-  phase: { id: string; code: string; name: string; state: string };
+  phase: { id: string; code: string; name: string; state: string; marking_note?: string | null };
+  /** Instructions for the reader's panel only (judges). */
+  panel_note?: string | null;
   team: { id: string; code: string; title: string; programme: "major" | "mini" };
   components: RubricComponent[];
-  students: { id: string; name: string; roll_no: string | null; attendance: "present" | "absent" | "unmarked" }[];
+  students: { id: string; name: string; roll_no: string | null; attendance: "present" | "absent" | "leave" | "unmarked" }[];
   marks: { id: string; criterion_id: string; student_id: string; value: string; version: number }[];
   remarks: { component_id: string; student_id: string | null; remark: string }[];
   submitted_at: string | null;
   demo_shown: boolean | null;
   can_attendance: boolean;
+  marks_until?: string | null;
+};
+
+/** Every assessor's marks for a team, for a super admin to correct (GET /phases/{id}/teams/{id}/all-marks). */
+export type AllMarks = {
+  phase: { id: string; code: string; name: string; state: string };
+  team: { id: string; code: string; title: string };
+  components: RubricComponent[];
+  students: { id: string; name: string; roll_no: string | null }[];
+  assessors: { id: string; name: string; submitted_at: string | null }[];
+  marks: {
+    id: string;
+    criterion_id: string;
+    student_id: string;
+    assessor_id: string;
+    value: string;
+    version: number;
+    history: { old: string | null; new: string | null; reason: string; by: string; at: string }[];
+  }[];
 };
 
 export type StudentResult = {
@@ -585,6 +649,7 @@ export type StudentResult = {
   name: string;
   roll_no: string | null;
   absent: boolean;
+  on_leave?: boolean;
   complete: boolean;
   total: string | null;
   max_marks: string;
@@ -638,7 +703,7 @@ export type Insights = {
   bank: { status: string; count: number }[];
   proposals: { status: string; count: number }[];
   mentor_load: { teams: string; mentors: number }[];
-  events: { month: string; events: number; present: number; absent: number }[];
+  events: { month: string; events: number; present: number; absent: number; leave?: number }[];
   activity: { date: string; count: number }[] | null;
   kpis: { department: string; name: string; kpis: Record<string, { numerator: number; denominator: number }> }[] | null;
   kpi_labels: Record<string, string>;
@@ -681,7 +746,7 @@ export type EventItem = {
 export type EventCriterion = { id: string; title: string; max_marks: string };
 export type EventAssessor = { id: string; name: string; department: string | null };
 export type MyEventResult = {
-  state: "complete" | "absent" | "not_marked";
+  state: "complete" | "absent" | "leave" | "not_marked";
   total: string | null;
   max_marks: string;
   criteria: { title: string; max_marks: string; score: string | null }[];
@@ -693,7 +758,7 @@ export type EventDetail = EventItem & {
   criteria: EventCriterion[];
   assessors: EventAssessor[];
   is_assessor: boolean;
-  my_attendance?: "present" | "absent" | null;
+  my_attendance?: "present" | "absent" | "leave" | null;
   my_result?: MyEventResult | null;
   audience?: { students: number; staff: number };
   clashes?: string[];
@@ -705,12 +770,12 @@ export type RosterRow = {
   department: string | null;
   section: string | null;
   team: string | null;
-  attendance: "present" | "absent" | null;
+  attendance: "present" | "absent" | "leave" | null;
   attendance_by: string | null;
   attendance_at: string | null;
   my_marks?: Record<string, string>;
   my_remark?: string;
-  state?: "complete" | "absent" | "not_marked";
+  state?: "complete" | "absent" | "leave" | "not_marked";
   total?: string | null;
   scores?: Record<string, string | null>;
 };
@@ -721,7 +786,7 @@ export type EventRoster = {
   sees_all_marks: boolean;
   criteria: EventCriterion[];
   assessors: EventAssessor[];
-  attendance: { present: number; absent: number; unmarked: number };
+  attendance: { present: number; absent: number; leave?: number; unmarked: number };
   marked: number;
   students: RosterRow[];
 };
@@ -735,6 +800,7 @@ export type EventOverviewRow = {
   students: number;
   present: number;
   absent: number;
+  leave?: number;
   assessors: number;
   max_marks: string | null;
   marked: number | null;

@@ -162,14 +162,20 @@ function Board({ data, university }: { data: Insights; university: boolean }) {
           title="Events by month"
           id="events"
           description="Published events, five months back to two ahead. Hover a month for its attendance."
-          table={{ head: ["Month", "Events", "Present", "Absent", "Attendance"], rows: data.events.map((r) => [monthName(r.month), r.events, r.present, r.absent, pct(r.present, r.present + r.absent)]) }}
+          table={{
+            head: ["Month", "Events", "Present", "Absent", "On leave", "Attendance"],
+            rows: data.events.map((r) => [monthName(r.month), r.events, r.present, r.absent, r.leave ?? 0, pct(r.present, r.present + r.absent + (r.leave ?? 0))]),
+          }}
         >
           <Columns
             highlight={monthName(thisMonth)}
             points={data.events.map((r) => ({
               label: monthName(r.month),
               value: r.events,
-              tip: r.present + r.absent ? [{ label: "attendance", value: `${pct(r.present, r.present + r.absent)} (${fmt(r.present)} of ${fmt(r.present + r.absent)})` }] : [],
+              tip: (() => {
+                const marked = r.present + r.absent + (r.leave ?? 0);
+                return marked ? [{ label: "attendance", value: `${pct(r.present, marked)} (${fmt(r.present)} of ${fmt(marked)})` }] : [];
+              })(),
             }))}
             height={150}
           />

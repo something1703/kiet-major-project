@@ -88,7 +88,9 @@ function Results() {
                 id={`phase-${phase.code}`}
                 description={`Published ${formatDateTime(phase.published_at)}${phase.version > 1 ? ` · updated (version ${phase.version})` : ""}`}
                 actions={
-                  b.absent ? (
+                  b.on_leave ? (
+                    <Pill tone="amber">On leave</Pill>
+                  ) : b.absent ? (
                     <Pill tone="red">Absent</Pill>
                   ) : phase.complete ? (
                     <Pill tone="green">{`${n(phase.total)} / ${n(b.max_marks)}`}</Pill>
@@ -160,7 +162,9 @@ function EventMarks({ rows }: { rows: MyEventMarks[] }) {
                   {EVENT_KINDS[row.kind]} · {formatDateTime(row.starts_at)} · released {formatDateTime(row.released_at)}
                 </span>
               </h3>
-              {row.state === "absent" ? (
+              {row.state === "leave" ? (
+                <Pill tone="amber">On leave</Pill>
+              ) : row.state === "absent" ? (
                 <Pill tone="red">Absent</Pill>
               ) : row.state === "complete" ? (
                 <Pill tone="green">{`${n(row.total)} / ${n(row.max_marks)}`}</Pill>
@@ -168,7 +172,7 @@ function EventMarks({ rows }: { rows: MyEventMarks[] }) {
                 <Pill tone="orange">Not marked</Pill>
               )}
             </div>
-            {row.state !== "absent" && (
+            {row.state !== "absent" && row.state !== "leave" && (
               <ul className="mt-2 space-y-1 text-sm">
                 {row.criteria.map((criterion) => (
                   <li key={criterion.title} className="flex justify-between gap-3">
@@ -233,7 +237,7 @@ function resultsPdf(person: Me["person"], { phases, totals }: MyResults, events:
     const b = phase.breakdown;
     const label = `${phase.phase}${phase.version > 1 ? ` (version ${phase.version})` : ""}`;
     if (b.absent) {
-      body.push([label, "Result", "Absent"]);
+      body.push([label, "Result", b.on_leave ? "On leave" : "Absent"]);
       continue;
     }
     for (const component of b.components) {
@@ -246,8 +250,8 @@ function resultsPdf(person: Me["person"], { phases, totals }: MyResults, events:
   }
   for (const event of events) {
     const label = `${event.title} (${EVENT_KINDS[event.kind]})`;
-    if (event.state === "absent") {
-      body.push([label, "Result", "Absent"]);
+    if (event.state === "absent" || event.state === "leave") {
+      body.push([label, "Result", event.state === "leave" ? "On leave" : "Absent"]);
       continue;
     }
     for (const criterion of event.criteria) body.push([label, criterion.title, criterion.score === null ? "Not marked" : `${n(criterion.score)} / ${n(criterion.max_marks)}`]);

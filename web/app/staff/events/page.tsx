@@ -54,6 +54,12 @@ function Events() {
           )
         }
       />
+      <div className="mb-6">
+        <Notice tone="info" title="Looking for the presentations with panels and marks?">
+          They are run under <Link href="/staff/assessment/" className="font-semibold underline">Assessment</Link>: panels, rooms, judges, teams, marking
+          time and results. Events here are notices to students (workshops, deadlines, reviews).
+        </Notice>
+      </div>
       {creating && (
         <Panel title="New event" className="mb-8" description="It is saved as a draft: nobody is told until you publish it.">
           {options.error && <Notice tone="error">{options.error}</Notice>}
@@ -118,6 +124,7 @@ function Overview({ everyDepartment }: { everyDepartment: boolean }) {
               <th className={thClass}>Students</th>
               <th className={thClass}>Present</th>
               <th className={thClass}>Absent</th>
+              <th className={thClass}>On leave</th>
               <th className={thClass}>Assessors</th>
               <th className={thClass}>Marks</th>
             </tr>
@@ -140,6 +147,7 @@ function Overview({ everyDepartment }: { everyDepartment: boolean }) {
                 <td className={tdClass}>{row.students}</td>
                 <td className={tdClass}>{row.present}</td>
                 <td className={tdClass}>{row.absent}</td>
+                <td className={tdClass}>{row.leave ?? 0}</td>
                 <td className={tdClass}>{row.assessors}</td>
                 <td className={tdClass}>
                   {row.max_marks === null ? (

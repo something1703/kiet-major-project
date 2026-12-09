@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Plus, Search, X } from "lucide-react";
+import { GroupName } from "@/components/GroupName";
 import { AppShell } from "@/components/AppShell";
 import { SignedIn } from "@/components/SignedIn";
 import { Button } from "@/components/ui/Button";
@@ -178,8 +179,8 @@ function TeamTable({ teams }: { teams: Team[] }) {
             {teams.map((team) => (
               <tr key={team.id} className="hover:bg-surface/60">
                 <td className={`${tdClass} max-w-sm`}>
-                  <Link href={`/staff/team/?id=${team.id}`} className="font-semibold text-navy-900 underline-offset-4 hover:text-brand-600 hover:underline">
-                    {team.code}
+                  <Link href={`/staff/team/?id=${team.id}`} className="underline-offset-4 hover:underline">
+                    <GroupName code={team.code} />
                   </Link>
                   <span className="block text-sm text-ink">{team.title || <span className="text-muted">No project yet</span>}</span>
                   <span className="text-xs text-muted">{PROGRAMMES[team.programme]}</span>
@@ -202,7 +203,7 @@ function TeamTable({ teams }: { teams: Team[] }) {
           <li key={team.id}>
             <Link href={`/staff/team/?id=${team.id}`} className="block rounded-2xl bg-white p-4 ring-1 ring-line">
               <span className="flex items-center justify-between gap-3">
-                <span className="font-semibold text-navy-900">{team.code}</span>
+                <GroupName code={team.code} />
                 <Pill tone={TEAM_STATUS[team.status].tone}>{TEAM_STATUS[team.status].label}</Pill>
               </span>
               <span className="mt-1 block text-sm text-ink">{team.title || "No project yet"}</span>

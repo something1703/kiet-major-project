@@ -7,6 +7,7 @@ import { Notice } from "@/components/ui/Notice";
 import { Panel, Pill } from "@/components/ui/Page";
 import { api, errorMessage } from "@/lib/api/client";
 import type { TeamDetail } from "@/lib/api/types";
+import { groupName } from "@/lib/format";
 import { useQuery } from "@/lib/use-query";
 
 /** Staff: links to mark this team in its open phases (supervisors mark their component from here). */
@@ -19,7 +20,7 @@ export function MarkingLinks({ team }: { team: TeamDetail }) {
       <div className="flex flex-wrap gap-3">
         {open.map((phase) => (
           <ButtonLink key={phase.id} href={`/staff/score/?phase=${phase.id}&team=${team.id}`} variant="primary">
-            Mark {team.code} · {phase.name}
+            Mark {groupName(team.code)} · {phase.name}
           </ButtonLink>
         ))}
       </div>
