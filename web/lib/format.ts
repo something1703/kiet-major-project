@@ -1,6 +1,6 @@
 /** Dates and numbers as people read them (ui-ux §9): IST, written out, e.g. "Tue 10 Mar, 10:30 am". */
 
-const IST = "Asia/Kolkata";
+export const IST = "Asia/Kolkata";
 
 export function formatDateTime(iso: string): string {
   const date = new Date(iso);
