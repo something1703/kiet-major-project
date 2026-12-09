@@ -2,16 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ChevronLeft, Crown, Plus, Search, UserMinus } from "lucide-react";
+import { ChevronDown, ChevronLeft, Crown, Plus, Search, UserMinus } from "lucide-react";
 import { ContactCard } from "@/components/ContactCard";
 import { ChangeRequests } from "./ChangeRequests";
 import { PreferencesPanel } from "./PreferencesPanel";
-import { NotesTab, ProgressTab, SubmissionsTab, SynopsisCallout, TimelineTab } from "./MonitoringTabs";
+import { NotesTab, ProgressTab, RejectionsPanel, SubmissionsTab, SynopsisCallout } from "./MonitoringTabs";
 import { ProposalTab } from "./ProposalTab";
 import { MarkingLinks, OutcomesPanel } from "./AssessmentPanels";
+import { MarksTab } from "./MarksTab";
 import { MyAbsenceBanner, TeamAbsenceNotice } from "@/components/AbsenceAlerts";
 import { RejectionBanner } from "@/components/RejectionBanner";
-import { LogEntries } from "@/components/LogEntries";
 import { useReason } from "@/components/useReason";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
@@ -25,7 +25,8 @@ import { formatDateTime, groupName, groupNumber } from "@/lib/format";
 import { INTERDISCIPLINARY, MENTOR_KIND, TEAM_STATUS } from "@/lib/teams";
 import { useQuery } from "@/lib/use-query";
 
-const LOG_READERS: RoleName[] = ["super_admin", "dean", "dept_admin", "project_coordinator"];
+/** Who gets the Marks tab: the people who run the department's projects (the server checks marks.view_unpublished too). */
+const MARKS_READERS: RoleName[] = ["super_admin", "dean", "dept_admin", "project_coordinator"];
 
 /** A team page (ui-ux §5.2): students and staff share the layout; staff with rights get the actions. */
 export function TeamView({ area, id }: { area: "staff" | "student"; id: string | null }) {
@@ -50,7 +51,11 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
     setDone(message);
   };
   const status = TEAM_STATUS[team.status];
-  const [tab, setTab] = useTab();
+  const me = useMe();
+  const marksReader = area === "staff" && me.person.roles.some((role) => MARKS_READERS.includes(role.role));
+  // The Marks tab is for the people who run projects; nobody has a Timeline tab now (rejections show on the Overview).
+  const tabs = TABS.filter((item) => item.key !== "marks" || marksReader);
+  const [tab, setTab] = useTab(tabs);
   const supervisor = team.mentor_details.find((mentor) => mentor.kind === "supervisor");
   return (
     <>
@@ -89,20 +94,21 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
       {area === "student" && <RejectionBanner teamId={team.id} />}
       {area === "student" && <MyAbsenceBanner teamId={team.id} />}
       {area === "staff" && <TeamAbsenceNotice teamId={team.id} />}
-      <TeamTabs tab={tab} onTab={setTab} />
+      <TeamTabs tabs={tabs} tab={tab} onTab={setTab} />
       {area === "student" && (tab === "overview" || tab === "proposal") && (
         <div className="mb-6">
           <SynopsisCallout team={team} />
         </div>
       )}
+      {tab === "marks" && <MarksTab team={team} canSeeEachJudge={me.person.roles.some((role) => role.role === "super_admin")} />}
       {tab === "proposal" && <ProposalTab team={team} />}
       {tab === "progress" && <ProgressTab team={team} area={area} />}
       {tab === "submissions" && <SubmissionsTab team={team} />}
       {tab === "notes" && <NotesTab team={team} />}
-      {tab === "timeline" && <TimelineTab team={team} />}
       {tab === "overview" && (
       <div className="space-y-6">
         <div aria-live="polite">{done && <Notice tone="success">{done}</Notice>}</div>
+        {area === "student" && <RejectionsPanel team={team} />}
         {!team.bank_entry && !team.title && team.status === "forming" && (
           <Notice title="No project allocated yet">
             {area === "student" ? "Your department allocates a project from its Project Bank. You'll see it here." : "Allocate an approved Project Bank idea when the team is complete."}
@@ -239,9 +245,45 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
         <OutcomesPanel team={team} />
         {!team.bank_entry && !team.title && <PreferencesPanel team={team} />}
         <ChangeRequests team={team} onApplied={reload} />
-        <Interdisciplinary team={team} onDone={changed} />
-        {area === "staff" && team.can_edit && <TeamStatus team={team} onDone={changed} />}
-        {team.past_members.length > 0 && (
+        {/* A claim waiting for this reader's confirmation stays in sight; otherwise it lives under "More". */}
+        {(area === "student" || (team.interdisciplinary_type && !team.interdisciplinary_confirmed && team.can_confirm_interdisciplinary)) && (
+          <Interdisciplinary team={team} onDone={changed} />
+        )}
+        {area === "staff" && (
+          <More team={team}>
+            {!(team.interdisciplinary_type && !team.interdisciplinary_confirmed && team.can_confirm_interdisciplinary) && <Interdisciplinary team={team} onDone={changed} />}
+            {team.can_edit && <TeamStatus team={team} onDone={changed} />}
+            <EarlierMembers team={team} />
+          </More>
+        )}
+        {area === "student" && <EarlierMembers team={team} />}
+      </div>
+      )}
+      {dialog}
+    </>
+  );
+}
+
+/** Less-used details and actions, folded away so the page reads simply. Hidden when there is nothing in it. */
+function More({ team, children }: { team: TeamDetail; children: React.ReactNode }) {
+  const anything = team.can_edit || Boolean(team.interdisciplinary_type) || team.past_members.length > 0;
+  if (!anything) return null;
+  return (
+    <details className="group rounded-3xl bg-white ring-1 ring-line">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-5 font-semibold text-navy-900">
+        <span>
+          More <span className="font-normal text-muted">· interdisciplinary, withdraw the team, earlier members</span>
+        </span>
+        <ChevronDown aria-hidden="true" className="size-4 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="space-y-4 px-5 pb-5">{children}</div>
+    </details>
+  );
+}
+
+function EarlierMembers({ team }: { team: TeamDetail }) {
+  if (team.past_members.length === 0) return null;
+  return (
           <Panel title="Earlier members" id="past">
             <ul className="space-y-2 text-sm">
               {team.past_members.map((member) => (
@@ -256,12 +298,6 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
               ))}
             </ul>
           </Panel>
-        )}
-        {area === "staff" && <History team={team} />}
-      </div>
-      )}
-      {dialog}
-    </>
   );
 }
 
@@ -652,47 +688,29 @@ function TeamStatus({ team, onDone }: { team: TeamDetail; onDone: (team: TeamDet
   );
 }
 
-function History({ team }: { team: TeamDetail }) {
-  const me = useMe();
-  const allowed = me.person.roles.some((role) => LOG_READERS.includes(role.role));
-  const log = useQuery(allowed ? `log-team-${team.id}-${team.updated_at}-${team.member_details.length}-${team.mentor_details.length}` : null, () =>
-    api.log({ entity_type: "team", entity_id: team.id, limit: 50 }),
-  );
-  if (!allowed) return null;
-  return (
-    <section aria-labelledby="team-history">
-      <h2 id="team-history" className="mb-3 font-display text-lg font-bold text-navy-900">
-        History
-      </h2>
-      {log.error && <Notice tone="error">{log.error}</Notice>}
-      {log.loading && !log.data && <Loading />}
-      {log.data && (log.data.items.length ? <LogEntries entries={log.data.items} /> : <p className="rounded-2xl bg-white p-4 text-sm text-muted ring-1 ring-line">Nothing recorded yet.</p>)}
-    </section>
-  );
-}
-
 const TABS = [
   { key: "overview", label: "Overview" },
+  { key: "marks", label: "Marks" },
   { key: "proposal", label: "Proposal" },
   { key: "progress", label: "Progress" },
   { key: "submissions", label: "Submissions" },
   { key: "notes", label: "Notes" },
-  { key: "timeline", label: "Timeline" },
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
 /** The open tab follows the address (#proposal, #progress…), so a notification can open the right one. */
-function useTab(): [TabKey, (tab: TabKey) => void] {
+function useTab(tabs: readonly { key: TabKey }[]): [TabKey, (tab: TabKey) => void] {
   const [tab, setTabState] = useState<TabKey>("overview");
   useEffect(() => {
     const read = () => {
       const hash = window.location.hash.replace("#", "");
-      setTabState(TABS.some((item) => item.key === hash) ? (hash as TabKey) : "overview");
+      setTabState(tabs.some((item) => item.key === hash) ? (hash as TabKey) : "overview");
     };
     read();
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
-  }, []);
+    // The list changes only with the reader's roles; re-read the address then.
+  }, [tabs.map((item) => item.key).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const setTab = (next: TabKey) => {
     window.history.replaceState(null, "", next === "overview" ? window.location.pathname + window.location.search : `#${next}`);
     setTabState(next);
@@ -700,11 +718,11 @@ function useTab(): [TabKey, (tab: TabKey) => void] {
   return [tab, setTab];
 }
 
-function TeamTabs({ tab, onTab }: { tab: TabKey; onTab: (tab: TabKey) => void }) {
+function TeamTabs({ tabs, tab, onTab }: { tabs: readonly { key: TabKey; label: string }[]; tab: TabKey; onTab: (tab: TabKey) => void }) {
   return (
     <nav aria-label="Team" className="-mt-2 mb-6 overflow-x-auto">
       <ul className="flex min-w-max gap-1 border-b border-line">
-        {TABS.map((item) => (
+        {tabs.map((item) => (
           <li key={item.key}>
             <button
               type="button"

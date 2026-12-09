@@ -1,17 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, FileUp, Pin, Printer } from "lucide-react";
-import { LogEntries } from "@/components/LogEntries";
 import { useReason } from "@/components/useReason";
 import { Button, ButtonLink } from "@/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Loading, Notice } from "@/components/ui/Notice";
 import { EmptyState, Panel, Pill } from "@/components/ui/Page";
 import { ApiError, api, errorMessage } from "@/lib/api/client";
-import type { LogEntry, ProgressEntry, ProgressInput, TeamDetail, TeamSlot, SubmissionVersion } from "@/lib/api/types";
+import type { ProgressEntry, ProgressInput, TeamDetail, TeamSlot, SubmissionVersion } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/format";
-import { actionLabel } from "@/lib/log-words";
 import { useQuery } from "@/lib/use-query";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -567,41 +565,26 @@ function VersionRow({ version, canReview, onChange }: { version: SubmissionVersi
 
 // ---------- Timeline ----------
 
-/** The team timeline (Phase 3 step 6): rejections first, then everything that happened, newest first. */
-export function TimelineTab({ team }: { team: TeamDetail }) {
+/** Rejections the team has had (Phase 3 step 6), newest first. Students reach this from the red banner; it replaces the
+ * old Timeline tab (removed 9 Dec 2026 at the owner's request), so a remark is never lost once the banner is opened. */
+export function RejectionsPanel({ team }: { team: TeamDetail }) {
   const timeline = useQuery(`timeline-${team.id}`, () => api.timeline(team.id));
-  if (timeline.error) return <Notice tone="error">{timeline.error}</Notice>;
-  if (!timeline.data) return <Loading />;
-  const entries: LogEntry[] = timeline.data.events.map((event, index) => ({
-    id: index,
-    at: event.at,
-    actor_id: null,
-    actor_label: event.actor,
-    actor_role: event.role,
-    action: event.action,
-    entity_type: "team",
-    entity_id: team.id,
-    team_id: team.id,
-    department_id: team.department_id,
-    before: null,
-    after: event.after,
-    reason: event.reason,
-    ip: null,
-  }));
+  const rejections = timeline.data?.rejections ?? [];
+  useEffect(() => {
+    if (rejections.length && window.location.hash === "#rejections") document.getElementById("rejections")?.scrollIntoView({ block: "start" });
+  }, [rejections.length]);
+  if (rejections.length === 0) return null;
   return (
-    <div className="space-y-5">
-      {timeline.data.rejections.length > 0 && (
-        <ul className="space-y-2">
-          {timeline.data.rejections.map((rejection) => (
-            <li key={rejection.id}>
-              <Notice tone="error" title={`${rejection.label} was rejected · ${formatDateTime(rejection.rejected_at)}`}>
-                {rejection.remark}
-              </Notice>
-            </li>
-          ))}
-        </ul>
-      )}
-      {entries.length ? <LogEntries entries={entries} /> : <EmptyState title="Nothing yet">{actionLabel("team.create")} and everything after it appears here.</EmptyState>}
-    </div>
+    <Panel title="Rejections" id="rejections" description="What was sent back, and why. Fix it and submit again.">
+      <ul className="space-y-2">
+        {rejections.map((rejection) => (
+          <li key={rejection.id}>
+            <Notice tone="error" title={`${rejection.label} was rejected · ${formatDateTime(rejection.rejected_at)}`}>
+              {rejection.remark}
+            </Notice>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }

@@ -8,7 +8,7 @@ import { useQuery } from "@/lib/use-query";
 
 /**
  * The red banner (Phase 3 step 6): a rejection of the student's team stays on their home and team pages until they
- * open it; then it lives on the team timeline. Staff never see it.
+ * open it; then it stays under Rejections on the team page. Staff never see it.
  */
 export function RejectionBanner({ teamId }: { teamId?: string }) {
   const banner = useQuery("my-rejections", api.myRejections);
@@ -29,7 +29,7 @@ export function RejectionBanner({ teamId }: { teamId?: string }) {
             <p className="mt-1 text-xs text-white/75">{formatDateTime(item.rejected_at)}</p>
           </div>
           <Link
-            href={`/team/?id=${item.team_id}#timeline`}
+            href={`/team/?id=${item.team_id}#rejections`}
             onClick={() => void api.seenRejection(item.id).then(banner.reload, () => undefined)}
             className="inline-flex min-h-11 items-center rounded-full bg-white px-4 font-semibold text-red-700"
           >
