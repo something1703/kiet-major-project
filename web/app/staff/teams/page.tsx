@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, Search, X } from "lucide-react";
 import { GroupName } from "@/components/GroupName";
 import { AppShell } from "@/components/AppShell";
@@ -20,6 +20,7 @@ import { TEAM_STATUS } from "@/lib/teams";
 import { useQuery } from "@/lib/use-query";
 
 const FORMERS: RoleName[] = ["super_admin", "dept_admin", "project_coordinator"];
+const MENTORS: RoleName[] = ["mentor", "committee_member"];
 const PAGE = 50;
 
 /** Teams (Phase 2 step 4): every team the reader may see, and forming new ones. */
@@ -36,6 +37,7 @@ export default function TeamsPage() {
 function Teams() {
   const me = useMe();
   const former = me.person.roles.some((role) => FORMERS.includes(role.role));
+  const mentor = me.person.roles.some((role) => MENTORS.includes(role.role));
   const [typed, setTyped] = useState("");
   // "?view=mine" (from reminders and the home page) opens the teams the reader mentors.
   const [filters, setFilters] = useState(() => ({
@@ -61,12 +63,20 @@ function Teams() {
     setPage(0);
   };
   const total = teams.data?.total ?? 0;
+  // Search as you type, a moment after the last key.
+  useEffect(() => {
+    const next = typed.trim();
+    if (next === filters.q) return;
+    const timer = window.setTimeout(() => change({ q: next }), 350);
+    return () => window.clearTimeout(timer);
+  }, [typed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filtered = Boolean(filters.q || filters.programme || filters.status);
   return (
     <>
       <PageHeader
         eyebrow="Projects"
         title="Teams"
-        description="Teams are formed by the department. Students never change their own team: they ask through a change request."
+        description="Every team with its project, members and mentor. Open a team to see its marks and work."
         actions={
           former && (
             <Button onClick={() => setForming((open) => !open)} variant={forming ? "secondary" : "primary"}>
@@ -82,7 +92,7 @@ function Teams() {
         {[
           { key: "all", label: "All teams" },
           { key: "unallocated", label: "Without a project" },
-          { key: "mine", label: "Teams you mentor" },
+          ...(mentor ? [{ key: "mine", label: "Teams you mentor" }] : []),
         ].map(({ key, label }) => (
           <button
             key={key}
@@ -97,16 +107,23 @@ function Teams() {
       </div>
       <form
         role="search"
-        className="mb-6 grid items-end gap-3 rounded-3xl bg-white p-4 ring-1 ring-line sm:p-5 md:grid-cols-[1fr_auto_auto_auto]"
+        className="mb-6 grid items-end gap-3 rounded-3xl bg-white p-4 ring-1 ring-line sm:p-5 md:grid-cols-[1fr_auto_auto]"
         onSubmit={(event) => {
           event.preventDefault();
           change({ q: typed.trim() });
         }}
       >
-        <Field id="teams-q" label="Code, title, student name or roll number">
+        <Field id="teams-q" label="Search">
           <div className="relative">
             <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
-            <Input id="teams-q" type="search" value={typed} onChange={(event) => setTyped(event.target.value)} className="pl-10" />
+            <Input
+              id="teams-q"
+              type="search"
+              value={typed}
+              placeholder="Team code (MJ26-IT-001), title, student name or roll number"
+              onChange={(event) => setTyped(event.target.value)}
+              className="pl-10"
+            />
           </div>
         </Field>
         <Field id="teams-programme" label="Programme">
@@ -126,9 +143,6 @@ function Teams() {
             ))}
           </Select>
         </Field>
-        <Button type="submit" variant="dark">
-          Search
-        </Button>
       </form>
 
       <div aria-live="polite">
@@ -136,9 +150,25 @@ function Teams() {
         {teams.loading && !teams.data && <Loading />}
         {teams.data && (
           <>
-            <p className="mb-3 text-sm font-semibold text-muted">{count(total, "team")}</p>
+            <p className="mb-3 flex flex-wrap items-center gap-3 text-sm font-semibold text-muted">
+              {count(total, "team")}
+              {filtered && (
+                <button
+                  type="button"
+                  className="text-brand-600 hover:underline"
+                  onClick={() => {
+                    setTyped("");
+                    change({ q: "", programme: "", status: "" });
+                  }}
+                >
+                  Clear search
+                </button>
+              )}
+            </p>
             {teams.data.items.length === 0 ? (
-              <EmptyState title="No teams here">{former ? "Form the first team with the button above." : "Teams your department forms appear here."}</EmptyState>
+              <EmptyState title={filtered ? "No team matches" : "No teams here"}>
+                {filtered ? "Try fewer words, or clear the search." : former ? "Form the first team with the button above." : "Teams your department forms appear here."}
+              </EmptyState>
             ) : (
               <TeamTable teams={teams.data.items} />
             )}
@@ -179,13 +209,17 @@ function TeamTable({ teams }: { teams: Team[] }) {
             {teams.map((team) => (
               <tr key={team.id} className="hover:bg-surface/60">
                 <td className={`${tdClass} max-w-sm`}>
-                  <Link href={`/staff/team/?id=${team.id}`} className="underline-offset-4 hover:underline">
+                  <Link href={`/staff/team/?id=${team.id}`} className="group block">
                     <GroupName code={team.code} />
+                    <span className="block text-sm text-ink underline-offset-4 group-hover:underline">{team.title || <span className="text-muted">No project yet</span>}</span>
                   </Link>
-                  <span className="block text-sm text-ink">{team.title || <span className="text-muted">No project yet</span>}</span>
-                  <span className="text-xs text-muted">{PROGRAMMES[team.programme]}</span>
+                  <span className="text-xs text-muted">
+                    {PROGRAMMES[team.programme]} · {team.department}
+                  </span>
                 </td>
-                <td className={`${tdClass} text-sm`}>{team.members.map((member) => member.name + (member.role === "leader" ? " (leader)" : "")).join(", ")}</td>
+                <td className={`${tdClass} text-sm`}>
+                  <Members members={team.members} />
+                </td>
                 <td className={`${tdClass} text-sm`}>{team.mentors.find((mentor) => mentor.kind === "supervisor")?.name ?? team.committee ?? <span className="text-muted">None yet</span>}</td>
                 <td className={tdClass}>
                   <span className="flex flex-wrap gap-1">
@@ -212,6 +246,22 @@ function TeamTable({ teams }: { teams: Team[] }) {
           </li>
         ))}
       </ul>
+    </>
+  );
+}
+
+/** The leader first, then the others, so the list reads at a glance. */
+function Members({ members }: { members: Team["members"] }) {
+  const leader = members.find((member) => member.role === "leader");
+  const others = members.filter((member) => member !== leader);
+  return (
+    <>
+      {leader && (
+        <span className="block font-semibold text-ink">
+          {leader.name} <span className="text-xs font-normal text-muted">leader</span>
+        </span>
+      )}
+      {others.length > 0 && <span className="block text-muted">{others.map((member) => member.name).join(", ")}</span>}
     </>
   );
 }
