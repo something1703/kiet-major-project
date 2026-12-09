@@ -33,8 +33,9 @@ export default function AssessmentPage() {
 
 function Assessment() {
   const runs = useQuery("programme-runs", () => api.programmeRuns());
-  const [runId, setRunId] = useState("");
-  const [phaseId, setPhaseId] = useState("");
+  // "?run=…&phase=…" (from Events and elsewhere) opens that review directly.
+  const [runId, setRunId] = useState(() => (typeof window === "undefined" ? "" : (new URLSearchParams(window.location.search).get("run") ?? "")));
+  const [phaseId, setPhaseId] = useState(() => (typeof window === "undefined" ? "" : (new URLSearchParams(window.location.search).get("phase") ?? "")));
   const phases = useQuery(runId ? `phases-${runId}` : null, () => api.phases(runId));
   return (
     <>
