@@ -35,3 +35,16 @@ server/tests/.files/
 # Load-test fixtures hold session tokens
 load/*.json
 load/results/
+
+# Real people's data (student and faculty lists): never in git. It goes into the portal through Imports.
+docs/*.xlsx
+docs/*.xls
+docs/*.csv
+docs/*.docx
+docs/*.doc
+data/
+
+# AWS deployment secrets (deploy/aws): generated on the operator's machine, never committed.
+deploy/aws/*.env
+deploy/aws/.last-build*
+deploy/aws/server.env

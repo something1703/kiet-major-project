@@ -1,0 +1,82 @@
+# Caddy on the AWS instance (deploy/aws): HTTPS with free, automatically renewed certificates for every hostname in
+# PORTAL_HOSTS and ADMIN_HOSTS (comma-separated, e.g. "portal-13-233-1-2.sslip.io" now, plus projects.kiet.edu later).
+# Both serve the same site and the same /api; the admin hostname opens on the staff home. The security headers are the
+# lab server's (deploy/caddy/Caddyfile).
+
+{
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+(security) {
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		# Google sign-in opens a popup that must be able to reply to this page.
+		Cross-Origin-Opener-Policy same-origin-allow-popups
+		# No preload: that is KIET's decision for the whole domain.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# Camera and location are for the judges' geocam on /staff/score/. The site is one app with client-side navigation,
+		# so the policy of the first page loaded stays in force: a per-page policy would block geocam whenever a judge
+		# arrives from another page. Allowed for this origin only (never for frames), and the browser still asks first.
+		Permissions-Policy "camera=(self), geolocation=(self), microphone=(), payment=(), usb=(), serial=(), bluetooth=()"
+		# Next.js static export puts inline scripts in every page (each with its own data), so script hashes would mean
+		# hundreds of hashes per header. Kept as 'unsafe-inline' (security review, docs/security-review.md): the app
+		# never renders HTML from user input, and Google Identity Services is the only outside script, style and frame.
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com/gsi/; img-src 'self' data: blob: https://*.googleusercontent.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	}
+}
+
+(app) {
+	import security
+	encode zstd gzip
+
+	handle /api/* {
+		# Uploads are capped at 25 MB by the API (MAX_UPLOAD_MB); a little room for the multipart envelope.
+		request_body {
+			max_size 26MB
+		}
+		header Cache-Control "no-store"
+		reverse_proxy api:8000 {
+			lb_try_duration 10s
+		}
+	}
+
+	# Hashed assets never change: cached for a year. Pages are always revalidated so a new release shows up at once.
+	@assets path /_next/static/*
+	handle @assets {
+		root * /srv/www
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle {
+		root * /srv/www
+		header Cache-Control "no-cache"
+		try_files {path} {path}/index.html
+		file_server
+	}
+
+	handle_errors {
+		root * /srv/www
+		rewrite * /404.html
+		file_server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
+
+{$PORTAL_HOSTS} {
+	import app
+}
+
+{$ADMIN_HOSTS} {
+	redir / /staff/ 302
+	import app
+}

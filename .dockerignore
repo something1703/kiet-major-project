@@ -12,3 +12,10 @@
 .git
 .claude
 server/tests/.files
+# People's data and deployment secrets never go into an image.
+docs/*.xlsx
+docs/*.xls
+docs/*.csv
+data
+deploy/aws/production.env
+deploy/aws/server.env

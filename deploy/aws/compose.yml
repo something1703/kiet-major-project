@@ -1,0 +1,79 @@
+# The KIET Projects portal on one EC2 instance (deploy/aws/cloudformation.yml), in /opt/kpp. deploy.sh uploads this file,
+# Caddyfile and .env; only Caddy is reachable from outside. PostgreSQL and the API stay on the internal Docker network.
+# The same images as the lab-server stack (deploy/compose.yml); this file swaps blue/green and Cloudflare for one API and
+# Caddy with its own certificates.
+name: kpp
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+x-api: &api
+  image: ${API_IMAGE:?}
+  restart: unless-stopped
+  env_file: [.env]
+  environment:
+    DATABASE_URL: postgresql+psycopg://kpp_app:${DB_APP_PASSWORD:?}@db:5432/kpp
+    DATABASE_URL_OWNER: postgresql+psycopg://kpp_owner:${DB_OWNER_PASSWORD:?}@db:5432/kpp
+    FILES_DIR: /srv/kpp/files
+  volumes:
+    - files:/srv/kpp/files
+  depends_on:
+    db: { condition: service_healthy }
+  logging: *logging
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+      POSTGRES_DB: postgres
+    # Sized for a 4 GB instance shared with the API.
+    command: ["postgres", "-c", "shared_buffers=512MB", "-c", "effective_cache_size=1536MB", "-c", "work_mem=8MB", "-c", "max_connections=100"]
+    shm_size: 256m
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 5s
+      retries: 30
+    logging: *logging
+
+  api:
+    <<: *api
+    mem_limit: 1536m
+
+  worker:
+    <<: *api
+    command: ["python", "-m", "app.jobs.worker"]
+    mem_limit: 512m
+    healthcheck:
+      disable: true
+
+  web:
+    image: ${WEB_IMAGE:?}
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      PORTAL_HOSTS: ${PORTAL_HOSTS:?}
+      ADMIN_HOSTS: ${ADMIN_HOSTS:?}
+    volumes:
+      # The folder, not the file: replacing a single mounted file leaves the container on the old copy.
+      - ./caddy:/etc/caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    # The image's own check asks port 8080, which this Caddyfile does not use; Caddy's admin endpoint answers instead.
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+    depends_on: [api]
+    mem_limit: 256m
+    logging: *logging
+
+volumes:
+  pgdata:
+  files:
+  caddy_data:
+  caddy_config:
