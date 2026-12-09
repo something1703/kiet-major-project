@@ -172,6 +172,70 @@ def live(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.U
     return team_results(db, phase, team)
 
 
+def _marker_state(sheet: AssessorSheet | None, has_marks: bool) -> str:
+    if sheet is not None and sheet.submitted_at is not None:
+        return "submitted"
+    return "marking" if sheet is not None or has_marks else "not_started"
+
+
+def for_team(db: Session, principal: Principal, team_id: uuid.UUID) -> dict[str, Any]:
+    """Every review (phase) of the team's run that has opened, with its live results and who has marked: the team page's
+    Marks tab (marks.view_unpublished). Computed from stored marks; a missing mark stays missing."""
+    team = teams.get_visible(db, principal, team_id)
+    teams.require(db, principal, "marks.view_unpublished", team)
+    phases = list(
+        db.scalars(
+            select(Phase)
+            .where(Phase.programme_run_id == team.programme_run_id, Phase.state != "draft")
+            .order_by(Phase.opens_at.asc().nulls_last(), Phase.code)
+        )
+    )
+    out = []
+    for phase in phases:
+        judges = set(
+            db.scalars(
+                select(PanelJudge.person_id)
+                .join(PanelSlot, PanelSlot.panel_id == PanelJudge.panel_id)
+                .join(Panel, Panel.id == PanelSlot.panel_id)
+                .where(Panel.phase_id == phase.id, PanelSlot.team_id == team.id)
+            )
+        )
+        sheets = {
+            s.assessor_id: s
+            for s in db.scalars(select(AssessorSheet).where(AssessorSheet.phase_id == phase.id, AssessorSheet.team_id == team.id))
+        }
+        # A sheet row appears on submitting; before that, the marks entered show who has started.
+        criteria = select(Criterion.id).join(Component, Component.id == Criterion.component_id).where(Component.phase_id == phase.id)
+        started = set(db.scalars(select(Mark.assessor_id).where(Mark.team_id == team.id, Mark.criterion_id.in_(criteria)).distinct()))
+        people = judges | set(sheets) | started
+        names = dict(db.execute(select(Person.id, Person.name).where(Person.id.in_(people))).tuples().all())
+
+        markers = sorted(
+            (
+                {
+                    "name": names.get(person_id, ""),
+                    "judge": person_id in judges,
+                    "state": _marker_state(sheets.get(person_id), person_id in started),
+                    "submitted_at": sheets[person_id].submitted_at if person_id in sheets else None,
+                }
+                for person_id in people
+            ),
+            key=lambda m: (not m["judge"], m["name"]),
+        )
+        out.append(
+            {
+                "id": phase.id,
+                "code": phase.code,
+                "name": phase.name,
+                "state": phase.state,
+                "published_at": phase.published_at,
+                "markers": markers,
+                "students": team_results(db, phase, team),
+            }
+        )
+    return {"team_id": team.id, "phases": out}
+
+
 def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str, Any]:
     """Marking progress: each team's state per phase, and which assessors have submitted."""
     phase = db.get(Phase, phase_id)

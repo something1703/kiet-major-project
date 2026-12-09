@@ -269,3 +269,37 @@ def test_a_guide_and_the_student_see_an_absence_at_once(client, day):
     (alert,) = client.get("/api/me/team-absences", headers=bearer(day["supervisor"])).json()
     assert [s["id"] for s in alert["students"]] == [str(students[1].id)]
     assert client.get("/api/me/attendance", headers=bearer(students[0])).json()[0]["status"] == "present"
+
+
+def test_the_team_page_lists_marks_for_every_opened_review(client, day):
+    phase_id, team_id = day["phase"]["id"], day["team"]["id"]
+    url = f"/api/teams/{team_id}/marks"
+    # A review that has not opened is not listed.
+    assert client.get(url, headers=bearer(day["admin"])).json()["phases"] == []
+    client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"]))
+    judge, other = day["judges"]
+    sheet = client.get(f"/api/phases/{phase_id}/teams/{team_id}/sheet", headers=bearer(judge)).json()
+    mark_all(client, judge, day, sheet, lambda c: Decimal(c["max_marks"]) - 1)
+    remark(client, judge, day, sheet["components"][0]["id"])
+    assert client.post(f"/api/phases/{phase_id}/teams/{team_id}/submit", json={}, headers=bearer(judge)).status_code == 200
+    for reader in (day["admin"], day["dept_admin"], day["coordinator"]):
+        view = client.get(url, headers=bearer(reader)).json()
+        [phase] = view["phases"]
+        assert phase["name"] == day["phase"]["name"] and phase["state"] == "open"
+        states = {m["name"]: m["state"] for m in phase["markers"]}
+        assert states == {judge.name: "submitted", other.name: "not_started"}
+        # The second judge and the supervisor have not marked: every total waits, none is invented.
+        assert len(phase["students"]) == len(sheet["students"]) and all(s["total"] is None and not s["complete"] for s in phase["students"])
+    # One mark from the second judge: they show as marking, though nothing is submitted yet.
+    student = sheet["students"][0]["id"]
+    body = {
+        "phase_id": phase_id,
+        "team_id": team_id,
+        "criterion_id": sheet["components"][0]["criteria"][0]["id"],
+        "student_id": student,
+        "value": "5",
+    }
+    assert client.put("/api/marks", json=body, headers=bearer(other)).status_code == 200
+    states = {m["name"]: m["state"] for m in client.get(url, headers=bearer(day["admin"])).json()["phases"][0]["markers"]}
+    assert states[other.name] == "marking"
+    assert client.get(url, headers=bearer(day["students"][0])).status_code == 403

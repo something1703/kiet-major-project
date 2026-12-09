@@ -275,6 +275,12 @@ def reject_phase(phase_id: uuid.UUID, team_id: uuid.UUID, data: ReasonInput, pri
     return Response(status_code=204)
 
 
+@router.get("/teams/{team_id}/marks")
+def team_marks(team_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Json:
+    """The team's marks in every review that has opened, before or after publishing (marks.view_unpublished)."""
+    return results.for_team(db, principal, team_id)
+
+
 @router.get("/teams/{team_id}/outcomes")
 def team_outcomes(team_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Json:
     return outcomes.for_team(db, principal, team_id)
