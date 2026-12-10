@@ -303,3 +303,33 @@ def test_the_team_page_lists_marks_for_every_opened_review(client, day):
     states = {m["name"]: m["state"] for m in client.get(url, headers=bearer(day["admin"])).json()["phases"][0]["markers"]}
     assert states[other.name] == "marking"
     assert client.get(url, headers=bearer(day["students"][0])).status_code == 403
+
+
+def test_the_export_shows_each_judges_marks_and_who_has_not_marked(client, day):
+    phase_id, team_id = day["phase"]["id"], day["team"]["id"]
+    client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"]))
+    judge, other = sorted(day["judges"], key=lambda person: person.name)
+    sheet = client.get(f"/api/phases/{phase_id}/teams/{team_id}/sheet", headers=bearer(judge)).json()
+    criteria = [k for c in sheet["components"] for k in c["criteria"]]
+    mark_all(client, judge, day, sheet, lambda c: Decimal(c["max_marks"]) - 1)
+    remark(client, judge, day, sheet["components"][0]["id"])
+    assert client.post(f"/api/phases/{phase_id}/teams/{team_id}/submit", json={}, headers=bearer(judge)).status_code == 200
+    first = sheet["students"][0]
+    body = {"phase_id": phase_id, "team_id": team_id, "criterion_id": criteria[0]["id"], "student_id": first["id"], "value": "5"}
+    assert client.put("/api/marks", json=body, headers=bearer(other)).status_code == 200
+
+    plain = client.get(f"/api/phases/{phase_id}/results-table", headers=bearer(day["coordinator"])).json()
+    assert plain["judges"] == 0 and "Judge 1" not in plain["head"]
+    table = client.get(f"/api/phases/{phase_id}/results-table?judges=true", headers=bearer(day["coordinator"])).json()
+    head = table["head"]
+    assert table["judges"] == 2 and head[-1] == "Not marked yet by" and "Judge 2" in head
+    row = next(r for r in table["rows"] if r[head.index("Name")] == first["name"])
+    assert row[head.index("Judge 1")] == judge.name and row[head.index("Judge 2")] == other.name
+    # The first judge's own total; the second has marked one criterion, so their total stays blank (never filled in).
+    assert Decimal(str(row[head.index("Judge 1") + 1])) == sum(Decimal(k["max_marks"]) - 1 for k in criteria)
+    assert row[head.index("Judge 2") + 1] is None
+    assert row[-1] == f"{other.name} (1 of {len(criteria)} criteria)"
+    assert client.get(f"/api/phases/{phase_id}/results.xlsx?judges=true", headers=bearer(day["coordinator"])).status_code == 200
+    # Progress names who still has to submit.
+    [team] = client.get(f"/api/phases/{phase_id}/progress", headers=bearer(day["coordinator"])).json()["teams"]
+    assert team["submitted_by"] == [judge.name] and team["waiting_for"] == [other.name]

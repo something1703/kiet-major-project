@@ -221,9 +221,9 @@ def live_results(phase_id: uuid.UUID, team_id: uuid.UUID, principal: CurrentPrin
 
 
 @router.get("/phases/{phase_id}/results.xlsx")
-def export_results(phase_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Response:
+def export_results(phase_id: uuid.UUID, principal: CurrentPrincipal, db: DB, judges: bool = False) -> Response:
     """The phase's results per student as Excel (marks.view_unpublished): blanks where marks are missing."""
-    name, content = results.export_xlsx(db, principal, phase_id)
+    name, content = results.export_xlsx(db, principal, phase_id, judges)
     return Response(
         content=content,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -232,9 +232,9 @@ def export_results(phase_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> 
 
 
 @router.get("/phases/{phase_id}/results-table")
-def results_table(phase_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Json:
+def results_table(phase_id: uuid.UUID, principal: CurrentPrincipal, db: DB, judges: bool = False) -> Json:
     """The same rows as results.xlsx, for the PDF download and the on-screen table (marks.view_unpublished)."""
-    return results.results_table(db, principal, phase_id)
+    return results.results_table(db, principal, phase_id, judges)
 
 
 @router.get("/phases/{phase_id}/progress")

@@ -263,6 +263,8 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
             )
         )
         state = "complete" if results and complete == len(results) else "partial" if started else "missing"
+        _, counted = _required(db, phase, team)
+        waiting = sorted(db.scalars(select(Person.name).where(Person.id.in_(counted))).all())
         rows.append(
             {
                 "team_id": team.id,
@@ -271,15 +273,42 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
                 "complete_students": complete,
                 "state": state,
                 "submitted_by": submitted,
+                # Panel judges whose marks count and who have not submitted this team's sheet.
+                "waiting_for": [name for name in waiting if name not in submitted],
             }
         )
     return {"phase": {"id": phase.id, "code": phase.code, "name": phase.name, "state": phase.state}, "teams": rows}
 
 
-def results_table(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str, Any]:
+def _judge_marks(db: Session, phase: Phase, team: Team, panel_criteria: list[uuid.UUID]) -> tuple[list[tuple[uuid.UUID, str, bool]], dict]:
+    """The team's panel judges as (id, name, counted), counted ones first, and each judge's marks per student on the panel
+    criteria: {(judge, student): [values]}. A judge who mentors the team is listed but not counted."""
+    judges = list(
+        db.execute(
+            select(Person.id, Person.name)
+            .join(PanelJudge, PanelJudge.person_id == Person.id)
+            .join(PanelSlot, PanelSlot.panel_id == PanelJudge.panel_id)
+            .join(Panel, Panel.id == PanelSlot.panel_id)
+            .where(Panel.phase_id == phase.id, PanelSlot.team_id == team.id)
+            .distinct()
+        ).tuples()
+    )
+    _, counted = _required(db, phase, team)
+    ordered = sorted(((pid, name, pid in counted) for pid, name in judges), key=lambda j: (not j[2], j[1]))
+    given: dict[tuple[uuid.UUID, uuid.UUID], list[Decimal]] = {}
+    if panel_criteria:
+        for mark in db.scalars(select(Mark).where(Mark.team_id == team.id, Mark.criterion_id.in_(panel_criteria))):
+            given.setdefault((mark.assessor_id, mark.student_id), []).append(mark.value)
+    return ordered, given
+
+
+def results_table(db: Session, principal: Principal, phase_id: uuid.UUID, judges: bool = False) -> dict[str, Any]:
     """The phase's live results, one row per student, for staff who may see unpublished marks: panel, attendance, each
     part, the total. A part or total that is not complete stays empty and the row says "Awaiting marks": nothing is
-    filled in. The Excel and PDF downloads are both made from this, so they always agree."""
+    filled in. The Excel and PDF downloads are both made from this, so they always agree.
+
+    With judges=True, each panel judge's own total for the student follows (only when that judge has marked every panel
+    criterion for them; otherwise blank), then who has not marked them yet. Real marks only, never an average filled in."""
     phase = db.get(Phase, phase_id)
     if phase is None:
         raise ApiError("This phase was not found.", 404)
@@ -299,6 +328,18 @@ def results_table(db: Session, principal: Principal, phase_id: uuid.UUID) -> dic
         person_id: status
         for person_id, status in db.execute(select(Attendance.person_id, Attendance.status).where(Attendance.phase_id == phase.id))
     }
+    panel_parts = [c for c in rubric if c["assessor_kind"] != "supervisor"]
+    panel_criteria = [k["id"] for c in panel_parts for k in c["criteria"]]
+    panel_max = sum((Decimal(c["max_marks"]) for c in panel_parts), Decimal(0))
+    teams_in_run = list(
+        db.scalars(
+            select(Team)
+            .where(Team.programme_run_id == phase.programme_run_id, Team.status.in_(("forming", "active", "completed")))
+            .order_by(Team.code)
+        )
+    )
+    per_team = {team.id: _judge_marks(db, phase, team, panel_criteria) for team in teams_in_run} if judges and panel_criteria else {}
+    slots = max((len(found[0]) for found in per_team.values()), default=0)
     head = [
         "Group",
         "Team",
@@ -311,12 +352,12 @@ def results_table(db: Session, principal: Principal, phase_id: uuid.UUID) -> dic
         "Out of",
         "State",
     ]
+    for number in range(1, slots + 1):
+        head += [f"Judge {number}", f"Judge {number} marks (/{float(panel_max):g})"]
+    if slots:
+        head.append("Not marked yet by")
     rows: list[list[Any]] = []
-    for team in db.scalars(
-        select(Team)
-        .where(Team.programme_run_id == phase.programme_run_id, Team.status.in_(("forming", "active", "completed")))
-        .order_by(Team.code)
-    ):
+    for team in teams_in_run:
         for row in team_results(db, phase, team):
             scores = {str(c["id"]): c["score"] for c in row["components"]}
             if row.get("on_leave"):
@@ -339,6 +380,7 @@ def results_table(db: Session, principal: Principal, phase_id: uuid.UUID) -> dic
                     _cell(row["total"]) if row["complete"] else None,
                     _cell(row["max_marks"]),
                     state,
+                    *_judge_cells(per_team.get(team.id), row, slots, len(panel_criteria)),
                 ]
             )
     return {
@@ -347,14 +389,36 @@ def results_table(db: Session, principal: Principal, phase_id: uuid.UUID) -> dic
         "made": f"Exported {datetime.now(UTC).astimezone(IST).strftime('%d %b %Y %H:%M')} (India time) by {principal.name}",
         "file": f"results-{phase.code}-{str(phase.id)[:8]}",
         "parts": len(rubric),
+        "judges": slots,
         "head": head,
         "rows": rows,
     }
 
 
-def export_xlsx(db: Session, principal: Principal, phase_id: uuid.UUID) -> tuple[str, bytes]:
+def _judge_cells(found: tuple[list[tuple[uuid.UUID, str, bool]], dict] | None, row: dict[str, Any], slots: int, criteria: int) -> list[Any]:
+    """Each judge's name and own total for one student, padded to the widest panel, then who has not marked them yet."""
+    if not slots:
+        return []
+    judges, given = found or ([], {})
+    away = row["absent"] or row.get("on_leave")
+    cells: list[Any] = []
+    missing = []
+    for judge_id, name, counted in judges:
+        values = given.get((judge_id, row["student_id"]), [])
+        cells += [
+            name if counted else f"{name} (mentors the team, not counted)",
+            _cell(sum(values, Decimal(0))) if len(values) == criteria else None,
+        ]
+        if counted and not away and len(values) < criteria:
+            missing.append(name if not values else f"{name} ({len(values)} of {criteria} criteria)")
+    cells += [None, None] * (slots - len(judges))
+    cells.append(", ".join(missing) if missing else ("" if away else "No one"))
+    return cells
+
+
+def export_xlsx(db: Session, principal: Principal, phase_id: uuid.UUID, judges: bool = False) -> tuple[str, bytes]:
     """results_table as an Excel file."""
-    table = results_table(db, principal, phase_id)
+    table = results_table(db, principal, phase_id, judges)
     workbook = Workbook()
     page = workbook.active
     page.title = "Results"
@@ -368,7 +432,21 @@ def export_xlsx(db: Session, principal: Principal, phase_id: uuid.UUID) -> tuple
     for row in table["rows"]:
         page.append(row)
     page.freeze_panes = "A5"
-    for index, width in enumerate((8, 14, 26, 18, 30, 12, *(16 for _ in range(table["parts"])), 10, 8, 16), start=1):
+    widths = (
+        8,
+        14,
+        26,
+        18,
+        30,
+        12,
+        *(16 for _ in range(table["parts"])),
+        10,
+        8,
+        16,
+        *(26, 14) * table["judges"],
+        *((40,) if table["judges"] else ()),
+    )
+    for index, width in enumerate(widths, start=1):
         page.column_dimensions[page.cell(row=4, column=index).column_letter].width = width
     out = io.BytesIO()
     workbook.save(out)
