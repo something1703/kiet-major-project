@@ -629,6 +629,8 @@ export type ResultsTable = {
   made: string;
   file: string;
   parts: number;
+  /** How many judge columns follow the state (only when each judge's marks were asked for). */
+  judges?: number;
   head: string[];
   rows: (string | number | null)[][];
 };
@@ -702,7 +704,7 @@ export type TeamMarks = {
 
 export type MarkingProgress = {
   phase: { id: string; code: string; name: string; state: string };
-  teams: { team_id: string; code: string; students: number; complete_students: number; state: "complete" | "partial" | "missing"; submitted_by: string[] }[];
+  teams: { team_id: string; code: string; students: number; complete_students: number; state: "complete" | "partial" | "missing"; submitted_by: string[]; waiting_for?: string[] }[];
 };
 
 export type MyResults = {

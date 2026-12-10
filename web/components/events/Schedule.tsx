@@ -94,7 +94,7 @@ export function fromReview(review: Review): Entry | null {
   };
 }
 
-export const reviewHref = (review: Review) => `/staff/assessment/?run=${review.run.id}&phase=${review.id}`;
+export const reviewHref = (review: Review) => `/staff/assessment/?run=${review.run.id}&phase=${review.id}&view=marking`;
 
 // ---------- Days, in India time ----------
 

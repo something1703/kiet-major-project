@@ -74,8 +74,14 @@ function Assessment() {
   );
 }
 
+type PhaseTab = "setup" | "marking";
+
 function PhaseView({ phaseId, runId }: { phaseId: string; runId: string }) {
   const me = useMe();
+  // "?view=marking" (from Events) opens marking and results directly.
+  const [tab, setTab] = useState<PhaseTab>(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "marking" ? "marking" : "setup",
+  );
   const superAdmin = me.person.roles.some((role) => role.role === "super_admin");
   const plan = useQuery(`plan-${phaseId}`, () => api.phasePlan(phaseId));
   const [error, setError] = useState<string | null>(null);
@@ -124,6 +130,39 @@ function PhaseView({ phaseId, runId }: { phaseId: string; runId: string }) {
         )}
       </div>
       {error && <Notice tone="error">{error}</Notice>}
+      <nav aria-label="This review" className="overflow-x-auto">
+        <ul className="flex min-w-max gap-1 border-b border-line">
+          {(
+            [
+              { key: "setup", label: "Set up", detail: "rubric, panels, judges" },
+              { key: "marking", label: "Marking and results", detail: "progress, downloads, publish" },
+            ] as { key: PhaseTab; label: string; detail: string }[]
+          ).map((item) => (
+            <li key={item.key}>
+              <button
+                type="button"
+                aria-current={tab === item.key ? "page" : undefined}
+                onClick={() => setTab(item.key)}
+                className={`-mb-px inline-flex min-h-11 items-end gap-2 border-b-2 px-3 pb-3 text-sm font-semibold transition-colors ${tab === item.key ? "border-brand-500 text-ink" : "border-transparent text-muted hover:text-ink"}`}
+              >
+                {item.label} <span className="hidden font-normal text-muted sm:inline">· {item.detail}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      {tab === "marking" && (
+        <>
+          <Progress phaseId={phaseId} state={p.phase.state} canCorrect={superAdmin && p.phase.state !== "draft"} panels={p.panels.map((panel) => panel.name)} />
+          <Notice tone="info" title="Who sees marks">
+            Students see nothing of this phase until a super admin closes marking and publishes it. To hide published marks again, use
+            Reopen (with a reason): students stop seeing them until you publish again.
+          </Notice>
+          {superAdmin && p.phase.state === "closed" && <Publish phaseId={phaseId} name={p.phase.name} onDone={plan.reload} />}
+        </>
+      )}
+      {tab === "setup" && (
+        <>
       {p.conflicts.length > 0 && (
         <Notice tone="warning" title="Conflicts">
           <ul className="list-disc pl-5">
@@ -180,12 +219,8 @@ function PhaseView({ phaseId, runId }: { phaseId: string; runId: string }) {
       </Panel>
       {p.can_guide && p.rubric.length > 0 && <Guidance plan={p} phaseId={phaseId} onChange={plan.setData} />}
       <Panels plan={p} phaseId={phaseId} runId={runId} onChange={plan.setData} />
-      <Progress phaseId={phaseId} state={p.phase.state} canCorrect={superAdmin && p.phase.state !== "draft"} panels={p.panels.map((panel) => panel.name)} />
-      <Notice tone="info" title="Who sees marks">
-        Students see nothing of this phase until a super admin closes marking and publishes it. To hide published marks again, use
-        Reopen (with a reason): students stop seeing them until you publish again.
-      </Notice>
-      {superAdmin && p.phase.state === "closed" && <Publish phaseId={phaseId} name={p.phase.name} onDone={plan.reload} />}
+        </>
+      )}
       {dialog}
     </div>
   );
@@ -716,13 +751,29 @@ function Progress({ phaseId, state, canCorrect, panels }: { phaseId: string; sta
   const progress = useQuery(`progress-${phaseId}-${state}`, () => api.markingProgress(phaseId));
   if (!progress.data) return progress.error ? <Notice tone="error">{progress.error}</Notice> : null;
   const tone = { complete: "green", partial: "orange", missing: "red" } as const;
+  const words = { complete: "Complete", partial: "In progress", missing: "Not started" } as const;
+  const teams = progress.data.teams;
+  const counts = { complete: 0, partial: 0, missing: 0 };
+  for (const team of teams) counts[team.state] += 1;
   return (
+    <>
+    <section aria-label="Marking at a glance" className="grid grid-cols-3 gap-3">
+      {(["complete", "partial", "missing"] as const).map((state) => (
+        <div key={state} className="rounded-3xl bg-white p-4 ring-1 ring-line sm:p-5">
+          <p className="text-sm font-semibold text-muted">{words[state]}</p>
+          <p className="mt-1 font-display text-3xl font-bold tabular text-navy-900">{counts[state]}</p>
+          <p className="mt-1 text-xs text-muted">{counts[state] === 1 ? "team" : "teams"} of {teams.length}</p>
+        </div>
+      ))}
+    </section>
     <Panel
-      title="Marking progress"
-      id="progress"
-      description="Download results as Excel or PDF, for every panel or one: one row per student with their panel, attendance and each part. A part not yet fully marked stays empty and the row says Awaiting marks."
-      actions={<Downloads phaseId={phaseId} panels={panels} />}
+      title="Download results"
+      id="downloads"
+      description="Excel or PDF, for every panel or one: one row per student with their panel, attendance, each part and the total. A part not yet fully marked stays empty and the row says Awaiting marks."
     >
+      <Downloads phaseId={phaseId} panels={panels} />
+    </Panel>
+    <Panel title="Marking progress" id="progress" description="Each team: how many students have every mark in, who has submitted and who the team still waits for.">
       {progress.data.teams.length === 0 ? (
         <p className="text-sm text-muted">No teams in this run.</p>
       ) : (
@@ -732,6 +783,7 @@ function Progress({ phaseId, state, canCorrect, panels }: { phaseId: string; sta
               <th scope="col" className={thClass}>Group</th>
               <th scope="col" className={thClass}>Students complete</th>
               <th scope="col" className={thClass}>Submitted by</th>
+              <th scope="col" className={thClass}>Waiting for</th>
               <th scope="col" className={thClass}>State</th>
               {canCorrect && <th scope="col" className={thClass}><span className="sr-only">Marks</span></th>}
             </tr>
@@ -747,9 +799,12 @@ function Progress({ phaseId, state, canCorrect, panels }: { phaseId: string; sta
                 <td className={`${tdClass} tabular`}>
                   {team.complete_students} of {team.students}
                 </td>
-                <td className={`${tdClass} text-sm`}>{team.submitted_by.join(", ") || "—"}</td>
+                <td className={`${tdClass} text-sm`}>{team.submitted_by.join(", ") || <span className="text-muted">No one yet</span>}</td>
+                <td className={`${tdClass} text-sm`}>
+                  {team.waiting_for?.length ? <span className="font-semibold text-orange-700">{team.waiting_for.join(", ")}</span> : <span className="text-muted">No one</span>}
+                </td>
                 <td className={tdClass}>
-                  <Pill tone={tone[team.state]}>{team.state}</Pill>
+                  <Pill tone={tone[team.state]}>{words[team.state]}</Pill>
                 </td>
                 {canCorrect && (
                   <td className={tdClass}>
@@ -764,12 +819,14 @@ function Progress({ phaseId, state, canCorrect, panels }: { phaseId: string; sta
         </TableFrame>
       )}
     </Panel>
+    </>
   );
 }
 
 /** Results as Excel (every panel) or PDF (every panel, or one with a line for the chair's signature). Same rows as Excel. */
 function Downloads({ phaseId, panels }: { phaseId: string; panels: string[] }) {
   const [panel, setPanel] = useState("");
+  const [judges, setJudges] = useState(true);
   const [busy, setBusy] = useState<"xlsx" | "pdf" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -778,16 +835,20 @@ function Downloads({ phaseId, panels }: { phaseId: string; panels: string[] }) {
     setError(null);
     try {
       if (kind === "xlsx") {
-        await api.phaseResultsXlsx(phaseId);
+        await api.phaseResultsXlsx(phaseId, judges);
         return;
       }
-      const table = await api.phaseResultsTable(phaseId);
+      const table = await api.phaseResultsTable(phaseId, judges);
       const at = table.head.indexOf("Panel");
       const rows = panel ? table.rows.filter((row) => row[at] === panel || String(row[at]).startsWith(`${panel} (`)) : table.rows;
       const { downloadTablePdf } = await import("@/lib/pdf");
       await downloadTablePdf({
         title: panel ? `${table.title} · ${panel}` : table.title,
-        details: [table.subtitle, `${rows.length} students. A blank part means its marks are not all in yet.`, table.made],
+        details: [
+          table.subtitle,
+          `${rows.length} students. A blank part means its marks are not all in yet.${table.judges ? " A judge's blank total means they have not marked every criterion for that student." : ""}`,
+          table.made,
+        ],
         head: table.head,
         // Blank stays blank: a missing mark is shown as missing, never as zero.
         body: rows.map((row) => row.map((cell) => (cell === null ? "" : cell))),
@@ -803,7 +864,14 @@ function Downloads({ phaseId, panels }: { phaseId: string; panels: string[] }) {
   }
 
   return (
-    <div className="flex flex-col items-stretch gap-2 sm:items-end">
+    <div className="flex flex-col items-stretch gap-3">
+      <label className="flex min-h-11 items-start gap-3 rounded-2xl bg-surface p-3 text-sm ring-1 ring-line">
+        <input type="checkbox" className="mt-0.5 size-4 accent-brand-600" checked={judges} onChange={(event) => setJudges(event.target.checked)} />
+        <span>
+          <span className="font-semibold text-ink">Each judge&apos;s marks</span>
+          <span className="block text-muted">Adds every panel judge&apos;s own total for each student, and who has not marked them yet.</span>
+        </span>
+      </label>
       <div className="flex flex-wrap items-center gap-2">
         {panels.length > 0 && (
           <label className="sr-only" htmlFor={`pdf-panel-${phaseId}`}>

@@ -376,8 +376,9 @@ export const api = {
   sendMessage: (body: { audience: MessageAudience; title: string; body: string; link: string | null }) =>
     request<{ id: string; recipients: number; to: string }>("POST", "/messages", body),
   messages: () => request<SentMessage[]>("GET", "/messages"),
-  phaseResultsXlsx: (phaseId: string) => download(`/phases/${phaseId}/results.xlsx`, "results.xlsx"),
-  phaseResultsTable: (phaseId: string) => request<ResultsTable>("GET", `/phases/${encodeURIComponent(phaseId)}/results-table`),
+  phaseResultsXlsx: (phaseId: string, judges = false) => download(`/phases/${phaseId}/results.xlsx${judges ? "?judges=true" : ""}`, "results.xlsx"),
+  phaseResultsTable: (phaseId: string, judges = false) =>
+    request<ResultsTable>("GET", `/phases/${encodeURIComponent(phaseId)}/results-table${judges ? "?judges=true" : ""}`),
   kpiTeams: (key: string, department?: number) =>
     request<{ team_id: string; code: string; title: string; department: string }[]>("GET", `/kpis/${encodeURIComponent(key)}/teams${query({ department })}`),
   myResults: () => request<MyResults>("GET", "/me/results"),
