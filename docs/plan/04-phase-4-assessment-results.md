@@ -194,3 +194,11 @@ API: `GET /api/judge/panels`, `GET /api/judge/teams/{id}?phase=`, `PUT /api/mark
   Results page lists every review's attendance before any marks are published (`GET /api/me/attendance`). New read-only
   action `attendance.view` (roles-and-permissions §2). Worked out from the attendance table on every load, so a
   correction to present removes the alert at once; nothing is stored and no email is sent.
+- Assessment page, 10 Dec 2026 (owner's request): a review has two views, **Set up** (rubric, guidance, panels, judges,
+  marking time) and **Marking and results** (teams complete / in progress / not started, downloads, the progress table,
+  publish); `?run=&phase=&view=marking` opens the second (Events links there). Progress names, per team, the counted
+  judges who have not submitted yet (`waiting_for`). The Excel and PDF downloads have the option **Each judge's
+  marks** (`?judges=true` on `results.xlsx` and `results-table`, on by default): for each student, every panel judge's
+  name and own total over the panel criteria (blank unless that judge marked every criterion for the student; a judge who
+  mentors the team is named "not counted"), then "Not marked yet by" (with "2 of 4 criteria" when partly marked). Real
+  marks only: nothing is averaged in or filled. Test: `tests/test_assessment.py`.
