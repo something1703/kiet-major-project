@@ -22,7 +22,7 @@ function plural(count: number, one: string, many = `${one}s`) {
  * Students marked absent (or on leave) at a review, and one button that emails each of them, their guides and the dean
  * (11 Dec 2026). A student is emailed once per review: pressing it again tells only students marked absent since.
  */
-export function AbsenceEmail({ phaseId, state }: { phaseId: string; state: string }) {
+export function AbsenceEmail({ phaseId, state, onSent }: { phaseId: string; state: string; onSent?: () => void }) {
   const absences = useQuery(`absences-${phaseId}-${state}`, () => api.phaseAbsences(phaseId));
   const [includeLeave, setIncludeLeave] = useState(false);
   const [note, setNote] = useState("");
@@ -54,6 +54,7 @@ export function AbsenceEmail({ phaseId, state }: { phaseId: string; state: strin
       setConfirming(false);
       setNote("");
       absences.reload();
+      onSent?.();
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {

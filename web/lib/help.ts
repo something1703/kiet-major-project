@@ -187,6 +187,7 @@ export const STAFF_HELP: HelpTopic[] = [
       "Messages: choose who gets it (a run, the students of a run without a team, a section, a batch, the department, or chosen teams found by code, title or a member). The count shows before you send.",
       "Write a subject and what students should do next. Add a portal link such as /team/ if it helps.",
       "Each student gets it under notifications and by email. Sent lists what was sent, by whom and to how many.",
+      "Absent students tab (super admin, department admin, project coordinator): choose the run and the review, check who was absent, add a note if you like, and email each absent student, their guides and the dean in one go. A student is emailed once per review.",
     ],
     note: "You can send up to 20 messages an hour.",
   },

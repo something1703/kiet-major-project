@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Clock, Download, Eye, EyeOff, Megaphone, Plus, Search, Shuffle, UserRound, X } from "lucide-react";
-import { AbsenceEmail } from "@/components/AbsenceEmail";
 import { AppShell } from "@/components/AppShell";
 import { SignedIn } from "@/components/SignedIn";
 import { useReason } from "@/components/useReason";
@@ -157,7 +156,7 @@ function PhaseView({ phaseId, runId }: { phaseId: string; runId: string }) {
           {(
             [
               { key: "setup", label: "Set up", detail: "rubric, panels, judges" },
-              { key: "marking", label: "Marking and results", detail: "progress, absent students, downloads, publish" },
+              { key: "marking", label: "Marking and results", detail: "progress, downloads, publish" },
             ] as { key: PhaseTab; label: string; detail: string }[]
           ).map((item) => (
             <li key={item.key}>
@@ -179,7 +178,14 @@ function PhaseView({ phaseId, runId }: { phaseId: string; runId: string }) {
       {tab === "marking" && (
         <>
           <Progress phaseId={phaseId} state={p.phase.state} canCorrect={superAdmin && p.phase.state !== "draft"} panels={p.panels.map((panel) => panel.name)} />
-          {canEmailAbsent && p.phase.state !== "draft" && <AbsenceEmail phaseId={phaseId} state={p.phase.state} />}
+          {canEmailAbsent && p.phase.state !== "draft" && (
+            <Notice tone="info" title="Emailing absent students">
+              Absence emails to students, their guides and the dean are sent from Messages.{" "}
+              <Link href={`/staff/messages/?tab=absent&run=${encodeURIComponent(runId)}&phase=${encodeURIComponent(phaseId)}`} className="font-semibold text-brand-700 underline">
+                Open absent students in Messages
+              </Link>
+            </Notice>
+          )}
           <Notice tone="info" title="Who sees marks">
             Students see nothing of this phase until a super admin closes marking and publishes it. To hide published marks again, use
             Reopen (with a reason): students stop seeing them until you publish again.

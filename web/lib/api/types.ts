@@ -1086,4 +1086,4 @@ export type MessageAudience =
   | { kind: "section"; section_id: string }
   | { kind: "run_all" | "run_no_team"; run_id: string }
   | { kind: "teams"; team_ids: string[] };
-export type SentMessage = { id: string; to: string; title: string; body: string; link: string | null; recipients: number; sent_by: string; sent_at: string };
+export type SentMessage = { id: string; kind: "message" | "absence"; to: string; title: string; body: string; link: string | null; recipients: number; sent_by: string; sent_at: string };

@@ -2,17 +2,32 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { Search, Send, X } from "lucide-react";
+import { Search, Send, UserX, X } from "lucide-react";
+import { AbsenceEmail } from "@/components/AbsenceEmail";
 import { AppShell } from "@/components/AppShell";
 import { SignedIn } from "@/components/SignedIn";
 import { Button } from "@/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Loading, Notice } from "@/components/ui/Notice";
-import { EmptyState, PageHeader, Panel, TableFrame, tdClass, thClass } from "@/components/ui/Page";
+import { EmptyState, PageHeader, Panel, Pill, TableFrame, tdClass, thClass } from "@/components/ui/Page";
 import { api, errorMessage } from "@/lib/api/client";
 import type { MessageAudience } from "@/lib/api/types";
+import { useMe } from "@/lib/auth/AuthProvider";
+import { PROGRAMMES } from "@/lib/bank";
 import { count, formatDateTime } from "@/lib/format";
 import { useQuery } from "@/lib/use-query";
+
+type Tab = "students" | "absent";
+
+/** Keeps the tab and choices in the address (?tab=&run=&phase=), so Back and links return to the same place. */
+function remember(values: Record<string, string>) {
+  const url = new URL(window.location.href);
+  for (const [name, value] of Object.entries(values)) {
+    if (value) url.searchParams.set(name, value);
+    else url.searchParams.delete(name);
+  }
+  window.history.replaceState(null, "", url);
+}
 
 type Kind = MessageAudience["kind"];
 const KINDS: { key: Kind; label: string }[] = [
@@ -39,17 +54,47 @@ export default function MessagesPage() {
 }
 
 function Messages() {
+  const me = useMe();
+  const params = useSearchParams();
+  // Emailing absent students is for the roles of attendance.notify (docs/plan/roles-and-permissions.md).
+  const canEmailAbsent = me.person.roles.some((role) => ["super_admin", "dept_admin", "project_coordinator"].includes(role.role));
+  const [tab, setTab] = useState<Tab>(canEmailAbsent && params.get("tab") === "absent" ? "absent" : "students");
   const history = useQuery("messages", api.messages);
+  const tabs: { key: Tab; label: string; detail: string }[] = [
+    { key: "students", label: "Message students", detail: "a run, section, batch or chosen teams" },
+    ...(canEmailAbsent ? [{ key: "absent" as const, label: "Absent students", detail: "students, their guides and the dean" }] : []),
+  ];
   return (
     <>
       <PageHeader
         eyebrow="Students"
         title="Messages"
-        description="Tell many students at once: each gets it in their notifications on the portal and by email. Use it for deadlines, registration and changes of plan."
+        description="Every email the portal sends for you starts here: notices to many students, and the absence emails after a review. Each person also gets it in their notifications on the portal."
       />
+      {tabs.length > 1 && (
+        <nav aria-label="Kind of message" className="mb-6 border-b border-line">
+          <ul className="flex flex-wrap gap-x-2">
+            {tabs.map((item) => (
+              <li key={item.key}>
+                <button
+                  type="button"
+                  aria-current={tab === item.key ? "page" : undefined}
+                  onClick={() => {
+                    setTab(item.key);
+                    remember({ tab: item.key === "absent" ? "absent" : "" });
+                  }}
+                  className={`-mb-px inline-flex min-h-11 items-end gap-2 border-b-2 px-3 pb-3 text-sm font-semibold transition-colors ${tab === item.key ? "border-brand-500 text-ink" : "border-transparent text-muted hover:text-ink"}`}
+                >
+                  {item.label} <span className="hidden font-normal text-muted sm:inline">· {item.detail}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[1.1fr_1fr]">
-        <Compose onSent={history.reload} />
-        <Panel title="Sent" description="Messages you and your department have sent.">
+        {tab === "absent" ? <AbsentStudents onSent={history.reload} /> : <Compose onSent={history.reload} />}
+        <Panel title="Sent" description="Messages and absence emails you and your department have sent.">
           {history.error && <Notice tone="error">{history.error}</Notice>}
           {!history.data && !history.error && <Loading />}
           {history.data && history.data.length === 0 && <EmptyState title="Nothing sent yet">Messages you send appear here.</EmptyState>}
@@ -66,12 +111,17 @@ function Messages() {
                 {history.data.map((message) => (
                   <tr key={message.id}>
                     <td className={tdClass}>
+                      {message.kind === "absence" && (
+                        <span className="mb-1 block">
+                          <Pill tone="amber">Absence emails</Pill>
+                        </span>
+                      )}
                       <span className="font-semibold text-navy-900">{message.title}</span>
                       <span className="mt-0.5 line-clamp-2 block text-xs text-muted">{message.body}</span>
                     </td>
                     <td className={tdClass}>
                       {message.to}
-                      <span className="block text-xs text-muted">{count(message.recipients, "student")}</span>
+                      <span className="block text-xs text-muted">{count(message.recipients, message.kind === "absence" ? "email" : "student")}</span>
                     </td>
                     <td className={`${tdClass} whitespace-nowrap`}>
                       {formatDateTime(message.sent_at)}
@@ -85,6 +135,71 @@ function Messages() {
         </Panel>
       </div>
     </>
+  );
+}
+
+/** Absence emails (11 Dec 2026): choose the run and the review, then email its absent students, their guides and the dean. */
+function AbsentStudents({ onSent }: { onSent: () => void }) {
+  const params = useSearchParams();
+  const runs = useQuery("programme-runs", () => api.programmeRuns());
+  const [runId, setRunId] = useState(params.get("run") ?? "");
+  const [phaseId, setPhaseId] = useState(params.get("phase") ?? "");
+  const phases = useQuery(runId ? `phases-${runId}` : null, () => api.phases(runId));
+  const opened = (phases.data ?? []).filter((phase) => phase.state !== "draft");
+  const phase = opened.find((item) => item.id === phaseId);
+  return (
+    <div className="space-y-6">
+      <Panel title="Choose the review" description="Absence emails go out per review. Only reviews that have opened are listed.">
+        {(runs.error || phases.error) && <Notice tone="error">{runs.error ?? phases.error}</Notice>}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="absent-run" label="Programme run">
+            <Select
+              id="absent-run"
+              value={runId}
+              onChange={(event) => {
+                setRunId(event.target.value);
+                setPhaseId("");
+                remember({ run: event.target.value, phase: "" });
+              }}
+            >
+              <option value="">{runs.data ? "Choose" : "Loading…"}</option>
+              {runs.data?.map((run) => (
+                <option key={run.id} value={run.id}>
+                  {run.batch} · {PROGRAMMES[run.programme]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field id="absent-phase" label="Review">
+            <Select
+              id="absent-phase"
+              value={phase ? phaseId : ""}
+              disabled={!phases.data}
+              onChange={(event) => {
+                setPhaseId(event.target.value);
+                remember({ phase: event.target.value });
+              }}
+            >
+              <option value="">{phases.data && opened.length === 0 ? "No review has opened yet" : "Choose"}</option>
+              {opened.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name} ({item.state})
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      </Panel>
+      {phase ? (
+        <AbsenceEmail key={phase.id} phaseId={phase.id} state={phase.state} onSent={onSent} />
+      ) : (
+        <EmptyState title="No review chosen">
+          <span className="inline-flex items-center gap-2">
+            <UserX aria-hidden="true" className="size-4" /> Choose a run and a review to see who was absent and email them.
+          </span>
+        </EmptyState>
+      )}
+    </div>
   );
 }
 

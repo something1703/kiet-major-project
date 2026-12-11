@@ -202,13 +202,14 @@ API: `GET /api/judge/panels`, `GET /api/judge/teams/{id}?phase=`, `PUT /api/mark
   name and own total over the panel criteria (blank unless that judge marked every criterion for the student; a judge who
   mentors the team was named "not counted" until 11 Dec 2026, see below), then "Not marked yet by" (with "2 of 4 criteria" when partly marked). Real
   marks only: nothing is averaged in or filled. Test: `tests/test_assessment.py`.
-- **Absent students** (11 Dec 2026), on the Marking and results view for `attendance.notify` (super admin; department
-  admin and project coordinator in their department): the students marked absent or on leave, by team, with their
+- **Absent students** (11 Dec 2026), on the Messages page's "Absent students" tab (`/staff/messages/?tab=absent&run=&phase=`;
+  the Marking and results view links there) for `attendance.notify` (super admin; department admin and project
+  coordinator in their department), after choosing a run and an opened review: the students marked absent or on leave, by team, with their
   guides, the dean and who has been emailed (`GET /api/phases/{id}/absences`). One button
   (`POST /api/phases/{id}/absences/email`, optional note and "also students on leave") emails each student, each guide
   one list of their teams' students, and the department's deans one list of all; every email is also a notification.
   A student is emailed once per review (the notification key `absence:{phase}:{student}`), so pressing it again tells
-  only students marked absent since. Each send is a `broadcast` row (shown in Messages) and an `attendance.notify` log
+  only students marked absent since. Each send is a `broadcast` row (listed under Sent in Messages as "Absence emails", `kind: "absence"`) and an `attendance.notify` log
   entry. Attendance and marks are only read. No migration. Email leaves the server only with `EMAIL_BACKEND=smtp`; the
   panel says when it is off. Service `services/absence_mail.py`; test `tests/test_assessment.py`.
 - **11 Dec 2026 (client requests), replacing earlier rules:**
