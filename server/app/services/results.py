@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 from openpyxl import Workbook
 from openpyxl.styles import Font
-from sqlalchemy import func, select, true
+from sqlalchemy import distinct, func, select, true, tuple_
 from sqlalchemy.orm import Session
 
 from .. import permissions
@@ -39,6 +39,7 @@ from ..models import (
     Phase,
     PublishedResult,
     Rejection,
+    RoleAssignment,
     Room,
     Team,
     TeamMember,
@@ -74,6 +75,14 @@ def _guides(db: Session, team: Team) -> set[uuid.UUID]:
     )
 
 
+def _admins(db: Session) -> set[uuid.UUID]:
+    """Super admins, who may give an absent student's marks too (12 Dec 2026): the guide's mark counts first, theirs when the
+    guide has given none."""
+    return set(
+        db.scalars(select(RoleAssignment.person_id).where(RoleAssignment.role == "super_admin", RoleAssignment.revoked_at.is_(None)))
+    )
+
+
 def team_results(db: Session, phase: Phase, team: Team) -> list[dict[str, Any]]:
     """Each current student's breakdown for the phase. Pure reading; permissions are the caller's."""
     rubric = assessment.rubric(db, phase.id)
@@ -81,6 +90,7 @@ def team_results(db: Session, phase: Phase, team: Team) -> list[dict[str, Any]]:
     marks = list(db.scalars(select(Mark).where(Mark.team_id == team.id, Mark.criterion_id.in_(criteria_ids))))
     panel_required, counted_judges = _required(db, phase, team)
     guides = _guides(db, team)
+    admins = _admins(db)
     students = list(
         db.scalars(
             select(Person)
@@ -115,18 +125,25 @@ def team_results(db: Session, phase: Phase, team: Team) -> list[dict[str, Any]]:
             required = 1 if kind == "supervisor" or away else panel_required
             rows = []
             for criterion in component["criteria"]:
-                given = [
-                    m
-                    for m in marks
-                    if m.criterion_id == criterion["id"]
-                    and m.student_id == student.id
-                    and (
-                        (not guides or m.assessor_id in guides)
-                        if away
-                        else (kind == "supervisor" or not counted_judges or m.assessor_id in counted_judges)
-                    )
-                ]
-                rows.append((str(criterion["id"]), criterion["title"], criterion["max_marks"], required, [m.value for m in given]))
+                here = [m for m in marks if m.criterion_id == criterion["id"] and m.student_id == student.id]
+                need = required
+                if away:
+                    # The guide's mark; a super admin's only where the guide has given none (never both, never averaged).
+                    given = [m for m in here if not guides or m.assessor_id in guides] or [m for m in here if m.assessor_id in admins][:1]
+                elif kind == "supervisor":
+                    # The guide's (or the committee's) mark; a super admin's only where nobody else has given one.
+                    given = [m for m in here if m.assessor_id not in admins] or [m for m in here if m.assessor_id in admins][:1]
+                elif not counted_judges:
+                    given = here
+                else:
+                    given = [m for m in here if m.assessor_id in counted_judges]
+                    stand_in = [m for m in here if m.assessor_id in admins and m.assessor_id not in counted_judges]
+                    if len(given) < required and stand_in:
+                        # A super admin's mark stands in for the judges who gave none (12 Dec 2026): it counts once, with the
+                        # judges' marks that exist, and is set aside once every judge has marked.
+                        given = [*given, stand_in[0]]
+                        need = len(given)
+                rows.append((str(criterion["id"]), criterion["title"], criterion["max_marks"], need, [m.value for m in given]))
             parts.append((str(component["id"]), component["name"], rows))
         # An absent student's result is complete once their guide has given every mark; they are still shown as absent.
         result = policy.phase_result(phase.code, parts, phase.aggregation)
@@ -308,7 +325,9 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
         # presented, and every part for the students who were absent or on leave.
         supervisor_part = _supervisor_criteria(db, phase.id)
         every_part = _criteria(db, phase.id)
-        by_guide = Mark.assessor_id.in_(guide_ids) if guide_ids else true()
+        admin_ids = _admins(db)
+        # Marks of the absent: the guide's, and a super admin's (12 Dec 2026); one counts per criterion and student.
+        by_guide = Mark.assessor_id.in_(guide_ids | admin_ids) if guide_ids else true()
         guide_given = (
             db.scalar(
                 select(func.count())
@@ -322,7 +341,7 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
             or 0
         ) + (
             db.scalar(
-                select(func.count())
+                select(func.count(distinct(tuple_(Mark.criterion_id, Mark.student_id))))
                 .select_from(Mark)
                 .where(
                     Mark.team_id == team.id,
@@ -333,12 +352,26 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
             )
             or 0
         )
+        admin_gave = bool(
+            away
+            and db.scalar(
+                select(func.count())
+                .select_from(Mark)
+                .where(
+                    Mark.team_id == team.id,
+                    Mark.criterion_id.in_(every_part),
+                    Mark.student_id.in_([r["student_id"] for r in away]),
+                    Mark.assessor_id.in_(admin_ids),
+                )
+            )
+        )
         guide_needed = len(supervisor_part) * len(present) + len(every_part) * len(away)
         if not guide_needed:
             guide_state = "none"
         elif not guide_ids:
             guide_state = "no_guide" if team.programme == "major" else ("submitted" if guide_given >= guide_needed else "waiting")
-        elif guide_given >= guide_needed and guide_ids & submitted_ids:
+        elif guide_given >= guide_needed and (guide_ids & submitted_ids or (not present and admin_gave)):
+            # A team absent as a whole has no sheet to submit for a super admin who gave its marks.
             guide_state = "submitted"
         elif guide_given:
             guide_state = "marking"

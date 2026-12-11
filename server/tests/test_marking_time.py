@@ -32,8 +32,10 @@ def _first_cell(client, day, judge):
     }
 
 
-def _log(db, action):
-    return db.execute(text("SELECT reason FROM audit_log WHERE action = :a ORDER BY id"), {"a": action}).scalars().all()
+def _log(db, action, team_id=None):
+    """The reasons logged for an action (the log is append-only, so a test looks only at its own team's entries)."""
+    query = "SELECT reason FROM audit_log WHERE action = :a AND (CAST(:t AS uuid) IS NULL OR team_id = CAST(:t AS uuid)) ORDER BY id"
+    return db.execute(text(query), {"a": action, "t": team_id}).scalars().all()
 
 
 def test_a_judge_marks_until_the_panel_time_and_extra_time_lets_one_judge_go_on(client, day, db):
@@ -103,7 +105,7 @@ def test_a_super_admin_corrects_a_judges_mark_with_a_reason_and_it_is_kept(clien
     assert mark.value == Decimal("4.00")
     revision = db.scalar(select(MarkRevision).where(MarkRevision.mark_id == mark.id))
     assert (revision.old_value, revision.new_value, revision.changed_by) == (Decimal("5.00"), Decimal("4.00"), day["admin"].id)
-    assert _log(db, "marks.correct") == ["The judge asked: 4, not 5."]
+    assert _log(db, "marks.correct", cell["team_id"]) == ["The judge asked: 4, not 5."]
     marks = client.get(f"/api/phases/{cell['phase_id']}/teams/{cell['team_id']}/all-marks", headers=bearer(day["admin"])).json()
     assert marks["marks"][0]["history"][0]["reason"] == "The judge asked: 4, not 5."
     assert client.get(f"/api/phases/{cell['phase_id']}/teams/{cell['team_id']}/all-marks", headers=bearer(judge)).status_code == 403
@@ -117,7 +119,7 @@ def test_a_super_admin_corrects_a_judges_mark_with_a_reason_and_it_is_kept(clien
     client.post(f"/api/phases/{cell['phase_id']}/publish", json={"confirm": day["phase"]["name"]}, headers=bearer(day["admin"]))
     later = client.put("/api/marks/correction", json={**correction, "value": "2"}, headers=bearer(day["admin"]))
     assert later.status_code == 200 and later.json()["publish_again"] is True
-    assert len(_log(db, "marks.correct")) == 3
+    assert len(_log(db, "marks.correct", cell["team_id"])) == 3
 
 
 def test_reopening_hides_published_results_from_students_until_the_next_publish(client, day):

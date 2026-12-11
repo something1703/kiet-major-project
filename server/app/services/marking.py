@@ -33,6 +33,7 @@ from ..models import (
     PanelSlot,
     Person,
     Phase,
+    RoleAssignment,
     Room,
     Team,
     TeamMember,
@@ -40,7 +41,7 @@ from ..models import (
 )
 from ..permissions import Grant, Principal, Target
 from ..policy.marks import ATTENDANCE_WORDS, NO_MARKS
-from . import assessment, audit
+from . import assessment, audit, results
 
 KIND_ACTION = {"panel": "marks.panel", "external": "marks.panel", "supervisor": "marks.supervisor"}
 
@@ -316,6 +317,40 @@ def sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.
     marks = list(
         db.scalars(select(Mark).where(Mark.criterion_id.in_(criteria), Mark.team_id == team.id, Mark.assessor_id == principal.person_id))
     )
+    attendance_of = {
+        a.person_id: a.status for a in db.scalars(select(Attendance).where(Attendance.phase_id == phase.id, Attendance.team_id == team.id))
+    }
+    # Cells where every judge has marked: a super admin changes those marks on the team's marks page.
+    filled_cells: list[dict[str, Any]] = []
+    if permissions.can(principal, "marks.revise_other"):
+        # A super admin sees on each cell the mark that counts, whoever gave it, and a save changes that one (12 Dec 2026).
+        guides, admins, judges, required = _cell_context(db, phase, team)
+        judges = judges - {principal.person_id}
+        kind_of = {k["id"]: c["assessor_kind"] for c in rubric for k in c["criteria"]}
+        everyone = [m for m in db.scalars(select(Mark).where(Mark.team_id == team.id, Mark.criterion_id.in_(criteria)))]
+        names = dict(db.execute(select(Person.id, Person.name).where(Person.id.in_({m.assessor_id for m in everyone}))).tuples().all())
+        own = {(m.criterion_id, m.student_id): m for m in marks}
+        shown: dict[tuple[uuid.UUID, uuid.UUID], Mark] = {}
+        for k in criteria:
+            for student in students:
+                away = attendance_of.get(student.id) in NO_MARKS
+                others = [
+                    m for m in everyone if m.criterion_id == k and m.student_id == student.id and m.assessor_id != principal.person_id
+                ]
+                filled = [] if away and guide else filling_marks(kind_of[k], away, others, guides, admins, judges, required)
+                if len(filled) == 1:
+                    shown[(k, student.id)] = filled[0]
+                elif filled:
+                    filled_cells.append(
+                        {
+                            "criterion_id": k,
+                            "student_id": student.id,
+                            "marks": [{"by": names.get(m.assessor_id, ""), "value": m.value} for m in filled],
+                        }
+                    )
+                elif (k, student.id) in own:
+                    shown[(k, student.id)] = own[(k, student.id)]
+        marks = list(shown.values())
     remarks = list(
         db.scalars(
             select(AssessorRemark).where(
@@ -344,6 +379,9 @@ def sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.
         "students": [{"id": s.id, "name": s.name, "roll_no": s.roll_no, "attendance": attendance.get(s.id, "unmarked")} for s in students],
         # The guide gives the marks of students absent at the review; nobody else marks them.
         "you_guide": guide,
+        # A super admin gives an absent student's marks too (12 Dec 2026), and corrects the guide's.
+        "marks_absent": guide or permissions.can(principal, "marks.revise_other"),
+        "filled": filled_cells,
         "marks": [
             {"id": m.id, "criterion_id": m.criterion_id, "student_id": m.student_id, "value": m.value, "version": m.version} for m in marks
         ],
@@ -353,6 +391,29 @@ def sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.
         "can_attendance": permissions.can(principal, "attendance.mark", marking_target(db, phase, team)),
         "marks_until": judge_deadline(db, phase, team, principal.person_id),
     }
+
+
+def filling_marks(
+    kind: str, away: bool, others: list[Mark], guides: set[uuid.UUID], admins: set[uuid.UUID], judges: set[uuid.UUID], required: int
+) -> list[Mark]:
+    """Of the marks others gave on one cell, those that already fill it (the same order results use), so that a super admin
+    changes one of them rather than adding a mark of their own that would not count (12 Dec 2026). Empty: the super admin's
+    own mark counts there: for an absent student the guide gave none; on the guide's part nobody else gave one; on a judges'
+    part not every judge has marked, and the super admin's mark stands in for those who have not."""
+    if away:
+        return ([m for m in others if not guides or m.assessor_id in guides] or [m for m in others if m.assessor_id in admins])[:1]
+    if kind == "supervisor":
+        return [m for m in others if m.assessor_id not in admins]
+    if not judges:
+        return []
+    judged = [m for m in others if m.assessor_id in judges]
+    return judged if len(judged) >= required else []
+
+
+def _cell_context(db: Session, phase: Phase, team: Team) -> tuple[set[uuid.UUID], set[uuid.UUID], set[uuid.UUID], int]:
+    """(the team's guides, the super admins, the panel judges whose marks count, panel marks required)."""
+    required, judges = results._required(db, phase, team)
+    return results._guides(db, team), results._admins(db), judges, required
 
 
 def _override(db: Session, principal: Principal, phase: Phase, reason: str | None) -> None:
@@ -402,6 +463,46 @@ def put_mark(
         _within_time(db, grant, phase, team, principal.person_id)
     if value is not None and (value < 0 or value > criterion.max_marks):
         raise ApiError(f"Enter a mark from 0 to {criterion.max_marks}.", 422)
+    away = status in NO_MARKS
+    if value is not None and (grant.role == "super_admin" or away) and not (away and is_guide(db, principal, phase, team)):
+        # A super admin saving over a mark that already counts changes that mark, with a reason, instead of adding a second one
+        # (12 Dec 2026): the guide's for an absent student or on the guide's part, a judge's once every judge has marked.
+        guides, admins, judges, required = _cell_context(db, phase, team)
+        others = list(
+            db.scalars(
+                select(Mark).where(
+                    Mark.team_id == team.id,
+                    Mark.criterion_id == criterion.id,
+                    Mark.student_id == student_id,
+                    Mark.assessor_id != principal.person_id,
+                )
+            )
+        )
+        filled = filling_marks(component.assessor_kind, away, others, guides, admins, judges - {principal.person_id}, required)
+        names = dict(db.execute(select(Person.id, Person.name).where(Person.id.in_([m.assessor_id for m in filled]))).tuples().all())
+        if len(filled) > 1:
+            given = ", ".join(f"{names.get(m.assessor_id, '')} {m.value.normalize()}" for m in filled)
+            raise ApiError(
+                f"Every judge has marked this ({given}). Change a judge's mark from the team's marks page in Assessment.",
+                409,
+                code="judges_marked",
+            )
+        if filled:
+            if not reason:
+                who = names.get(filled[0].assessor_id) or "Someone"
+                raise ApiError(f"{who} already gave this mark. Give a reason to change it.", 422, code="reason_required")
+            changed = correct_mark(
+                db,
+                principal,
+                phase_id=phase.id,
+                team_id=team.id,
+                criterion_id=criterion.id,
+                student_id=student_id,
+                assessor_id=filled[0].assessor_id,
+                value=value,
+                reason=reason,
+            )
+            return {"id": changed["id"], "value": changed["value"], "version": changed["version"]}
     _override(db, principal, phase, reason)
     submitted = db.scalar(
         select(AssessorSheet.submitted_at).where(
@@ -670,6 +771,9 @@ def all_marks(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: u
     attendance = {
         a.person_id: a.status for a in db.scalars(select(Attendance).where(Attendance.phase_id == phase.id, Attendance.team_id == team.id))
     }
+    admins = frozenset(
+        db.scalars(select(RoleAssignment.person_id).where(RoleAssignment.role == "super_admin", RoleAssignment.revoked_at.is_(None)))
+    )
     supervisors = db.scalars(
         select(Person.name)
         .join(TeamMentor, TeamMentor.person_id == Person.id)
@@ -687,8 +791,10 @@ def all_marks(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: u
         "guides": list(supervisors),
         # Each assessor's role for this team: a panel judge, its guide, or both (their two parts are shown apart).
         "assessors": [
-            {"id": a, "name": names.get(a, ""), "submitted_at": sheets.get(a), "role": _role(a, judges, guides)}
-            for a in sorted({m.assessor_id for m in marks}, key=lambda a: (_role(a, judges, guides) == "guide", names.get(a, "")))
+            {"id": a, "name": names.get(a, ""), "submitted_at": sheets.get(a), "role": _role(a, judges, guides, admins)}
+            for a in sorted(
+                {m.assessor_id for m in marks}, key=lambda a: (_role(a, judges, guides, admins) in ("guide", "admin"), names.get(a, ""))
+            )
         ],
         "marks": [
             {
@@ -709,12 +815,14 @@ def all_marks(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: u
     }
 
 
-def _role(person_id: uuid.UUID, judges: set[uuid.UUID], guides: set[uuid.UUID]) -> str:
+def _role(person_id: uuid.UUID, judges: set[uuid.UUID], guides: set[uuid.UUID], admins: frozenset[uuid.UUID] = frozenset()) -> str:
     if person_id in judges and person_id in guides:
         return "judge_and_guide"
     if person_id in judges:
         return "judge"
-    return "guide" if person_id in guides else "other"
+    if person_id in guides:
+        return "guide"
+    return "admin" if person_id in admins else "other"
 
 
 def correct_mark(
@@ -747,9 +855,8 @@ def correct_mark(
     criterion = db.get(Criterion, criterion_id)
     if value < 0 or value > criterion.max_marks:
         raise ApiError(f"Enter a mark from 0 to {criterion.max_marks}.", 422)
-    status = db.scalar(select(Attendance.status).where(Attendance.phase_id == phase.id, Attendance.person_id == student_id))
-    if status in NO_MARKS:
-        raise ApiError(f"This student is marked {ATTENDANCE_WORDS[status]}, so they have no mark.", 409, code="absent")
+    # A student absent or on leave at the review has marks from their guide only (11 Dec 2026), so a mark that exists
+    # there is the guide's and is corrected like any other, including when the whole team was absent.
     if mark.value == value:
         raise ApiError("That is already the mark.", 422)
     if phase.state != "open":

@@ -299,6 +299,155 @@ def test_a_team_absent_as_a_whole_waits_for_its_guide(client, day):
     assert client.post(f"/api/phases/{phase_id}/teams/{team_id}/submit", json={}, headers=bearer(guide)).status_code == 200
     assert team_row(client, day["coordinator"], day)["guide_state"] == "submitted"
 
+    # A super admin corrects the guide's marks of the absent team, with a reason; nobody else can, and nothing is invented.
+    view = client.get(f"/api/phases/{phase_id}/teams/{team_id}/all-marks", headers=bearer(day["admin"])).json()
+    given = view["marks"][0]
+    fix = {
+        "phase_id": phase_id,
+        "team_id": team_id,
+        "criterion_id": given["criterion_id"],
+        "student_id": given["student_id"],
+        "assessor_id": str(guide.id),
+        "value": "2",
+        "reason": "The guide asked to change this mark.",
+    }
+    assert client.put("/api/marks/correction", json=fix, headers=bearer(day["coordinator"])).status_code == 403
+    assert client.put("/api/marks/correction", json={**fix, "reason": ""}, headers=bearer(day["admin"])).status_code == 422
+    done = client.put("/api/marks/correction", json=fix, headers=bearer(day["admin"]))
+    assert done.status_code == 200 and float(done.json()["value"]) == 2.0
+    after = client.get(f"/api/phases/{phase_id}/teams/{team_id}/all-marks", headers=bearer(day["admin"])).json()
+    changed = next(m for m in after["marks"] if m["id"] == given["id"])
+    assert changed["history"] and changed["history"][0]["reason"] == "The guide asked to change this mark."
+    # A mark the guide never gave is not entered for them.
+    assert (
+        client.put("/api/marks/correction", json={**fix, "assessor_id": str(day["judges"][0].id)}, headers=bearer(day["admin"])).status_code
+        == 404
+    )
+
+
+def test_a_super_admin_gives_the_marks_of_a_team_absent_as_a_whole_and_the_guide_can_too(client, day):
+    """12 Dec 2026: the guide and a super admin may both give or edit the marks of absent students. One mark counts per
+    criterion and student: the guide's if there is one, else the super admin's; nobody is averaged in or filled in."""
+    phase_id, team_id = day["phase"]["id"], day["team"]["id"]
+    guide, admin = day["supervisor"], day["admin"]
+    client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"]))
+    sheet_url = f"/api/phases/{phase_id}/teams/{team_id}/sheet"
+    students = client.get(sheet_url, headers=bearer(day["judges"][0])).json()["students"]
+    for student in students:
+        body = {"phase_id": phase_id, "team_id": team_id, "student_id": student["id"], "status": "absent"}
+        assert client.put("/api/attendance", json=body, headers=bearer(day["judges"][0])).status_code == 204
+    assert team_row(client, day["coordinator"], day)["state"] == "missing"
+
+    def cell(criterion, student, value):
+        return {"phase_id": phase_id, "team_id": team_id, "criterion_id": criterion["id"], "student_id": student["id"], "value": value}
+
+    # The guide has given nothing; a super admin gives every mark of every absent student.
+    components = client.get(sheet_url, headers=bearer(admin)).json()["components"]
+    criteria = [k for component in components for k in component["criteria"]]
+    for k in criteria:
+        for student in students:
+            assert client.put("/api/marks", json=cell(k, student, "1"), headers=bearer(admin)).status_code == 200
+    row = team_row(client, day["coordinator"], day)
+    assert row["state"] == "complete" and row["absent_marked"] == len(students) and row["guide_state"] == "submitted"
+    assert row["guide_marks"][0] == row["guide_marks"][1] > 0
+    view = client.get(f"/api/phases/{phase_id}/teams/{team_id}/all-marks", headers=bearer(admin)).json()
+    assert [a["role"] for a in view["assessors"]] == ["admin"]
+    # A super admin edits their own mark, and a coordinator cannot give or edit one.
+    assert client.put("/api/marks", json=cell(criteria[0], students[0], "2"), headers=bearer(admin)).status_code == 200
+    assert client.put("/api/marks", json=cell(criteria[0], students[0], "3"), headers=bearer(day["coordinator"])).status_code == 403
+
+    # The guide gives their own mark for one cell: it counts instead of the super admin's, never averaged with it.
+    assert client.put("/api/marks", json=cell(criteria[0], students[0], "4"), headers=bearer(guide)).status_code == 200
+    live = client.get(f"/api/phases/{phase_id}/teams/{team_id}/results", headers=bearer(day["admin"])).json()
+    first = next(r for r in live if r["student_id"] == students[0]["id"])
+    scores = [k["score"] for part in first["components"] for k in part["criteria"] if k["id"] == criteria[0]["id"]]
+    assert [float(v) for v in scores] == [4.0]
+    # The super admin sees the guide's mark on their sheet, and saving over it changes it (with a reason), never a second mark.
+    shown = client.get(sheet_url, headers=bearer(admin)).json()["marks"]
+    theirs = next(m for m in shown if m["criterion_id"] == criteria[0]["id"] and m["student_id"] == students[0]["id"])
+    assert float(theirs["value"]) == 4.0
+    over = cell(criteria[0], students[0], "5")
+    asked = client.put("/api/marks", json=over, headers=bearer(admin))
+    assert asked.status_code == 422 and asked.json()["code"] == "reason_required"
+    changed = client.put("/api/marks", json={**over, "reason": "The guide agreed to 5."}, headers=bearer(admin))
+    assert changed.status_code == 200 and float(changed.json()["value"]) == 5.0
+    view = client.get(f"/api/phases/{phase_id}/teams/{team_id}/all-marks", headers=bearer(admin)).json()
+    on_cell = [m for m in view["marks"] if m["criterion_id"] == criteria[0]["id"] and m["student_id"] == students[0]["id"]]
+    guides_mark = next(m for m in on_cell if m["assessor_id"] == str(guide.id))
+    assert float(guides_mark["value"]) == 5.0 and guides_mark["history"][0]["reason"] == "The guide agreed to 5."
+    live = client.get(f"/api/phases/{phase_id}/teams/{team_id}/results", headers=bearer(day["admin"])).json()
+    first = next(r for r in live if r["student_id"] == students[0]["id"])
+    assert [float(k["score"]) for part in first["components"] for k in part["criteria"] if k["id"] == criteria[0]["id"]] == [5.0]
+
+
+def test_a_super_admin_stands_in_for_judges_who_gave_no_mark_and_changes_marks_already_given(client, day):
+    """12 Dec 2026: for students who presented, a super admin's mark counts where not every judge has marked (once, with the
+    judges' marks that exist) and is set aside once they all have; where a mark already counts they change it, with a reason."""
+    phase_id, team_id = day["phase"]["id"], day["team"]["id"]
+    admin, guide = day["admin"], day["supervisor"]
+    first, second = day["judges"]
+    client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"]))
+    sheet_url = f"/api/phases/{phase_id}/teams/{team_id}/sheet"
+    judge_sheet = client.get(sheet_url, headers=bearer(first)).json()
+    student = judge_sheet["students"][0]
+    panel_a, panel_b = judge_sheet["components"][0]["criteria"][:2]
+    supervisor = next(c for c in client.get(sheet_url, headers=bearer(guide)).json()["components"] if c["assessor_kind"] == "supervisor")
+
+    def cell(criterion, value, reason=None):
+        body = {"phase_id": phase_id, "team_id": team_id, "criterion_id": criterion["id"], "student_id": student["id"], "value": value}
+        return {**body, "reason": reason} if reason else body
+
+    def score(criterion):
+        live = client.get(f"/api/phases/{phase_id}/teams/{team_id}/results", headers=bearer(admin)).json()
+        row = next(r for r in live if r["student_id"] == student["id"])
+        (found,) = [k["score"] for part in row["components"] for k in part["criteria"] if k["id"] == criterion["id"]]
+        return None if found is None else float(found)
+
+    # One judge of two has marked: no score yet. The super admin's mark stands in for the other and is averaged in once.
+    assert client.put("/api/marks", json=cell(panel_a, "4"), headers=bearer(first)).status_code == 200
+    assert score(panel_a) is None
+    assert client.put("/api/marks", json=cell(panel_a, "6"), headers=bearer(admin)).status_code == 200
+    assert score(panel_a) == 5.0
+    # No judge has marked: the super admin's mark alone counts.
+    assert client.put("/api/marks", json=cell(panel_b, "3"), headers=bearer(admin)).status_code == 200
+    assert score(panel_b) == 3.0
+    # The second judge marks after all: the judges' marks count and the super admin's is set aside, never a third mark.
+    assert client.put("/api/marks", json=cell(panel_a, "2"), headers=bearer(second)).status_code == 200
+    assert score(panel_a) == 3.0
+    # Every judge has marked that cell now: the super admin changes a judge's mark on the marks page, not on the sheet.
+    shown = client.get(sheet_url, headers=bearer(admin)).json()
+    (both,) = [f for f in shown["filled"] if f["criterion_id"] == panel_a["id"] and f["student_id"] == student["id"]]
+    assert sorted(float(m["value"]) for m in both["marks"]) == [2.0, 4.0]
+    refused = client.put("/api/marks", json=cell(panel_a, "7"), headers=bearer(admin))
+    assert refused.status_code == 409 and refused.json()["code"] == "judges_marked"
+    view = client.get(f"/api/phases/{phase_id}/teams/{team_id}/all-marks", headers=bearer(admin)).json()
+    judges_mark = next(
+        m
+        for m in view["marks"]
+        if m["assessor_id"] == str(first.id) and m["criterion_id"] == panel_a["id"] and m["student_id"] == student["id"]
+    )
+    fix = {
+        "phase_id": phase_id,
+        "team_id": team_id,
+        "criterion_id": panel_a["id"],
+        "student_id": student["id"],
+        "assessor_id": str(first.id),
+        "value": "8",
+        "reason": "The judge asked to change it.",
+    }
+    assert client.put("/api/marks/correction", json=fix, headers=bearer(admin)).status_code == 200
+    assert score(panel_a) == 5.0 and judges_mark["value"] != "8"
+
+    # The guide's part: once the guide has marked, the super admin's save changes the guide's mark, with a reason.
+    k = supervisor["criteria"][0]
+    assert client.put("/api/marks", json=cell(k, "4"), headers=bearer(guide)).status_code == 200
+    asked = client.put("/api/marks", json=cell(k, "5"), headers=bearer(admin))
+    assert asked.status_code == 422 and asked.json()["code"] == "reason_required"
+    assert client.put("/api/marks", json=cell(k, "5", "The guide agreed to 5."), headers=bearer(admin)).status_code == 200
+    assert score(k) == 5.0
+    # A coordinator can do none of this.
+    assert client.put("/api/marks", json=cell(panel_b, "1"), headers=bearer(day["coordinator"])).status_code == 403
+
 
 def test_the_database_refuses_marks_out_of_range_or_outside_an_open_phase(client, day, db):
     phase_id = day["phase"]["id"]

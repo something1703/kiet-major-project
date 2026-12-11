@@ -150,6 +150,11 @@ API: `GET /api/judge/panels`, `GET /api/judge/teams/{id}?phase=`, `PUT /api/mark
   members, band hints, team remark, Mini demo question, geocam, Submit team); supervisors open the same screen from the
   team page. After submitting, every change needs a reason (mark_revision + log). The paper-sheet entry screen for
   coordinators is not built yet.
+- A super admin marks where nobody else has (12 Dec 2026), from the same sheet: an absent student or the guide's part
+  when the guide gave none (the guide's mark counts first, never averaged with theirs), and a judges' part where not
+  every panel judge has marked (their one mark stands in for the judges who gave none, averaged with the judges' marks
+  that exist, and is set aside once every judge has marked). Where a mark already counts, saving changes it with a
+  reason (`marks.correct`); where every judge has marked, they change one judge's mark on the team's marks page.
 - Results: `app/policy/marks.py`; live results for staff with `marks.view_unpublished`; marking progress per phase;
   publishing freezes `published_result` per student (new version on republish, with a reason); `/results/` for students
   shows published phases only, each part with remarks, and the Phase I and Phase II totals, with a PDF download; staff

@@ -69,11 +69,11 @@ exempt the change from its penalty.
 | Mark attendance at presentation | `attendance.mark` | ✔ | | S | S | | | panel teams | assigned teams | |
 | See who was absent or on leave at a review (added 9 Dec 2026) | `attendance.view` | ✔ | S | S | S | S | own teams | | | own |
 | Email the students marked absent at a review, their guides and the dean (added 11 Dec 2026) | `attendance.notify` | ✔ | | S | S | | | | | |
-| Enter marks: panel component | `marks.panel` | ✔ (reason) | | | | | | panel teams, phase open | assigned teams | |
-| Enter marks: supervisor component | `marks.supervisor` | ✔ (reason) | | | | | own teams, phase open | | | |
-| Enter every mark of a student absent or on leave at the review (their guide; added 11 Dec 2026) | `marks.absent` | ✔ (reason) | | | | | own teams (guide), phase open | | | |
+| Enter marks: panel component (a super admin's mark stands in for panel judges who gave none, 12 Dec 2026) | `marks.panel` | ✔ (reason) | | | | | | panel teams, phase open | assigned teams | |
+| Enter marks: supervisor component (a super admin's counts where the guide gave none, 12 Dec 2026) | `marks.supervisor` | ✔ (reason) | | | | | own teams, phase open | | | |
+| Enter every mark of a student absent or on leave at the review (their guide, added 11 Dec 2026; a super admin too, added 12 Dec 2026: the guide's mark counts first, theirs only where the guide gave none, never averaged; saving over a mark the guide already gave changes that mark, with a reason) | `marks.absent` | ✔ (reason) | | | | | own teams (guide), phase open | | | |
 | Edit own mark after submitting the team's sheet | `marks.revise_own` | ✔ (reason) | | | | | own marks (reason) | own marks (reason) | own marks (reason) | |
-| Edit someone else's mark (any time once marking has started; after publishing, students see it on the next publish) | `marks.revise_other` | ✔ (reason) | | | | | **[C6] default: no** | | | |
+| Edit someone else's mark, a judge's or a guide's, including the guide's marks for students absent at the review or a team absent as a whole (any time once marking has started; only marks that exist, never entered for them; after publishing, students see it on the next publish) | `marks.revise_other` | ✔ (reason) | | | | | **[C6] default: no** | | | |
 | Reject (phase/proposal/submission) | `reject.create` | ✔ | | S | S | | own teams | panel teams (phase) **[C23]** | | |
 | ~~Geocam snapshot~~ (removed 9 Dec 2026: the department takes no presentation photo) | ~~`geocam.capture`~~ | | | | | | | | | |
 | View marks before publishing | `marks.view_unpublished` | ✔ | R | S | S | | own marks + own teams' panel marks **[C6]** | own marks | own marks | |
