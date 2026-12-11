@@ -16,9 +16,8 @@ import { formatDateTime, formatDay, groupName } from "@/lib/format";
 import { downloadTablePdf } from "@/lib/pdf";
 import { useQuery } from "@/lib/use-query";
 
-const n = (value: string | number | null | undefined) => (value === null || value === undefined ? "—" : Number(value).toLocaleString("en-IN", { maximumFractionDigits: 2 }));
-
-/** Results (ui-ux §5.9; Phase 4 step 7): published phases only, each part with remarks, and how the totals are made. */
+/** Results (ui-ux §5.9): published reviews and released events, as your assessors' remarks. Students never see a mark or a
+ *  total (11 Dec 2026); the department keeps the marks. */
 export default function ResultsPage() {
   return (
     <SignedIn area="student">
@@ -36,122 +35,68 @@ function Results() {
   if (results.error) return <Notice tone="error">{results.error}</Notice>;
   if (!results.data || (!events.data && !events.error)) return <Loading />;
   const released = events.data ?? [];
-  const { phases, totals } = results.data;
+  const { phases } = results.data;
   return (
     <>
       <PageHeader
         eyebrow="Your projects"
-        title="Results"
-        description="Marks appear here once each phase is published, with your assessors' remarks."
+        title="Remarks"
+        description="Your assessors' remarks on each review, once it is published. Marks are kept by the department and are not shown here."
         actions={(phases.length > 0 || released.length > 0) && <PdfButton results={results.data} events={released} />}
       />
       {events.error && <Notice tone="error">{events.error}</Notice>}
       {(attendance.data ?? []).length > 0 && <AttendanceRecord rows={attendance.data ?? []} />}
-      {released.length > 0 && <EventMarks rows={released} />}
+      {released.length > 0 && <EventRemarks rows={released} />}
       {phases.length === 0 ? (
-        released.length > 0 ? null : <EmptyState title="Nothing published yet">You are told as soon as a phase&apos;s or an event&apos;s marks are published.</EmptyState>
+        released.length > 0 ? null : <EmptyState title="Nothing published yet">You are told as soon as a review&apos;s remarks are published.</EmptyState>
       ) : (
         <div className="space-y-6">
-          {totals.phase_one && (
-            <Panel title="Major Project, Phase I" id="phase-one" description="Semesters 5, 6 and 7 added, then penalties deducted (each a percentage of that sum).">
-              <dl className="grid gap-3 text-sm sm:grid-cols-4">
-                {Object.entries(totals.phase_one.scores).map(([code, score]) => (
-                  <div key={code}>
-                    <dt className="text-xs font-semibold uppercase tracking-wider text-muted">Semester {code.slice(-1)}</dt>
-                    <dd className="font-display text-xl font-bold text-navy-900">{score === null ? "Awaiting" : n(score)}</dd>
-                  </div>
-                ))}
-                <div>
-                  <dt className="text-xs font-semibold uppercase tracking-wider text-muted">Total</dt>
-                  <dd className="font-display text-xl font-bold text-brand-600">{totals.phase_one.total === null ? "Awaiting" : `${n(totals.phase_one.total)} / 250`}</dd>
+          {phases.map((phase) => (
+            <Panel
+              key={phase.code}
+              title={phase.phase}
+              id={`phase-${phase.code}`}
+              description={`Published ${formatDateTime(phase.published_at)}${phase.version > 1 ? ` · updated (version ${phase.version})` : ""}`}
+              actions={phase.on_leave ? <Pill tone="amber">On leave</Pill> : phase.absent ? <Pill tone="red">Absent</Pill> : null}
+            >
+              {phase.rejected && (
+                <div className="mb-4">
+                  <Notice tone="error" title="Rejected">
+                    {phase.rejected}
+                  </Notice>
                 </div>
-              </dl>
-              {totals.phase_one.penalties.length > 0 && (
-                <p className="mt-3 text-sm text-amber-900">
-                  Penalties: {totals.phase_one.penalties.map((p, i) => `${n(p)}%${totals.phase_one?.penalty_marks[i] ? ` (${n(totals.phase_one.penalty_marks[i])} marks)` : ""}`).join(", ")}
-                </p>
               )}
-            </Panel>
-          )}
-          {totals.phase_two && (
-            <Panel title="Major Project, Phase II" id="phase-two" description="Report 20 + presentation 20 + your best verified outcome (up to 60).">
-              <p className="font-display text-2xl font-bold text-brand-600">{totals.phase_two.total === null ? "Awaiting marks" : `${n(totals.phase_two.total)} / 100`}</p>
-              <p className="mt-1 text-sm text-muted">
-                Report {n(totals.phase_two.report)} · Presentation {n(totals.phase_two.presentation)} · Outcome {n(totals.phase_two.outcome)}
-              </p>
-            </Panel>
-          )}
-          {phases.map((phase) => {
-            const b = phase.breakdown;
-            return (
-              <Panel
-                key={phase.code}
-                title={phase.phase}
-                id={`phase-${phase.code}`}
-                description={`Published ${formatDateTime(phase.published_at)}${phase.version > 1 ? ` · updated (version ${phase.version})` : ""}`}
-                actions={
-                  b.on_leave ? (
-                    <Pill tone="amber">On leave</Pill>
-                  ) : b.absent ? (
-                    <Pill tone="red">Absent</Pill>
-                  ) : phase.complete ? (
-                    <Pill tone="green">{`${n(phase.total)} / ${n(b.max_marks)}`}</Pill>
-                  ) : (
-                    <Pill tone="orange">Awaiting marks</Pill>
-                  )
-                }
-              >
-                {b.rejected && (
-                  <div className="mb-4">
-                    <Notice tone="error" title="Rejected">
-                      {b.rejected}
-                    </Notice>
-                  </div>
-                )}
-                <div className="space-y-4">
-                  {b.components.map((component) => (
-                    <section key={component.id} className="rounded-2xl bg-surface p-4">
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <h3 className="font-semibold text-navy-900">{component.name}</h3>
-                        <span className="tabular font-semibold">
-                          {component.score === null ? "Awaiting" : n(component.score)} / {n(component.max_marks)}
-                        </span>
-                      </div>
-                      <ul className="mt-2 space-y-1 text-sm">
-                        {component.criteria.map((criterion) => (
-                          <li key={criterion.id} className="flex justify-between gap-3">
-                            <span className="text-ink">{criterion.title}</span>
-                            <span className="tabular text-muted">
-                              {criterion.score === null ? `awaiting (${criterion.given} of ${criterion.required})` : `${n(criterion.score)} / ${n(criterion.max_marks)}`}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                      {component.remarks.map((remark, index) => (
+              <div className="space-y-4">
+                {phase.parts.map((part) => (
+                  <section key={part.name} className="rounded-2xl bg-surface p-4">
+                    <h3 className="font-semibold text-navy-900">{part.name}</h3>
+                    {part.remarks.length === 0 ? (
+                      <p className="mt-2 text-sm text-muted">No remark yet.</p>
+                    ) : (
+                      part.remarks.map((remark, index) => (
                         <blockquote key={index} className="mt-3 border-l-4 border-brand-500 pl-3 text-sm text-ink">
                           {remark.remark}
                           <span className="block text-xs text-muted">
                             {remark.by}, {formatDateTime(remark.at)}
                           </span>
                         </blockquote>
-                      ))}
-                    </section>
-                  ))}
-                </div>
-                <p className="mt-3 text-xs text-muted">How it is calculated: each criterion is your judges&apos; average (2 decimals); parts and the phase add up.</p>
-              </Panel>
-            );
-          })}
+                      ))
+                    )}
+                  </section>
+                ))}
+              </div>
+            </Panel>
+          ))}
         </div>
       )}
     </>
   );
 }
 
-/** Marks from presentations and reviews held as events (docs/plan/06 §7), shown once the organiser releases them. */
-function EventMarks({ rows }: { rows: MyEventMarks[] }) {
+/** Remarks from presentations and reviews held as events (docs/plan/06 §7), once the organiser releases them. */
+function EventRemarks({ rows }: { rows: MyEventMarks[] }) {
   return (
-    <Panel title="Event marks" id="event-marks" description="Presentations and reviews marked at an event. Each criterion is your assessors' average (2 decimals)." className="mb-6">
+    <Panel title="Event remarks" id="event-marks" description="Presentations and reviews held as events: what your assessors wrote." className="mb-6">
       <ul className="space-y-4">
         {rows.map((row) => (
           <li key={row.event_id} className="rounded-2xl bg-surface p-4">
@@ -164,32 +109,18 @@ function EventMarks({ rows }: { rows: MyEventMarks[] }) {
                   {EVENT_KINDS[row.kind]} · {formatDateTime(row.starts_at)} · released {formatDateTime(row.released_at)}
                 </span>
               </h3>
-              {row.state === "leave" ? (
-                <Pill tone="amber">On leave</Pill>
-              ) : row.state === "absent" ? (
-                <Pill tone="red">Absent</Pill>
-              ) : row.state === "complete" ? (
-                <Pill tone="green">{`${n(row.total)} / ${n(row.max_marks)}`}</Pill>
-              ) : (
-                <Pill tone="orange">Not marked</Pill>
-              )}
+              {row.state === "leave" ? <Pill tone="amber">On leave</Pill> : row.state === "absent" ? <Pill tone="red">Absent</Pill> : null}
             </div>
-            {row.state !== "absent" && row.state !== "leave" && (
-              <ul className="mt-2 space-y-1 text-sm">
-                {row.criteria.map((criterion) => (
-                  <li key={criterion.title} className="flex justify-between gap-3">
-                    <span className="text-ink">{criterion.title}</span>
-                    <span className="tabular text-muted">{criterion.score === null ? "not marked" : `${n(criterion.score)} / ${n(criterion.max_marks)}`}</span>
-                  </li>
-                ))}
-              </ul>
+            {row.remarks.length === 0 ? (
+              <p className="mt-2 text-sm text-muted">No remarks were written for you.</p>
+            ) : (
+              row.remarks.map((remark, index) => (
+                <blockquote key={index} className="mt-3 border-l-4 border-brand-500 pl-3 text-sm text-ink">
+                  {remark.text}
+                  <span className="block text-xs text-muted">{remark.by}</span>
+                </blockquote>
+              ))
             )}
-            {row.remarks.map((remark, index) => (
-              <blockquote key={index} className="mt-3 border-l-4 border-brand-500 pl-3 text-sm text-ink">
-                {remark.text}
-                <span className="block text-xs text-muted">{remark.by}</span>
-              </blockquote>
-            ))}
           </li>
         ))}
       </ul>
@@ -197,7 +128,7 @@ function EventMarks({ rows }: { rows: MyEventMarks[] }) {
   );
 }
 
-/** The published marks as a PDF (docs/plan/07 §6): the same numbers as this page; a missing mark stays "Awaiting", never filled in. */
+/** The remarks as a PDF: the same words as this page, no marks. */
 function PdfButton({ results, events }: { results: MyResults; events: MyEventMarks[] }) {
   const { person } = useMe();
   const [busy, setBusy] = useState(false);
@@ -208,7 +139,7 @@ function PdfButton({ results, events }: { results: MyResults; events: MyEventMar
       onClick={async () => {
         setBusy(true);
         try {
-          await downloadTablePdf(resultsPdf(person, results, events));
+          await downloadTablePdf(remarksPdf(person, results, events));
         } finally {
           setBusy(false);
         }
@@ -220,54 +151,28 @@ function PdfButton({ results, events }: { results: MyResults; events: MyEventMar
   );
 }
 
-function resultsPdf(person: Me["person"], { phases, totals }: MyResults, events: MyEventMarks[]) {
+function remarksPdf(person: Me["person"], { phases }: MyResults, events: MyEventMarks[]) {
   const body: string[][] = [];
-  if (totals.phase_one) {
-    const one = totals.phase_one;
-    for (const [code, score] of Object.entries(one.scores)) body.push(["Major Project, Phase I", `Semester ${code.slice(-1)}`, score === null ? "Awaiting" : n(score)]);
-    one.penalties.forEach((penalty, i) => body.push(["Major Project, Phase I", "Penalty", `${n(penalty)}%${one.penalty_marks[i] ? ` (${n(one.penalty_marks[i])} marks)` : ""}`]));
-    body.push(["Major Project, Phase I", "Total", one.total === null ? "Awaiting" : `${n(one.total)} / ${n(one.max_marks)}`]);
-  }
-  if (totals.phase_two) {
-    const two = totals.phase_two;
-    body.push(["Major Project, Phase II", "Report", two.report === null ? "Awaiting" : n(two.report)]);
-    body.push(["Major Project, Phase II", "Presentation", two.presentation === null ? "Awaiting" : n(two.presentation)]);
-    body.push(["Major Project, Phase II", "Outcome", n(two.outcome)]);
-    body.push(["Major Project, Phase II", "Total", two.total === null ? "Awaiting" : `${n(two.total)} / ${n(two.max_marks)}`]);
-  }
   for (const phase of phases) {
-    const b = phase.breakdown;
     const label = `${phase.phase}${phase.version > 1 ? ` (version ${phase.version})` : ""}`;
-    if (b.absent) {
-      body.push([label, "Result", b.on_leave ? "On leave" : "Absent"]);
-      continue;
+    if (phase.absent) body.push([label, "Attendance", phase.on_leave ? "On leave" : "Absent"]);
+    for (const part of phase.parts) {
+      if (part.remarks.length === 0) body.push([label, part.name, "No remark yet"]);
+      for (const remark of part.remarks) body.push([label, part.name, `${remark.remark} (${remark.by})`]);
     }
-    for (const component of b.components) {
-      body.push([label, component.name, component.score === null ? `Awaiting / ${n(component.max_marks)}` : `${n(component.score)} / ${n(component.max_marks)}`]);
-      for (const criterion of component.criteria)
-        body.push(["", `   ${criterion.title}`, criterion.score === null ? "Awaiting" : `${n(criterion.score)} / ${n(criterion.max_marks)}`]);
-    }
-    if (b.rejected) body.push([label, "Rejected", b.rejected]);
-    body.push([label, "Total", phase.complete ? `${n(phase.total)} / ${n(b.max_marks)}` : "Awaiting marks"]);
+    if (phase.rejected) body.push([label, "Rejected", phase.rejected]);
   }
   for (const event of events) {
     const label = `${event.title} (${EVENT_KINDS[event.kind]})`;
-    if (event.state === "absent" || event.state === "leave") {
-      body.push([label, "Result", event.state === "leave" ? "On leave" : "Absent"]);
-      continue;
-    }
-    for (const criterion of event.criteria) body.push([label, criterion.title, criterion.score === null ? "Not marked" : `${n(criterion.score)} / ${n(criterion.max_marks)}`]);
-    body.push([label, "Total", event.state === "complete" ? `${n(event.total)} / ${n(event.max_marks)}` : "Not marked"]);
+    if (event.state === "absent" || event.state === "leave") body.push([label, "Attendance", event.state === "leave" ? "On leave" : "Absent"]);
+    for (const remark of event.remarks) body.push([label, "Remark", `${remark.text} (${remark.by})`]);
   }
   return {
-    title: "Project results",
-    details: [
-      [person.name, person.roll_no && `Roll ${person.roll_no}`, person.department].filter(Boolean).join(" · "),
-      "Published marks only. A mark not yet given shows as Awaiting; nothing is estimated.",
-    ],
-    head: ["Phase or event", "Part", "Marks"],
+    title: "Project remarks",
+    details: [[person.name, person.roll_no && `Roll ${person.roll_no}`, person.department].filter(Boolean).join(" · "), "Your assessors' remarks on published reviews and released events."],
+    head: ["Review or event", "Part", "Remark"],
     body,
-    fileName: `results-${(person.roll_no ?? "student").replace(/[^\w-]+/g, "-")}.pdf`,
+    fileName: `remarks-${(person.roll_no ?? "student").replace(/[^\w-]+/g, "-")}.pdf`,
   };
 }
 

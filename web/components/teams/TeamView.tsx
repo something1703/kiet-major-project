@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ChevronDown, ChevronLeft, Crown, Plus, Search, UserMinus } from "lucide-react";
+import { ChevronDown, ChevronLeft, Crown, Pencil, Plus, Search, UserMinus } from "lucide-react";
 import { ContactCard } from "@/components/ContactCard";
 import { ChangeRequests } from "./ChangeRequests";
 import { PreferencesPanel } from "./PreferencesPanel";
@@ -10,6 +10,7 @@ import { NotesTab, ProgressTab, RejectionsPanel, SubmissionsTab, SynopsisCallout
 import { ProposalTab } from "./ProposalTab";
 import { MarkingLinks, OutcomesPanel } from "./AssessmentPanels";
 import { MarksTab } from "./MarksTab";
+import { EditStudent } from "./EditStudent";
 import { MyAbsenceBanner, TeamAbsenceNotice } from "@/components/AbsenceAlerts";
 import { RejectionBanner } from "@/components/RejectionBanner";
 import { useReason } from "@/components/useReason";
@@ -57,6 +58,9 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
   const tabs = TABS.filter((item) => item.key !== "marks" || marksReader);
   const [tab, setTab] = useTab(tabs);
   const supervisor = team.mentor_details.find((mentor) => mentor.kind === "supervisor");
+  // The member whose details the guide (or a super admin) is editing.
+  const [editingStudent, setEditingStudent] = useState<string | null>(null);
+  const editingMember = team.member_details.find((member) => member.person_id === editingStudent);
   return (
     <>
       {area === "staff" && (
@@ -114,7 +118,7 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
             {area === "student" ? "Your department allocates a project from its Project Bank. You'll see it here." : "Allocate an approved Project Bank idea when the team is complete."}
           </Notice>
         )}
-        {!team.bank_entry && team.title && <ProjectTitle team={team} canEdit={area === "staff" && team.can_edit} onDone={changed} />}
+        {!team.bank_entry && team.title && <ProjectTitle team={team} canEdit={area === "staff" && team.can_edit} canEditTitle={area === "staff" && Boolean(team.can_edit_title)} onDone={changed} />}
         {team.bank_entry && (
           <Panel title="Project" id="project">
             <p className="font-semibold text-ink">{team.bank_entry.title}</p>
@@ -148,9 +152,14 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
                   email={member.email}
                   phone={member.phone}
                   actions={
-                    team.can_edit && (
+                    (team.can_edit || team.can_edit_students) && (
                       <>
-                        {member.role !== "leader" && member.department === team.department && (
+                        {team.can_edit_students && (
+                          <Button size="sm" variant="ghost" onClick={() => setEditingStudent(member.person_id)}>
+                            <Pencil aria-hidden="true" className="size-4" /> Edit details
+                          </Button>
+                        )}
+                        {team.can_edit && member.role !== "leader" && member.department === team.department && (
                           <Button
                             size="sm"
                             variant="ghost"
@@ -166,7 +175,7 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
                             <Crown aria-hidden="true" className="size-4" /> Make leader
                           </Button>
                         )}
-                        {team.member_details.length > 1 && (
+                        {team.can_edit && team.member_details.length > 1 && (
                           <Button
                             size="sm"
                             variant="ghost"
@@ -190,6 +199,20 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
               </li>
             ))}
           </ul>
+          {editingMember && (
+            <div className="mt-4">
+              <EditStudent
+                key={editingMember.person_id}
+                member={editingMember}
+                superAdmin={me.person.roles.some((role) => role.role === "super_admin")}
+                onCancel={() => setEditingStudent(null)}
+                onSaved={async (message) => {
+                  setEditingStudent(null);
+                  changed(await api.team(team.id), message);
+                }}
+              />
+            </div>
+          )}
           {team.can_edit && <AddMember team={team} onDone={changed} />}
           {!team.contacts_shown && area === "staff" && <p className="mt-2 text-xs text-muted">Contact details are shown to the team, its mentors and the staff who run it.</p>}
         </section>
@@ -589,7 +612,17 @@ function Interdisciplinary({ team, onDone }: { team: TeamDetail; onDone: (team: 
 
 /** A project given by its title (the department's list), not a Project Bank idea: staff correct the title with a reason,
  * and mark the team active once its project is settled. */
-function ProjectTitle({ team, canEdit, onDone }: { team: TeamDetail; canEdit: boolean; onDone: (team: TeamDetail, message: string) => void }) {
+function ProjectTitle({
+  team,
+  canEdit,
+  canEditTitle,
+  onDone,
+}: {
+  team: TeamDetail;
+  canEdit: boolean;
+  canEditTitle: boolean;
+  onDone: (team: TeamDetail, message: string) => void;
+}) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(team.title);
   const { ask, dialog } = useReason(() => undefined);
@@ -597,12 +630,12 @@ function ProjectTitle({ team, canEdit, onDone }: { team: TeamDetail; canEdit: bo
     <Panel
       title="Project"
       id="project"
-      description="The project title from the department's list. Students ask for a change with a change request; staff change it here with a reason."
+      description="The project title. Only the team's guide (or a super admin) changes it, with a reason that is kept in the activity log."
       actions={
-        canEdit &&
+        (canEdit || canEditTitle) &&
         !editing && (
           <div className="flex flex-wrap gap-2">
-            {team.status === "forming" && (
+            {canEdit && team.status === "forming" && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -618,9 +651,11 @@ function ProjectTitle({ team, canEdit, onDone }: { team: TeamDetail; canEdit: bo
                 Mark active
               </Button>
             )}
-            <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
-              Change title
-            </Button>
+            {canEditTitle && (
+              <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
+                Change title
+              </Button>
+            )}
           </div>
         )
       }

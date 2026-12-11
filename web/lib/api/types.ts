@@ -333,6 +333,10 @@ export type TeamDetail = Team & {
   created_at: string;
   contacts_shown: boolean;
   can_edit: boolean;
+  /** The project title: the team's guide or a super admin only (11 Dec 2026). */
+  can_edit_title?: boolean;
+  /** The members' details (name, roll number, phone): the team's guide or a super admin (11 Dec 2026). */
+  can_edit_students?: boolean;
   can_allocate: boolean;
   can_assign_mentor: boolean;
   can_confirm_interdisciplinary: boolean;
@@ -570,7 +574,15 @@ export type RubricCriterion = {
   advised_max?: string | null;
   bands: { level: string; min: string; max: string }[];
 };
-export type RubricComponent = { id: string; name: string; assessor_kind: "panel" | "supervisor" | "external"; max_marks: string; criteria: RubricCriterion[] };
+export type RubricComponent = {
+  id: string;
+  name: string;
+  assessor_kind: "panel" | "supervisor" | "external";
+  max_marks: string;
+  criteria: RubricCriterion[];
+  /** On a marking sheet: the reader marks this part only for students absent at the review (as their guide). */
+  absent_only?: boolean;
+};
 
 export type PhasePlan = {
   /** marking_note: the department's instructions to everyone marking the phase. */
@@ -619,7 +631,7 @@ export type JudgePanel = {
   state: string;
   /** The judge's own marking deadline, if one is set. */
   marks_until?: string | null;
-  teams: { team_id: string; code: string; title: string; starts_at: string | null; submitted: boolean; conflict: boolean }[];
+  teams: { team_id: string; code: string; title: string; starts_at: string | null; submitted: boolean; conflict: boolean; guides?: boolean }[];
 };
 
 /** The rows of a phase's results download (results.xlsx and the PDF are made from the same rows). Blank = missing. */
@@ -648,6 +660,8 @@ export type MarkingSheet = {
   demo_shown: boolean | null;
   can_attendance: boolean;
   marks_until?: string | null;
+  /** The reader is the team's guide: they give every mark of a student absent at the review. */
+  you_guide?: boolean;
 };
 
 /** Every assessor's marks for a team, for a super admin to correct (GET /phases/{id}/teams/{id}/all-marks). */
@@ -724,15 +738,35 @@ export type AbsenceEmailResult = { students: number; guides: number; deans: numb
 
 export type MarkingProgress = {
   phase: { id: string; code: string; name: string; state: string };
-  teams: { team_id: string; code: string; students: number; complete_students: number; state: "complete" | "partial" | "missing"; submitted_by: string[]; waiting_for?: string[] }[];
+  teams: {
+    team_id: string;
+    code: string;
+    /** Students who presented (absent and on-leave students are counted apart). */
+    students: number;
+    complete_students: number;
+    /** Judging state, over the students who presented. */
+    state: "complete" | "partial" | "missing";
+    submitted_by: string[];
+    waiting_for?: string[];
+    /** Students absent or on leave, and how many of them their guide has marked. */
+    absent?: number;
+    absent_marked?: number;
+    guide?: string[];
+  }[];
 };
 
+/** A student's published reviews: their assessors' remarks on each part, never a mark or a total (11 Dec 2026). */
 export type MyResults = {
-  phases: { phase: string; code: string; total: string | null; complete: boolean; version: number; published_at: string; breakdown: StudentResult }[];
-  totals: {
-    phase_one?: { scores: Record<string, string | null>; penalties: string[]; penalty_marks: string[]; total: string | null; max_marks: number };
-    phase_two?: { report: string | null; presentation: string | null; outcome: string; total: string | null; max_marks: number };
-  };
+  phases: {
+    phase: string;
+    code: string;
+    version: number;
+    published_at: string;
+    absent: boolean;
+    on_leave: boolean;
+    rejected: string | null;
+    parts: { name: string; remarks: { by: string; remark: string; at: string }[] }[];
+  }[];
 };
 
 // ---------- KPIs (Phase 5) ----------
@@ -792,7 +826,16 @@ export type TeamStatusRow = { label: string; forming: number; active: number; co
 export type Insights = {
   department_id: number | null;
   generated_at: string;
-  headline: { students: number; in_team: number; live_teams: number; without_supervisor: number; mentors: number; upcoming_events: number };
+  headline: {
+    students: number;
+    in_team: number;
+    live_teams: number;
+    without_supervisor: number;
+    /** Which teams (the first ten); Mini teams guided by their committee are not counted. */
+    without_supervisor_codes?: string[];
+    mentors: number;
+    upcoming_events: number;
+  };
   teams_by_status: TeamStatusRow[];
   placement: { label: string; students: number; in_team: number }[];
   bank: { status: string; count: number }[];
@@ -840,11 +883,9 @@ export type EventItem = {
 };
 export type EventCriterion = { id: string; title: string; max_marks: string };
 export type EventAssessor = { id: string; name: string; department: string | null };
+/** A student's released event result: remarks only, never a mark (11 Dec 2026). */
 export type MyEventResult = {
   state: "complete" | "absent" | "leave" | "not_marked";
-  total: string | null;
-  max_marks: string;
-  criteria: { title: string; max_marks: string; score: string | null }[];
   remarks: { by: string; text: string }[];
   released_at: string;
 };

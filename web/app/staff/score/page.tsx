@@ -115,7 +115,11 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
   const present = sheet.students.filter((s) => s.attendance !== "absent" && s.attendance !== "leave");
   // Saves still on their way: Submit waits for them, so a mark typed just before tapping Submit is never lost.
   const inflight = useRef(new Set<Promise<void>>());
-  const criteria = sheet.components.flatMap((c) => c.criteria);
+  // The reader's own parts; a part marked only for absent students (as their guide) is not needed to submit.
+  const ownComponents = sheet.components.filter((c) => !c.absent_only);
+  const criteria = ownComponents.flatMap((c) => c.criteria);
+  const away = (s: { attendance: string }) => s.attendance === "absent" || s.attendance === "leave";
+  const absentees = sheet.students.filter(away);
   const isMarked = (now: Record<string, Cell>, criterionId: string, studentId: string) => {
     const cell = now[key(criterionId, studentId)];
     return Boolean(cell && cell.value.trim() !== "" && !cell.error && !cell.saving);
@@ -248,7 +252,7 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
   /** What still stops Submit, in page order, each with the place to fix it. */
   function findProblems(now: Record<string, Cell>): Problem[] {
     const list: Problem[] = [];
-    for (const component of sheet.components) {
+    for (const component of ownComponents) {
       for (const c of component.criteria) {
         for (const s of present) {
           const cell = now[key(c.id, s.id)];
@@ -296,7 +300,7 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
       for (const panel of panels.value) {
         const at = panel.teams.findIndex((t) => t.team_id === sheet.team.id);
         if (panel.phase_id !== sheet.phase.id || at < 0) continue;
-        const next = [...panel.teams.slice(at + 1), ...panel.teams.slice(0, at)].find((t) => !t.submitted && !t.conflict);
+        const next = [...panel.teams.slice(at + 1), ...panel.teams.slice(0, at)].find((t) => !t.submitted);
         if (next)
           return {
             href: `/staff/score/?phase=${panel.phase_id}&team=${next.team_id}`,
@@ -473,13 +477,20 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
           </Panel>
         )}
         {sheet.components.map((component) => {
-          const remarkMissing = tried && !(remarks[component.id] ?? "").trim();
+          // A part this reader marks only for absent students, when nobody was absent: nothing to show.
+          if (component.absent_only && absentees.length === 0) return null;
+          const remarkMissing = tried && !component.absent_only && !(remarks[component.id] ?? "").trim();
           const remark = remarkState[component.id];
           return (
             <Panel key={component.id} title={`${component.name} · ${Number(component.max_marks)} marks`} id={`component-${component.id}`}>
               <div className="space-y-5">
+                {component.absent_only && (
+                  <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-100">
+                    As the team&apos;s guide, you give these marks for the students who were absent or on leave. The judges mark the others.
+                  </p>
+                )}
                 {component.criteria.map((criterion) => {
-                  const missing = open && tried ? missingFor(criterion) : [];
+                  const missing = open && tried && !component.absent_only ? missingFor(criterion) : [];
                   return (
                     <fieldset
                       key={criterion.id}
@@ -507,7 +518,7 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
                           <AlertTriangle aria-hidden="true" className="size-4 shrink-0" /> No mark yet for {names(missing)}
                         </p>
                       )}
-                      {present.length > 1 && open && (
+                      {present.length > 1 && open && !component.absent_only && (
                         <div className="mt-3 rounded-2xl bg-brand-50 p-3 ring-1 ring-brand-100">
                           <p className="mb-2 text-sm font-semibold text-navy-900">
                             Whole team <span className="font-normal text-muted">· one tap gives every present student this mark; change anyone below</span>
@@ -526,10 +537,12 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
                         {sheet.students.map((student) => {
                           const cell = cells[key(criterion.id, student.id)];
                           const id = `m-${criterion.id}-${student.id}`;
-                          if (student.attendance === "absent" || student.attendance === "leave")
+                          // Present students are the judges' in a part marked here only for absent students.
+                          if (component.absent_only && !away(student)) return null;
+                          if (away(student) && !sheet.you_guide)
                             return (
                               <p key={student.id} className="text-sm text-muted">
-                                {student.name}: {student.attendance === "leave" ? "on leave" : "absent"}
+                                {student.name}: {student.attendance === "leave" ? "on leave" : "absent"}, marked by their guide
                               </p>
                             );
                           const empty = missing.some((s) => s.id === student.id);
@@ -538,6 +551,9 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
                               <div className="mb-1.5 flex items-center justify-between gap-3">
                                 <label htmlFor={id} className="min-w-0 truncate text-sm font-semibold text-ink">
                                   {student.name}
+                                  {away(student) && (
+                                    <span className="ml-2 text-xs font-semibold text-amber-800">{student.attendance === "leave" ? "On leave" : "Absent"} · you mark as guide</span>
+                                  )}
                                 </label>
                                 <TypedMark
                                   id={id}
@@ -585,6 +601,8 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
                     </fieldset>
                   );
                 })}
+                {!component.absent_only && (
+                <>
                 <Field
                   id={`remark-${component.id}`}
                   label="Remark for the team"
@@ -627,6 +645,8 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
                     </span>
                   ) : null}
                 </p>
+                </>
+                )}
               </div>
             </Panel>
           );
@@ -809,8 +829,9 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
 
 /** Each student's total from this assessor, for the confirmation: what was just submitted, at a glance. */
 function Totals({ sheet, cells }: { sheet: MarkingSheet; cells: Record<string, Cell> }) {
-  const criteria = sheet.components.flatMap((c) => c.criteria);
-  const max = criteria.reduce((sum, c) => sum + Number(c.max_marks), 0);
+  // Present students: the reader's own parts. Absent students, for their guide: every part the guide gives them.
+  const own = sheet.components.filter((c) => !c.absent_only).flatMap((c) => c.criteria);
+  const every = sheet.components.flatMap((c) => c.criteria);
   return (
     <table className="mt-4 w-full text-sm">
       <thead>
@@ -822,6 +843,8 @@ function Totals({ sheet, cells }: { sheet: MarkingSheet; cells: Record<string, C
       <tbody>
         {sheet.students.map((s) => {
           const away = s.attendance === "absent" ? "Absent" : s.attendance === "leave" ? "On leave" : null;
+          const criteria = away && sheet.you_guide ? every : own;
+          const max = criteria.reduce((sum, c) => sum + Number(c.max_marks), 0);
           const total = criteria.reduce((sum, c) => sum + Number(cells[key(c.id, s.id)]?.value || 0), 0);
           return (
             <tr key={s.id} className="border-b border-line last:border-0">
@@ -829,7 +852,7 @@ function Totals({ sheet, cells }: { sheet: MarkingSheet; cells: Record<string, C
                 {s.name} <span className="text-xs text-muted">{s.roll_no}</span>
               </td>
               <td className="py-2 text-right font-semibold tabular text-navy-900">
-                {away ? (
+                {away && !sheet.you_guide ? (
                   <span className="font-normal text-muted">{away}</span>
                 ) : (
                   <>

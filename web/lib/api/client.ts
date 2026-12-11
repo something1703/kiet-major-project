@@ -238,6 +238,8 @@ export const api = {
     request<Committee>("PATCH", `/committees/${encodeURIComponent(id)}`, input),
   teams: (filters: TeamFilters = {}) => request<TeamPage>("GET", `/teams${query(filters)}`),
   team: (id: string) => request<TeamDetail>("GET", `/teams/${encodeURIComponent(id)}`),
+  editStudent: (person: string, changes: { name?: string; roll_no?: string; phone?: string; email?: string; reason: string }) =>
+    request<{ id: string; name: string; roll_no: string | null; phone: string | null; email: string }>("PATCH", `/people/${encodeURIComponent(person)}`, changes),
   proposal: (team: string) => request<ProposalView>("GET", `/teams/${encodeURIComponent(team)}/proposal`),
   saveProposal: (team: string, sections: Record<string, unknown>) => request<ProposalView>("PUT", `/teams/${encodeURIComponent(team)}/proposal`, { sections }),
   submitProposal: (team: string) => request<ProposalView>("POST", `/teams/${encodeURIComponent(team)}/proposal/submit`),
@@ -382,6 +384,7 @@ export const api = {
     request<{ id: string; recipients: number; to: string }>("POST", "/messages", body),
   messages: () => request<SentMessage[]>("GET", "/messages"),
   phaseResultsXlsx: (phaseId: string, judges = false) => download(`/phases/${phaseId}/results.xlsx${judges ? "?judges=true" : ""}`, "results.xlsx"),
+  phaseAttendanceXlsx: (phaseId: string) => download(`/phases/${phaseId}/attendance.xlsx`, "attendance.xlsx"),
   phaseResultsTable: (phaseId: string, judges = false) =>
     request<ResultsTable>("GET", `/phases/${encodeURIComponent(phaseId)}/results-table${judges ? "?judges=true" : ""}`),
   kpiTeams: (key: string, department?: number) =>

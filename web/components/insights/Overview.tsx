@@ -106,7 +106,17 @@ function Dashboard({ data, board, university }: { data: OverviewData; board: Ins
             detail={`${fmt(data.structure.sections)} sections · ${fmt(data.structure.runs)} runs`}
             href="/staff/programmes/"
           />
-          <Tile Icon={UserCheck} label="Mentors" value={fmt(head.mentors)} detail={head.without_supervisor ? `${fmt(head.without_supervisor)} teams without a supervisor` : "Every team supervised"} href="/staff/allocation/" />
+          <Tile
+            Icon={UserCheck}
+            label="Mentors"
+            value={fmt(head.mentors)}
+            detail={
+              head.without_supervisor
+                ? `${fmt(head.without_supervisor)} ${head.without_supervisor === 1 ? "team" : "teams"} without a supervisor${head.without_supervisor_codes?.length ? `: ${head.without_supervisor_codes.join(", ")}` : ""}`
+                : "Every team supervised"
+            }
+            href="/staff/allocation/"
+          />
           <Tile Icon={ClipboardCheck} label="Judges" value={fmt(roles.judge ?? 0)} detail={`${fmt(roles.external_examiner ?? 0)} external examiners`} href="/staff/assessment/" />
           <Tile
             Icon={UserPlus}

@@ -273,43 +273,25 @@ function EventPage({ event, area, back, onChange, reload }: { event: EventDetail
   );
 }
 
-/** A student's attendance and, once released, their marks and the assessors' remarks. */
+/** A student's attendance and, once released, the assessors' remarks. Students never see marks (11 Dec 2026). */
 function StudentResult({ event }: { event: EventDetail }) {
   const result = event.my_result;
   if (!event.my_attendance && !event.max_marks) return null;
   return (
-    <Panel title={event.max_marks ? "Your attendance and marks" : "Your attendance"}>
+    <Panel title={event.max_marks ? "Your attendance and remarks" : "Your attendance"}>
       <p className="text-sm text-ink">
         Attendance:{" "}
         <Pill tone={event.my_attendance === "present" ? "green" : event.my_attendance === "absent" ? "red" : event.my_attendance === "leave" ? "amber" : "slate"}>
           {event.my_attendance === "present" ? "Present" : event.my_attendance === "absent" ? "Absent" : event.my_attendance === "leave" ? "On leave" : "Not marked yet"}
         </Pill>
       </p>
-      {event.max_marks && !result && <p className="mt-3 text-sm text-muted">Your marks show here when your department releases them. You get a notification.</p>}
+      {event.max_marks && !result && <p className="mt-3 text-sm text-muted">Your assessors&apos; remarks show here when your department releases them. You get a notification.</p>}
       {result && (
         <div className="mt-4">
-          {result.state === "complete" && (
-            <p className="font-display text-3xl font-bold text-navy-900">
-              {Number(result.total)} <span className="text-base font-semibold text-muted">/ {Number(result.max_marks)}</span>
-            </p>
-          )}
-          {result.state === "absent" && <Notice tone="warning">You were marked absent, so this event gives you no marks. Speak to your coordinator if this is wrong.</Notice>}
-          {result.state === "leave" && <Notice tone="warning">You were marked on leave, so this event gives you no marks. Speak to your coordinator if this is wrong.</Notice>}
-          {result.state === "not_marked" && <Notice>Your marks are not all in yet. They show here as soon as every assessor has marked you.</Notice>}
-          {result.state !== "absent" && result.state !== "leave" && (
-            <ul className="mt-4 space-y-1 text-sm">
-              {result.criteria.map((criterion) => (
-                <li key={criterion.title} className="flex justify-between gap-3">
-                  <span className="text-ink">{criterion.title}</span>
-                  <span className="font-semibold text-navy-900">
-                    {criterion.score !== null ? Number(criterion.score) : "–"} / {Number(criterion.max_marks)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {result.remarks.length > 0 && (
-            <div className="mt-4 space-y-2">
+          {result.state === "absent" && <Notice tone="warning">You were marked absent. Speak to your guide or coordinator if this is wrong.</Notice>}
+          {result.state === "leave" && <Notice tone="warning">You were marked on leave. Speak to your guide or coordinator if this is wrong.</Notice>}
+          {result.remarks.length > 0 ? (
+            <div className="space-y-2">
               {result.remarks.map((remark) => (
                 <blockquote key={remark.by} className="rounded-2xl bg-surface p-3 text-sm ring-1 ring-line">
                   <p className="text-ink">{remark.text}</p>
@@ -317,8 +299,10 @@ function StudentResult({ event }: { event: EventDetail }) {
                 </blockquote>
               ))}
             </div>
+          ) : (
+            result.state !== "absent" && result.state !== "leave" && <p className="text-sm text-muted">No remarks were written for you.</p>
           )}
-          <p className="mt-3 text-xs text-muted">Released {formatDateTime(result.released_at)}. Each mark is the average of the assessors&apos; marks.</p>
+          <p className="mt-3 text-xs text-muted">Released {formatDateTime(result.released_at)}.</p>
         </div>
       )}
     </Panel>

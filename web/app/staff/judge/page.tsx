@@ -111,7 +111,10 @@ function Judge() {
                           {team.starts_at && <span className="block text-xs text-muted">{formatDateTime(team.starts_at)}</span>}
                         </span>
                       </span>
-                      {team.conflict ? <Pill tone="orange">You mentor this team</Pill> : team.submitted ? <Pill tone="green">Submitted</Pill> : <Pill>To mark</Pill>}
+                      <span className="flex shrink-0 flex-col items-end gap-1">
+                        {team.submitted ? <Pill tone="green">Submitted</Pill> : <Pill>To mark</Pill>}
+                        {team.guides && <Pill tone="sky">You guide it too</Pill>}
+                      </span>
                     </Link>
                   </li>
                 ))}

@@ -21,6 +21,16 @@ import { useQuery } from "@/lib/use-query";
 
 const STATE_TONE = { draft: "slate", open: "green", closed: "navy", published: "sky" } as const;
 
+/** Keeps the choice in the address (?run=&phase=&view=), so Back from a team returns to the same review and tab. */
+function remember(values: Record<string, string>) {
+  const url = new URL(window.location.href);
+  for (const [name, value] of Object.entries(values)) {
+    if (value) url.searchParams.set(name, value);
+    else url.searchParams.delete(name);
+  }
+  window.history.replaceState(null, "", url);
+}
+
 /** Running an assessment (Phase 4 steps 1-3 and 7): rubric, state, panels and slots, marking progress, publishing. */
 export default function AssessmentPage() {
   return (
@@ -49,6 +59,7 @@ function Assessment() {
             onChange={(event) => {
               setRunId(event.target.value);
               setPhaseId("");
+              remember({ run: event.target.value, phase: "", view: "" });
             }}
           >
             <option value="">Choose</option>
@@ -60,7 +71,15 @@ function Assessment() {
           </Select>
         </Field>
         <Field id="as-phase" label="Phase">
-          <Select id="as-phase" value={phaseId} disabled={!phases.data} onChange={(event) => setPhaseId(event.target.value)}>
+          <Select
+            id="as-phase"
+            value={phaseId}
+            disabled={!phases.data}
+            onChange={(event) => {
+              setPhaseId(event.target.value);
+              remember({ phase: event.target.value, view: "" });
+            }}
+          >
             <option value="">{phases.data?.length === 0 ? "No phases yet (add them under Phases and submissions)" : "Choose"}</option>
             {phases.data?.map((phase) => (
               <option key={phase.id} value={phase.id}>
@@ -145,7 +164,10 @@ function PhaseView({ phaseId, runId }: { phaseId: string; runId: string }) {
               <button
                 type="button"
                 aria-current={tab === item.key ? "page" : undefined}
-                onClick={() => setTab(item.key)}
+                onClick={() => {
+                  setTab(item.key);
+                  remember({ view: item.key === "marking" ? "marking" : "" });
+                }}
                 className={`-mb-px inline-flex min-h-11 items-end gap-2 border-b-2 px-3 pb-3 text-sm font-semibold transition-colors ${tab === item.key ? "border-brand-500 text-ink" : "border-transparent text-muted hover:text-ink"}`}
               >
                 {item.label} <span className="hidden font-normal text-muted sm:inline">· {item.detail}</span>
@@ -777,7 +799,11 @@ function Progress({ phaseId, state, canCorrect, panels }: { phaseId: string; sta
     >
       <Downloads phaseId={phaseId} panels={panels} />
     </Panel>
-    <Panel title="Marking progress" id="progress" description="Each team: how many students have every mark in, who has submitted and who the team still waits for.">
+    <Panel
+      title="Marking progress"
+      id="progress"
+      description="Each team: how many of the students who presented have every mark in, who has submitted and who the team still waits for. Students absent or on leave are counted apart: their guide gives their marks."
+    >
       {progress.data.teams.length === 0 ? (
         <p className="text-sm text-muted">No teams in this run.</p>
       ) : (
@@ -786,6 +812,7 @@ function Progress({ phaseId, state, canCorrect, panels }: { phaseId: string; sta
             <tr>
               <th scope="col" className={thClass}>Group</th>
               <th scope="col" className={thClass}>Students complete</th>
+              <th scope="col" className={thClass}>Absent</th>
               <th scope="col" className={thClass}>Submitted by</th>
               <th scope="col" className={thClass}>Waiting for</th>
               <th scope="col" className={thClass}>State</th>
@@ -803,12 +830,26 @@ function Progress({ phaseId, state, canCorrect, panels }: { phaseId: string; sta
                 <td className={`${tdClass} tabular`}>
                   {team.complete_students} of {team.students}
                 </td>
+                <td className={`${tdClass} text-sm`}>
+                  {team.absent ? (
+                    <>
+                      <span className="font-semibold text-ink">{team.absent}</span>
+                      <span className={`block text-xs ${team.absent_marked === team.absent ? "text-emerald-800" : "text-orange-700"}`}>
+                        {team.absent_marked === team.absent ? "Marked by guide" : `Guide marked ${team.absent_marked ?? 0} of ${team.absent}`}
+                        {team.guide?.length ? ` (${team.guide.join(", ")})` : ""}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-muted">None</span>
+                  )}
+                </td>
                 <td className={`${tdClass} text-sm`}>{team.submitted_by.join(", ") || <span className="text-muted">No one yet</span>}</td>
                 <td className={`${tdClass} text-sm`}>
                   {team.waiting_for?.length ? <span className="font-semibold text-orange-700">{team.waiting_for.join(", ")}</span> : <span className="text-muted">No one</span>}
                 </td>
                 <td className={tdClass}>
                   <Pill tone={tone[team.state]}>{words[team.state]}</Pill>
+                  {team.state === "complete" && team.absent ? <span className="mt-1 block text-xs text-muted">{team.absent} absent</span> : null}
                 </td>
                 {canCorrect && (
                   <td className={tdClass}>
@@ -831,7 +872,7 @@ function Progress({ phaseId, state, canCorrect, panels }: { phaseId: string; sta
 function Downloads({ phaseId, panels }: { phaseId: string; panels: string[] }) {
   const [panel, setPanel] = useState("");
   const [judges, setJudges] = useState(true);
-  const [busy, setBusy] = useState<"xlsx" | "pdf" | null>(null);
+  const [busy, setBusy] = useState<"xlsx" | "pdf" | "attendance" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function run(kind: "xlsx" | "pdf") {
@@ -905,7 +946,28 @@ function Downloads({ phaseId, panels }: { phaseId: string; panels: string[] }) {
           <Download aria-hidden="true" className="size-4" />
           Excel
         </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          pending={busy === "attendance"}
+          disabled={busy !== null}
+          onClick={async () => {
+            setBusy("attendance");
+            setError(null);
+            try {
+              await api.phaseAttendanceXlsx(phaseId);
+            } catch (failure) {
+              setError(errorMessage(failure));
+            } finally {
+              setBusy(null);
+            }
+          }}
+        >
+          <Download aria-hidden="true" className="size-4" />
+          Attendance (Excel)
+        </Button>
       </div>
+      <p className="text-xs text-muted">Attendance: every student present, absent, on leave or not marked, with their team and guide.</p>
       {panel && <p className="text-xs text-muted">The Excel file always has every panel; filter it by the Panel column.</p>}
       {error && <p className="text-sm text-critical">{error}</p>}
     </div>

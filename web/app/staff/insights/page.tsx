@@ -94,7 +94,11 @@ function Board({ data, university }: { data: Insights; university: boolean }) {
           <StatTile
             label="Teams without a supervisor"
             value={fmt(head.without_supervisor)}
-            detail={head.without_supervisor ? "Allocate an idea and supervisor to each" : `All supervised · ${fmt(head.mentors)} mentors`}
+            detail={
+              head.without_supervisor
+                ? `${head.without_supervisor_codes?.length ? `${head.without_supervisor_codes.join(", ")}. ` : ""}Allocate an idea and supervisor to each`
+                : `All supervised · ${fmt(head.mentors)} mentors`
+            }
           />
         </li>
         <li>

@@ -251,7 +251,8 @@ function DecidePanel({ request, onDone }: { request: ChangeRequest; onDone: (mes
 }
 
 function AskForm({ team, changes, onCancel, onSent }: { team: TeamDetail; changes: TeamChanges; onCancel: () => void; onSent: () => void }) {
-  const [kind, setKind] = useState<ChangeKind>("title");
+  // 11 Dec 2026: the title is the guide's to change on the team page; students do not ask for it.
+  const [kind, setKind] = useState<ChangeKind>("members");
   const [title, setTitle] = useState("");
   const [code, setCode] = useState("");
   const [remove, setRemove] = useState<string[]>([]);
@@ -298,7 +299,7 @@ function AskForm({ team, changes, onCancel, onSent }: { team: TeamDetail; change
         <Field id="change-kind" label="What should change">
           <Select id="change-kind" value={kind} onChange={(event) => setKind(event.target.value as ChangeKind)}>
             {(Object.keys(CHANGE_KIND) as ChangeKind[])
-              .filter((key) => key !== "project" || team.bank_entry)
+              .filter((key) => key !== "title" && (key !== "project" || team.bank_entry))
               .map((key) => (
                 <option key={key} value={key}>
                   {CHANGE_KIND[key]}
