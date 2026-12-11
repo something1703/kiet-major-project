@@ -9,6 +9,7 @@ import hashlib
 import uuid
 from collections.abc import Iterable
 from datetime import UTC, datetime
+from email.utils import formataddr
 from typing import Any
 
 from sqlalchemy import func, select, update
@@ -36,8 +37,11 @@ def notify(
     staff_link: str | None = None,
     email: bool = True,
     skip: uuid.UUID | None = None,
+    rich: bool = False,
+    reply_to: tuple[str, str] | None = None,
 ) -> int:
-    """Notifies each active person once for this event (key). `skip` is usually the person who made the change."""
+    """Notifies each active person once for this event (key). `skip` is usually the person who made the change.
+    `rich`: the body uses the message marks (emails/rich.py). `reply_to`: (name, email) that replies reach."""
     ids = {person_id for person_id in people if person_id is not None and person_id != skip}
     if not ids:
         return 0
@@ -59,10 +63,19 @@ def notify(
                 body=body,
                 link=f"{settings.public_url.rstrip('/')}{link}" if link else None,
                 recipient_name=person.name,
+                rich=rich,
+                base_url=settings.public_url,
+                reply_to_name=reply_to[0] if reply_to else None,
             )
             job_id = jobs.enqueue_email(
                 db,
-                Email(to=str(person.email), subject=mail.subject, text=mail.text, html=mail.html),
+                Email(
+                    to=str(person.email),
+                    subject=mail.subject,
+                    text=mail.text,
+                    html=mail.html,
+                    reply_to=formataddr(reply_to) if reply_to else None,
+                ),
                 dedupe_key=f"notify:{idempotency_key}"[:200],
             )
         db.execute(

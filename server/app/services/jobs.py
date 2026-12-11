@@ -28,4 +28,6 @@ def enqueue(
 
 def enqueue_email(db: Session, email: Email, *, dedupe_key: str | None = None) -> int | None:
     payload = {"to": email.to, "subject": email.subject, "text": email.text, "html": email.html}
+    if email.reply_to:
+        payload["reply_to"] = email.reply_to
     return enqueue(db, "email.send", payload, dedupe_key=dedupe_key)

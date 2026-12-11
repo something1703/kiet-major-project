@@ -21,6 +21,8 @@ class Email:
     subject: str
     text: str
     html: str | None = None
+    # Replies reach this address (a staff message's sender); otherwise they go to EMAIL_SENDER.
+    reply_to: str | None = None
 
 
 def build(email: Email, settings: Settings) -> EmailMessage:
@@ -28,6 +30,8 @@ def build(email: Email, settings: Settings) -> EmailMessage:
     message["From"] = settings.email_sender
     message["To"] = email.to
     message["Subject"] = email.subject
+    if email.reply_to:
+        message["Reply-To"] = email.reply_to
     message["Message-ID"] = make_msgid(domain=settings.kiet_google_domain)
     message.set_content(email.text)
     if email.html:

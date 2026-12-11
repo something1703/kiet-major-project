@@ -239,6 +239,27 @@ def send_message(data: MessageInput, principal: CurrentPrincipal, db: DB) -> Jso
     return {"id": message.id, "recipients": message.recipients, "to": message.audience_label}
 
 
+class DraftInput(Input):
+    """A message being written: shown as its email, or sent to the writer alone. The subject and message are checked by
+    the service, so a half-written draft gets a plain sentence rather than a field error."""
+
+    audience: AudienceInput | None = None
+    title: str = Field(default="", max_length=120)
+    body: str = Field(default="", max_length=2000)
+    link: str | None = Field(default=None, max_length=200)
+
+
+@router.post("/messages/email-preview")
+def preview_message_email(data: DraftInput, principal: CurrentPrincipal, db: DB) -> Json:
+    audience = _audience(data.audience) if data.audience else None
+    return broadcasts.preview_email(db, principal, audience, data.title, data.body, data.link)
+
+
+@router.post("/messages/test")
+def send_test_message(data: DraftInput, principal: CurrentPrincipal, db: DB) -> Json:
+    return broadcasts.send_test(db, principal, data.title, data.body, data.link)
+
+
 @router.get("/messages")
 def messages(principal: CurrentPrincipal, db: DB) -> list[Json]:
     return broadcasts.history(db, principal)

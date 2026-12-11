@@ -96,7 +96,7 @@ exempt the change from its penalty.
 | Ask for a team, accept or decline an invitation | `team_request.create` | | | | | | | | | own (leader asks; invited members answer) |
 | Approve / reject a team request | `team_request.decide` | ✔ | | S | S | | | | | |
 | Edit a student's details: name, roll number, phone; sign-in email by a super admin only (added 11 Dec 2026) | `people.edit` | ✔ (reason) | | | | | own teams' students (reason) | | | |
-| Send a message to a group of students | `messages.send` | ✔ | S | S | S | S | | | | |
+| Send a message to a group of students (guides: the teams they guide, added 11 Dec 2026) | `messages.send` | ✔ | S | S | S | S | own teams (guide) | | | |
 | View-as another person | `view_as` | ✔ (read-only) | | | | | | | | |
 | Developer console | `devconsole` | developers only (config list + Cloudflare Access) |
 

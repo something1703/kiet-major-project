@@ -8,6 +8,8 @@ part with the same words.
 from dataclasses import dataclass
 from html import escape
 
+from . import rich as rich_text
+
 NAVY = "#00304c"
 ORANGE = "#bf4a0e"
 MUTED = "#5b6475"
@@ -88,23 +90,39 @@ def render(
     recipient_name: str | None = None,
     sender_line: str | None = None,
     reason: str = "You get this email because of your role in a KIET project.",
+    rich: bool = False,
+    base_url: str | None = None,
+    reply_to_name: str | None = None,
 ) -> Rendered:
-    """One email in the portal's voice. `link` is a full URL; `sender_line` names who sent a message ("From: ...")."""
+    """One email in the portal's voice. `link` is a full URL; `sender_line` names who sent a message ("From: ...").
+
+    `rich`: the body may use the message marks (emails/rich.py: bold, italic, lists, links; portal paths are made full
+    with `base_url`). `reply_to_name`: replies reach this person (the email carries their Reply-To), so the footer says so
+    instead of "do not reply"."""
     cat = category(kind)
     name = first_name(recipient_name)
     greeting = f"Dear {name}," if name else "Hello,"
-    paragraphs = _paragraphs(body)
+    paragraphs = rich_text.to_text(body, base_url) if rich else _paragraphs(body)
+    replies = (
+        f"Reply to this email to reach {reply_to_name}."
+        if reply_to_name
+        else "Please do not reply to this email; use the portal or contact your project coordinator."
+    )
 
     text_parts = [greeting, title, *paragraphs]
     if sender_line:
         text_parts.append(sender_line)
     if link:
         text_parts.append(f"Open it in KIET Projects: {link}")
-    text_parts.append(f"{reason} Please do not reply to this email; use the portal or contact your project coordinator.")
+    text_parts.append(f"{reason} {replies}")
     text_parts.append("KIET Projects · KIET Group of Institutions, Ghaziabad")
     text = "\n\n".join(text_parts)
 
-    body_html = "".join(f"<p style='margin:0 0 12px;line-height:1.55'>{escape(p)}</p>" for p in paragraphs)
+    body_html = (
+        rich_text.to_html(body, base_url)
+        if rich
+        else "".join(f"<p style='margin:0 0 12px;line-height:1.55'>{escape(p)}</p>" for p in paragraphs)
+    )
     sender_html = f"<p style='margin:0 0 12px;color:{MUTED};font-size:14px'>{escape(sender_line)}</p>" if sender_line else ""
     button = (
         "<table role='presentation' cellpadding='0' cellspacing='0' style='margin:22px 0 6px'><tr>"
@@ -133,7 +151,7 @@ def render(
         f"{body_html}{sender_html}{button}"
         "</td></tr>"
         f"<tr><td style='padding:16px 24px;background:#f8fafc;border-top:1px solid #e3e7ee;color:{MUTED};font-size:12px;line-height:1.5'>"
-        f"{escape(reason)} Please do not reply to this email; use the portal or contact your project coordinator.<br>"
+        f"{escape(reason)} {escape(replies)}<br>"
         "KIET Projects · KIET Group of Institutions, Ghaziabad"
         "</td></tr></table></td></tr></table></body></html>"
     )

@@ -308,6 +308,8 @@ RULES: dict[str, dict[str, Reach]] = {
         "dept_admin": SCOPE,
         "project_coordinator": SCOPE,
         "class_coordinator": SCOPE,
+        # A guide messages the teams they guide (their grant's scope is the team), 11 Dec 2026.
+        "mentor": SCOPE,
     },
     "kpi.view": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE, "class_coordinator": SCOPE},
     "reject.create": {

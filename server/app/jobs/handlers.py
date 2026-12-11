@@ -23,7 +23,11 @@ Handler = Callable[[Session, dict[str, Any]], None]
 
 
 def send_email(db: Session, payload: dict[str, Any]) -> None:
-    emails.send(emails.Email(to=payload["to"], subject=payload["subject"], text=payload["text"], html=payload.get("html")))
+    emails.send(
+        emails.Email(
+            to=payload["to"], subject=payload["subject"], text=payload["text"], html=payload.get("html"), reply_to=payload.get("reply_to")
+        )
+    )
 
 
 def anchor_log(db: Session, payload: dict[str, Any]) -> None:

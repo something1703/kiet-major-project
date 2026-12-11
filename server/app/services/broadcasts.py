@@ -1,8 +1,11 @@
 """Messages from staff to groups of students (docs/plan/07-registration-and-messages.md §5).
 
 The sender picks who: a department, a batch, a section, a programme run's students (all, or only those without a team),
-or chosen teams. The audience is checked against `messages.send` before anything is sent; each recipient gets one
-notification and one email (keyed by the message, so a retry never sends twice). The sender's history is the broadcast
+or chosen teams (a guide: only the teams they guide, 11 Dec 2026). The body may use a few formatting marks
+(emails/rich.py); the sender sees the exact email first (`preview_email`) and can send it to themselves (`send_test`).
+Replies reach the sender: each email carries their address as Reply-To. The audience is checked against
+`messages.send` before anything is sent; each recipient gets one notification and one email (keyed by the message, so a
+retry never sends twice). The sender's history is the broadcast
 table; the log has who sent what to whom.
 """
 
@@ -14,13 +17,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import permissions
+from ..config import get_settings
+from ..emails import Email, templates
 from ..errors import ApiError
 from ..ids import uuid7
 from ..models import Batch, Broadcast, Department, Person, ProgrammeRun, Section, Team, TeamMember
-from ..permissions import Principal, Target
-from . import audit, limits, notifications
+from ..permissions import Grant, Principal, Target
+from . import audit, jobs, limits, notifications
 
 SENDS_PER_HOUR = 20
+TESTS_PER_HOUR = 20
 LIVE_TEAMS = ("forming", "active")
 
 
@@ -34,11 +40,23 @@ def _in_team(programme: str):
 
 def resolve(db: Session, principal: Principal, audience: dict[str, Any]) -> tuple[list[uuid.UUID], str, int | None]:
     """(recipients, a label for the history, the department it concerns). Refuses an audience outside the sender's scope."""
+    recipients, label, department_id, _ = _resolve(db, principal, audience)
+    return recipients, label, department_id
+
+
+def _resolve(db: Session, principal: Principal, audience: dict[str, Any]) -> tuple[list[uuid.UUID], str, int | None, Grant | None]:
+    """resolve() and the grant that allowed it (for the log: a guide sends as a guide)."""
+    grants: list[Grant] = []
+    recipients, label, department_id = _audience(db, principal, audience, grants)
+    return recipients, label, department_id, grants[-1] if grants else None
+
+
+def _audience(db: Session, principal: Principal, audience: dict[str, Any], grants: list[Grant]) -> tuple[list[uuid.UUID], str, int | None]:
     kind = audience.get("kind")
     students = select(Person.id).where(Person.kind == "student", Person.active)
 
     def need(target: Target) -> None:
-        permissions.require(principal, "messages.send", target, entity="broadcast")
+        grants.append(permissions.require(principal, "messages.send", target, entity="broadcast"))
 
     if kind == "department":
         department = db.get(Department, audience.get("department_id"))
@@ -95,14 +113,85 @@ def preview(db: Session, principal: Principal, audience: dict[str, Any]) -> dict
     return {"recipients": len(ids), "label": label}
 
 
-def send(db: Session, principal: Principal, audience: dict[str, Any], title: str, body: str, link: str | None) -> Broadcast:
-    permissions.require_any(principal, "messages.send")
-    title, body = " ".join(title.split()), body.strip()
+def _clean(title: str, body: str, link: str | None) -> tuple[str, str, str | None]:
+    title, body, link = " ".join(title.split()), body.strip(), (link or "").strip() or None
     if len(title) < 5 or not body:
         raise ApiError("Write a subject (at least 5 characters) and the message.", 422)
-    if link and not link.startswith("/"):
+    if link and (not link.startswith("/") or link.startswith("//")):
         raise ApiError("A link points to a page of the portal, such as /team/ or /schedule/.", 422)
-    ids, label, department_id = resolve(db, principal, audience)
+    return title, body, link
+
+
+def _sender(db: Session, principal: Principal) -> tuple[str, str]:
+    """(name, email) of the sender: replies to a message reach them."""
+    person = db.get(Person, principal.person_id)
+    if person is None or not person.email:
+        raise ApiError("Your account has no email address, so a message cannot name you for replies.", 422)
+    return principal.name, str(person.email)
+
+
+def _render(title: str, body: str, link: str | None, sender: tuple[str, str], recipient_name: str | None) -> templates.Rendered:
+    """The email exactly as each recipient gets it (notifications.notify renders it the same way)."""
+    base_url = get_settings().public_url.rstrip("/")
+    return templates.render(
+        kind="message",
+        title=title,
+        body=f"{body}\n\n— {sender[0]}",
+        link=f"{base_url}{link}" if link else None,
+        recipient_name=recipient_name,
+        rich=True,
+        base_url=base_url,
+        reply_to_name=sender[0],
+    )
+
+
+def preview_email(
+    db: Session, principal: Principal, audience: dict[str, Any] | None, title: str, body: str, link: str | None
+) -> dict[str, Any]:
+    """The email as it will be sent, greeting the first recipient (or "Hello," before anyone is chosen). Sends nothing."""
+    permissions.require_any(principal, "messages.send")
+    title, body, link = _clean(title, body, link)
+    name = None
+    recipients = 0
+    if audience:
+        ids, _, _ = resolve(db, principal, audience)
+        recipients = len(ids)
+        if ids:
+            name = db.scalar(select(Person.name).where(Person.id.in_(ids)).order_by(Person.name).limit(1))
+    sender = _sender(db, principal)
+    mail = _render(title, body, link, sender, name)
+    return {
+        "subject": mail.subject,
+        "html": mail.html,
+        "text": mail.text,
+        "reply_to": sender[1],
+        "greeting_name": name,
+        "recipients": recipients,
+    }
+
+
+def send_test(db: Session, principal: Principal, title: str, body: str, link: str | None) -> dict[str, Any]:
+    """The same email to the sender alone, marked as a test. Nothing goes to students or into the history."""
+    permissions.require_any(principal, "messages.send")
+    title, body, link = _clean(title, body, link)
+    limits.hit(
+        f"broadcast-test:{principal.person_id}",
+        TESTS_PER_HOUR,
+        timedelta(hours=1),
+        "You have sent many test emails this hour. Try again later.",
+    )
+    sender = _sender(db, principal)
+    mail = _render(title, body, link, sender, principal.name)
+    jobs.enqueue_email(db, Email(to=sender[1], subject=f"[Test] {mail.subject}", text=mail.text, html=mail.html, reply_to=None))
+    audit.record(db, principal.audit_actor(), "message.test", "broadcast", None, after={"to": sender[1], "title": title})
+    db.commit()
+    return {"to": sender[1]}
+
+
+def send(db: Session, principal: Principal, audience: dict[str, Any], title: str, body: str, link: str | None) -> Broadcast:
+    permissions.require_any(principal, "messages.send")
+    title, body, link = _clean(title, body, link)
+    ids, label, department_id, grant = _resolve(db, principal, audience)
     if not ids:
         raise ApiError("Nobody is in this group, so nothing was sent.", 422, code="no_recipients")
     limits.hit(
@@ -129,11 +218,13 @@ def send(db: Session, principal: Principal, audience: dict[str, Any], title: str
         title=title,
         body=f"{body}\n\n— {principal.name}",
         student_link=link,
+        rich=True,
+        reply_to=_sender(db, principal),
     )
     message.recipients = sent
     audit.record(
         db,
-        principal.audit_actor(permissions.granting(principal, "messages.send", Target(department_id=department_id))),
+        principal.audit_actor(grant),
         "message.send",
         "broadcast",
         message.id,

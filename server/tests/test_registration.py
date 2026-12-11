@@ -6,16 +6,18 @@ from io import BytesIO
 
 import pytest
 from openpyxl import load_workbook
-from sqlalchemy import select
+from sqlalchemy import func, select
 from test_assessment import day  # noqa: F401  (fixture)
 from test_events import told
 
 from app.auth import GoogleIdentity
+from app.emails import rich
 from app.errors import ApiError
 from app.ids import uuid7
 from app.models import AuditLog, Committee, Job, Person, Team, TeamMember
 from app.services import registration
 from conftest import bearer
+from test_teams import form as form_team
 from test_teams import run_for
 
 NOW = datetime.now(UTC)
@@ -310,3 +312,79 @@ def test_results_export_and_panel_clashes(client, day, db):  # noqa: F811
         client.post(f"/api/panels/{panel['id']}/judges", json={"person_id": str(day["judges"][0].id)}, headers=bearer(coordinator))
     clashes = client.get(f"/api/phases/{phase_id}/plan", headers=bearer(coordinator)).json()["clashes"]
     assert any("CS block" in c for c in clashes) and any(day["judges"][0].name in c for c in clashes)
+
+
+def test_message_marks_are_formatting_and_nothing_else():
+    html = rich.to_html(
+        "Meet on **Friday** at *10 am*.\n- Bring the report\n- Bring the slides\n1. First\n2. Second\n"
+        "See [the schedule](/schedule/) or [this](javascript:alert(1)) <script>x</script>",
+        "https://portal.example",
+    )
+    assert "<strong>Friday</strong>" in html and "<em>10 am</em>" in html
+    assert html.count("<li") == 4 and "<ul" in html and "<ol" in html
+    assert "href='https://portal.example/schedule/'" in html
+    # Only web, mail and portal links; typed HTML stays text.
+    assert "href='javascript" not in html and "<script>" not in html and "&lt;script&gt;" in html
+    text = rich.to_text("A **bold** [link](/team/)\n- one\n- two", "https://portal.example")
+    assert text == ["A bold link (https://portal.example/team/)", "• one\n• two"]
+
+
+def test_a_guide_messages_their_teams_sees_the_email_first_and_replies_reach_them(client, make, db):
+    department = make.department()
+    section = make.section(department, year=2023)
+    run = run_for(make, section)
+    coordinator = make.staff("project_coordinator", department)
+    students = [make.person("student", department, section) for _ in range(4)]
+    ours = form_team(client, coordinator, run, students[:2]).json()
+    theirs = form_team(client, coordinator, run, students[2:]).json()
+    guide = make.person("faculty", department)
+    assigned = client.post(
+        f"/api/teams/{ours['id']}/mentors", json={"person_id": str(guide.id), "kind": "supervisor"}, headers=bearer(coordinator)
+    )
+    assert assigned.status_code == 200, assigned.text
+
+    mine = {"kind": "teams", "team_ids": [ours["id"]]}
+    draft = {"title": "Review on Friday", "body": "Meet on **Friday**.\n- Bring the report\n<b>x</b>", "link": "/team/"}
+    # Only the teams they guide: not another team, not the department.
+    assert (
+        client.post(
+            "/api/messages/email-preview", json={**draft, "audience": {"kind": "teams", "team_ids": [theirs["id"]]}}, headers=bearer(guide)
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post("/api/messages/preview", json={"kind": "department", "department_id": department.id}, headers=bearer(guide)).status_code
+        == 403
+    )
+    assert client.post("/api/messages/email-preview", json=draft, headers=bearer(students[0])).status_code == 403
+
+    # The preview is the email itself: formatting, the first recipient's greeting, and replies to the guide.
+    preview = client.post("/api/messages/email-preview", json={**draft, "audience": mine}, headers=bearer(guide))
+    assert preview.status_code == 200, preview.text
+    shown = preview.json()
+    assert shown["recipients"] == 2 and shown["reply_to"] == guide.email
+    assert "<strong>Friday</strong>" in shown["html"] and "<li" in shown["html"] and "&lt;b&gt;x&lt;/b&gt;" in shown["html"]
+    assert f"Reply to this email to reach {guide.name}." in shown["html"] and "do not reply" not in shown["html"]
+    assert shown["greeting_name"] == sorted(s.name for s in students[:2])[0]
+    assert client.post("/api/messages/email-preview", json={**draft, "title": "Hi"}, headers=bearer(guide)).status_code == 422
+
+    # A test goes to the guide alone and is logged, but is not a message in the history.
+    before = db.scalar(select(func.count()).select_from(Job))
+    tested = client.post("/api/messages/test", json=draft, headers=bearer(guide))
+    assert tested.status_code == 200 and tested.json()["to"] == guide.email
+    db.expire_all()
+    test_job = db.scalars(select(Job).order_by(Job.id.desc()).limit(1)).one()
+    assert db.scalar(select(func.count()).select_from(Job)) == before + 1
+    assert test_job.payload["to"] == guide.email and test_job.payload["subject"] == "[Test] Review on Friday"
+    assert db.scalars(select(AuditLog).where(AuditLog.action == "message.test", AuditLog.actor_id == guide.id)).first()
+    assert client.get("/api/messages", headers=bearer(guide)).json() == []
+
+    # Sent: both members get it, each email carries the guide as Reply-To, and the log names the guide's role.
+    sent = client.post("/api/messages", json={**draft, "audience": mine}, headers=bearer(guide))
+    assert sent.status_code == 201 and sent.json()["recipients"] == 2
+    assert told(db, students[0], "message") and not told(db, students[2], "message")
+    mails = [j for j in db.scalars(select(Job).where(Job.kind == "email.send")) if j.payload["subject"] == "Review on Friday"]
+    assert len(mails) == 2 and all(guide.email in j.payload["reply_to"] and "<strong>Friday</strong>" in j.payload["html"] for j in mails)
+    entry = db.scalars(select(AuditLog).where(AuditLog.action == "message.send", AuditLog.actor_id == guide.id)).one()
+    assert entry.actor_role == "mentor"
+    assert [m["title"] for m in client.get("/api/messages", headers=bearer(guide)).json()] == ["Review on Friday"]
