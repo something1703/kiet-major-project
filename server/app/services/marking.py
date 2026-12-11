@@ -597,7 +597,8 @@ def submit_sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id
     if missing:
         raise ApiError("Marks still missing: " + "; ".join(missing[:5]) + ("…" if len(missing) > 5 else "") + ".", 422, code="incomplete")
     team_remarks = {r["component_id"] for r in data["remarks"] if r["student_id"] is None and r["remark"].strip()}
-    lacking = [c["name"] for c in own if c["id"] not in team_remarks]
+    # A team remark is about the students who presented: with the whole team absent, the guide submits without one.
+    lacking = [c["name"] for c in own if c["id"] not in team_remarks] if present else []
     if lacking:
         raise ApiError(f"Write a remark for the team ({', '.join(lacking)}) before submitting.", 422, code="remark_required")
     if team.programme == "mini" and demo_shown is None:
@@ -666,11 +667,24 @@ def all_marks(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: u
         )
     )
     guides = set(db.scalars(select(TeamMentor.person_id).where(TeamMentor.team_id == team.id, TeamMentor.to_at.is_(None))))
+    attendance = {
+        a.person_id: a.status for a in db.scalars(select(Attendance).where(Attendance.phase_id == phase.id, Attendance.team_id == team.id))
+    }
+    supervisors = db.scalars(
+        select(Person.name)
+        .join(TeamMentor, TeamMentor.person_id == Person.id)
+        .where(TeamMentor.team_id == team.id, TeamMentor.kind == "supervisor", TeamMentor.to_at.is_(None))
+        .order_by(Person.name)
+    ).all()
     return {
         "phase": {"id": phase.id, "code": phase.code, "name": phase.name, "state": phase.state},
         "team": {"id": team.id, "code": team.code, "title": team.title},
         "components": rubric,
-        "students": [{"id": s.id, "name": s.name, "roll_no": s.roll_no} for s in _students(db, team)],
+        "students": [
+            {"id": s.id, "name": s.name, "roll_no": s.roll_no, "attendance": attendance.get(s.id, "unmarked")} for s in _students(db, team)
+        ],
+        # The team's guide (current supervisor), who gives the marks of students absent at the review.
+        "guides": list(supervisors),
         # Each assessor's role for this team: a panel judge, its guide, or both (their two parts are shown apart).
         "assessors": [
             {"id": a, "name": names.get(a, ""), "submitted_at": sheets.get(a), "role": _role(a, judges, guides)}

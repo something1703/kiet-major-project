@@ -236,7 +236,8 @@ def test_a_guide_marks_their_absent_students_and_judging_completes_without_them(
     assert row["guide"] == [guide.name]
     # Judges and the guide apart: the guide (not on the panel) is never listed with the judges.
     assert row["submitted_by"] == sorted(j.name for j in day["judges"]) and row["waiting_for"] == []
-    assert row["guide_state"] == "submitted" and row["guide_marks"][0] == row["guide_marks"][1] > 0
+    # The guide's own part is in, but the absent student's marks (theirs to give) are not: still marking.
+    assert row["guide_state"] == "marking" and 0 < row["guide_marks"][0] < row["guide_marks"][1]
     marks = client.get(f"/api/phases/{phase_id}/teams/{team_id}/all-marks", headers=bearer(day["admin"])).json()
     roles = {a["name"]: a["role"] for a in marks["assessors"]}
     assert roles == {**{j.name: "judge" for j in day["judges"]}, guide.name: "guide"}
@@ -251,13 +252,52 @@ def test_a_guide_marks_their_absent_students_and_judging_completes_without_them(
     live = {r["name"]: r for r in client.get(f"/api/phases/{phase_id}/teams/{team_id}/results", headers=bearer(day["coordinator"])).json()}
     absent = live[students[0].name]
     assert absent["absent"] and absent["complete"] and absent["total"] is not None
-    assert team_row(client, day["coordinator"], day)["absent_marked"] == 1
+    row = team_row(client, day["coordinator"], day)
+    assert row["absent_marked"] == 1 and row["guide_state"] == "submitted" and row["guide_marks"][0] == row["guide_marks"][1]
     # Changing one of those marks now is a change to a given mark: it needs a reason.
     changed = client.put("/api/marks", json={**cell, "value": "2"}, headers=bearer(guide))
     assert changed.status_code == 422 and changed.json()["code"] == "reason_required"
     table = client.get(f"/api/phases/{phase_id}/results-table", headers=bearer(day["admin"])).json()
     states = {row[4]: row[table["head"].index("State")] for row in table["rows"]}
     assert states[students[0].name] == "Absent, marked by guide"
+
+
+def test_a_team_absent_as_a_whole_waits_for_its_guide(client, day):
+    """Group 35, 11 Dec 2026: every student absent. The judges have nothing to mark; the team is not complete until the
+    guide has given every part for each student, and the guide submits without a team remark (nobody presented)."""
+    phase_id, team_id = day["phase"]["id"], day["team"]["id"]
+    guide = day["supervisor"]
+    client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"]))
+    sheet_url = f"/api/phases/{phase_id}/teams/{team_id}/sheet"
+    students = client.get(sheet_url, headers=bearer(day["judges"][0])).json()["students"]
+    for student in students:
+        body = {"phase_id": phase_id, "team_id": team_id, "student_id": student["id"], "status": "absent"}
+        assert client.put("/api/attendance", json=body, headers=bearer(day["judges"][0])).status_code == 204
+    for judge in day["judges"]:
+        own = client.get(sheet_url, headers=bearer(judge)).json()
+        remark(client, judge, day, own["components"][0]["id"])
+        assert client.post(f"/api/phases/{phase_id}/teams/{team_id}/submit", json={}, headers=bearer(judge)).status_code == 200
+    row = team_row(client, day["coordinator"], day)
+    assert row["state"] == "missing" and row["waiting_for"] == [] and row["absent"] == len(students) and row["absent_marked"] == 0
+    assert row["guide_state"] == "waiting" and row["guide_marks"][0] == 0 < row["guide_marks"][1]
+    # The marks page says who was absent and who gives their marks, before anyone has marked.
+    view = client.get(f"/api/phases/{phase_id}/teams/{team_id}/all-marks", headers=bearer(day["admin"])).json()
+    assert view["assessors"] == [] and view["guides"] == [guide.name]
+    assert {s["attendance"] for s in view["students"]} == {"absent"}
+
+    # The guide sees the team, marks every part for each student, and submits with no team remark.
+    (listed,) = [t for t in client.get("/api/judge/guide-teams", headers=bearer(guide)).json() if t["team_id"] == team_id]
+    assert listed["absent"] == len(students)
+    sheet = client.get(sheet_url, headers=bearer(guide)).json()
+    for component in sheet["components"]:
+        for k in component["criteria"]:
+            for student in students:
+                cell = {"phase_id": phase_id, "team_id": team_id, "criterion_id": k["id"], "student_id": student["id"], "value": "1"}
+                assert client.put("/api/marks", json=cell, headers=bearer(guide)).status_code == 200
+    row = team_row(client, day["coordinator"], day)
+    assert row["state"] == "complete" and row["absent_marked"] == len(students) and row["guide_state"] == "marking"
+    assert client.post(f"/api/phases/{phase_id}/teams/{team_id}/submit", json={}, headers=bearer(guide)).status_code == 200
+    assert team_row(client, day["coordinator"], day)["guide_state"] == "submitted"
 
 
 def test_the_database_refuses_marks_out_of_range_or_outside_an_open_phase(client, day, db):

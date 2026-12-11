@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 from openpyxl import Workbook
 from openpyxl.styles import Font
-from sqlalchemy import func, select
+from sqlalchemy import func, select, true
 from sqlalchemy.orm import Session
 
 from .. import permissions
@@ -280,7 +280,9 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
         )
         state = "complete" if present and complete == len(present) else "partial" if started else "missing"
         if not present and away:
-            state = "complete"
+            # The whole team was absent: nothing for the judges, so the team waits on its guide's marks alone.
+            marked = sum(1 for r in away if r["complete"])
+            state = "complete" if marked == len(away) else "partial" if started else "missing"
         _, counted = _required(db, phase, team)
         # A judge is waiting until they have submitted and given every panel mark of the students who presented (a judge
         # who also guides the team may have submitted their guide marks only).
@@ -302,8 +304,11 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
         needed = len(panel) * len(present)
         waiting = sorted(names[j] for j in counted if j not in submitted_ids or given.get(j, 0) < needed)
         guide = sorted(names[g] for g in guide_ids)
-        # The guide's own part (the supervisor part), kept apart from the judges (11 Dec 2026).
+        # The guide's marks, kept apart from the judges (11 Dec 2026): their own (supervisor) part for the students who
+        # presented, and every part for the students who were absent or on leave.
         supervisor_part = _supervisor_criteria(db, phase.id)
+        every_part = _criteria(db, phase.id)
+        by_guide = Mark.assessor_id.in_(guide_ids) if guide_ids else true()
         guide_given = (
             db.scalar(
                 select(func.count())
@@ -315,9 +320,21 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
                 )
             )
             or 0
+        ) + (
+            db.scalar(
+                select(func.count())
+                .select_from(Mark)
+                .where(
+                    Mark.team_id == team.id,
+                    Mark.criterion_id.in_(every_part),
+                    Mark.student_id.in_([r["student_id"] for r in away]),
+                    by_guide,
+                )
+            )
+            or 0
         )
-        guide_needed = len(supervisor_part) * len(present)
-        if not supervisor_part:
+        guide_needed = len(supervisor_part) * len(present) + len(every_part) * len(away)
+        if not guide_needed:
             guide_state = "none"
         elif not guide_ids:
             guide_state = "no_guide" if team.programme == "major" else ("submitted" if guide_given >= guide_needed else "waiting")
