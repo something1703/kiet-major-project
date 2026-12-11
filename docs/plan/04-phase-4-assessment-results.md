@@ -143,7 +143,7 @@ API: `GET /api/judge/panels`, `GET /api/judge/teams/{id}?phase=`, `PUT /api/mark
 - Phase states: open and close by the department admin (`phase.open_close`), reopen by a super admin with a reason,
   publish by a super admin typing the phase name. The automatic release freeze while a phase is open is not built yet.
 - Panels: judges get a `judge` role on the panel (that is what lets them mark and photograph its teams); slots are
-  ordered; auto-fill spreads unplaced teams evenly; a judge who mentors a team on their panel is reported as a conflict
+  ordered; auto-fill spreads unplaced teams evenly; a judge who mentors a team on their panel was reported as a conflict (until 11 Dec 2026: now they mark it as judge and guide)
   and gives no panel marks for it (their marks are left out of the required count). Clash checks between rooms, judges
   and times are warnings on the plan ([07 §6](07-registration-and-messages.md)).
 - Marking: `/staff/judge/` and `/staff/score/?phase=&team=` (attendance, per-cell saves with versions, apply to all
@@ -200,7 +200,7 @@ API: `GET /api/judge/panels`, `GET /api/judge/teams/{id}?phase=`, `PUT /api/mark
   judges who have not submitted yet (`waiting_for`). The Excel and PDF downloads have the option **Each judge's
   marks** (`?judges=true` on `results.xlsx` and `results-table`, on by default): for each student, every panel judge's
   name and own total over the panel criteria (blank unless that judge marked every criterion for the student; a judge who
-  mentors the team is named "not counted"), then "Not marked yet by" (with "2 of 4 criteria" when partly marked). Real
+  mentors the team was named "not counted" until 11 Dec 2026, see below), then "Not marked yet by" (with "2 of 4 criteria" when partly marked). Real
   marks only: nothing is averaged in or filled. Test: `tests/test_assessment.py`.
 - **Absent students** (11 Dec 2026), on the Marking and results view for `attendance.notify` (super admin; department
   admin and project coordinator in their department): the students marked absent or on leave, by team, with their
@@ -211,3 +211,27 @@ API: `GET /api/judge/panels`, `GET /api/judge/teams/{id}?phase=`, `PUT /api/mark
   only students marked absent since. Each send is a `broadcast` row (shown in Messages) and an `attendance.notify` log
   entry. Attendance and marks are only read. No migration. Email leaves the server only with `EMAIL_BACKEND=smtp`; the
   panel says when it is off. Service `services/absence_mail.py`; test `tests/test_assessment.py`.
+- **11 Dec 2026 (client requests), replacing earlier rules:**
+  - A judge who also guides a team on their panel is no longer left out. They give their judge marks, which count like
+    every panel judge's, and separately the supervisor part as the guide (`marking.mark_route`). Their judging stays
+    outstanding until their judge marks are in ("Waiting for" names them). The plan's conflict warning is gone. A first
+    mark in a part they had not marked when they submitted needs no reason; changing a given mark still does.
+  - Students absent or on leave are not marked by the judges. Their guide (the team's supervisor; for a Mini team
+    without one, whoever marks its supervisor part) gives every mark for them (`marks.absent`). An absent student's
+    result is complete once the guide has marked every criterion (one mark each); the export says "Absent, marked by
+    guide" or "Absent, awaiting guide's marks". Nothing is filled in.
+  - Marking progress is about the students who presented: a team is Complete when every present student is marked,
+    with the absent ones counted apart ("2 absent", "Guide marked 1 of 2").
+  - Students see their assessors' remarks only, never a mark or a total: `GET /api/me/results` returns the parts and
+    remarks of published reviews, and released event results carry remarks and attendance only. Staff see every mark.
+  - **Attendance (Excel)** on Download results (`GET /api/phases/{id}/attendance.xlsx`, `attendance.view`): every
+    student with present, absent, on leave or not marked, team, guide and who marked it; a second sheet lists only the
+    absent and on leave.
+  - The absence emails ask each guide to give their absent students' marks, linking to the team's marking sheet; the
+    dean gets the same list as a report.
+  - The project title is changed only by the team's guide or a super admin (`teams.title`, with a reason); students
+    no longer ask for a title change. A student's name, roll number and phone are edited by their guide or a super
+    admin (`people.edit`, `PATCH /api/people/{id}`, with a reason); only a super admin changes their sign-in email.
+  - The Assessment page keeps the run, review and tab in the address, so Back from a team returns to the same view.
+  - "Teams without a supervisor" leaves out Mini teams guided by their steering committee and names the teams.
+  Tests: `tests/test_assessment.py`, `tests/test_change_requests.py`, `tests/test_event_marks.py`, the matrix rows.

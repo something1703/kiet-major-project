@@ -89,7 +89,8 @@ their section): one notice to many students, in their notifications and by email
 
 ## 6. Results downloads and clash checks
 
-- Students: **Download PDF** on Results, made in the browser from the published results only. A mark not yet given
+- Students (changed 11 Dec 2026): **Download PDF** of their remarks only; students never see a mark or a total. Before that:
+  **Download PDF** on Results, made in the browser from the published results only. A mark not yet given
   reads "Awaiting"; nothing is estimated.
 - Staff with `marks.view_unpublished`: **Excel** and **PDF** on the assessment page (`results.xlsx`, and
   `results-table` for the PDF, both from `results.results_table`, so they always agree): one row per student with the
