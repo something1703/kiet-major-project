@@ -442,6 +442,9 @@ def test_absent_students_their_guide_and_the_dean_are_emailed_once(client, day, 
     assert len(mails_to(students[0])) == 1 and len(mails_to(students[1])) == 1 and len(mails_to(guide)) == 2
     view = client.get(url, headers=bearer(day["admin"])).json()
     assert all(s["emailed_at"] for s in view["teams"][0]["students"]) and len(view["sent"]) == 2
+    # Both sends sit in the Messages page's sent list, marked as absence emails.
+    listed = client.get("/api/messages", headers=bearer(day["admin"])).json()
+    assert [m["kind"] for m in listed if m["kind"] == "absence"] == ["absence", "absence"]
 
 
 def test_the_team_page_lists_marks_for_every_opened_review(client, day):

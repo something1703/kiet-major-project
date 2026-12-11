@@ -158,6 +158,7 @@ def history(db: Session, principal: Principal) -> list[dict[str, Any]]:
     return [
         {
             "id": b.id,
+            "kind": "absence" if (b.audience or {}).get("kind") == "absence" else "message",
             "to": b.audience_label,
             "title": b.title,
             "body": b.body,

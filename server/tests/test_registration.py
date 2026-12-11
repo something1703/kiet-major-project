@@ -213,7 +213,8 @@ def test_students_ask_for_a_team_and_the_coordinator_approves(client, make, db):
     sent = client.post("/api/messages", json=body, headers=bearer(coordinator))
     assert sent.status_code == 201 and sent.json()["recipients"] == 1
     assert told(db, ben, "message") and not told(db, ana, "message")
-    assert client.get("/api/messages", headers=bearer(coordinator)).json()[0]["title"] == "Register your team"
+    listed = client.get("/api/messages", headers=bearer(coordinator)).json()[0]
+    assert listed["title"] == "Register your team" and listed["kind"] == "message"
 
 
 def test_a_rejected_or_withdrawn_request_frees_its_members(client, make, db):
