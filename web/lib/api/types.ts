@@ -617,6 +617,8 @@ export type GuideTeam = {
   code: string;
   title: string | null;
   submitted: boolean;
+  /** Students absent or on leave at the review: their guide gives their marks. */
+  absent?: number;
 };
 
 export type JudgePanel = {
@@ -669,7 +671,9 @@ export type AllMarks = {
   phase: { id: string; code: string; name: string; state: string };
   team: { id: string; code: string; title: string };
   components: RubricComponent[];
-  students: { id: string; name: string; roll_no: string | null }[];
+  students: { id: string; name: string; roll_no: string | null; attendance?: "present" | "absent" | "leave" | "unmarked" }[];
+  /** The team's guide (current supervisor), who gives the marks of students absent at the review. */
+  guides?: string[];
   /** role: a panel judge of the team, its guide, or both (their parts are shown apart). */
   assessors: { id: string; name: string; submitted_at: string | null; role?: "judge" | "guide" | "judge_and_guide" | "other" }[];
   marks: {
@@ -755,7 +759,7 @@ export type MarkingProgress = {
     guide?: string[];
     /** The guide's own part, apart from the judges: none (no such part), no_guide, waiting, marking or submitted. */
     guide_state?: "none" | "no_guide" | "waiting" | "marking" | "submitted";
-    /** [marks given, marks needed] on the guide's part, for the students who presented. */
+    /** [marks given, marks needed] by the guide: their part for the students who presented, every part for those absent. */
     guide_marks?: [number, number];
   }[];
 };

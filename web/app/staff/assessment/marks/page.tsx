@@ -38,6 +38,51 @@ function FromQuery() {
   return <TeamMarks phaseId={phase} teamId={team} />;
 }
 
+/** Students absent or on leave at the review: the judges do not mark them, their guide gives every mark (11 Dec 2026). */
+function Absentees({ d }: { d: AllMarks }) {
+  const away = d.students.filter((s) => s.attendance === "absent" || s.attendance === "leave");
+  if (away.length === 0) return null;
+  const guide = d.guides?.length ? d.guides.join(", ") : null;
+  const criteria = d.components.flatMap((c) => c.criteria);
+  const done = (student: string) => criteria.every((k) => d.marks.some((m) => m.criterion_id === k.id && m.student_id === student));
+  const missing = away.filter((s) => !done(s.id));
+  const whole = away.length === d.students.length;
+  return (
+    <div className="mb-6">
+    <Notice
+      tone={missing.length ? "warning" : "success"}
+      title={whole ? `The whole team was absent (${away.length} students)` : `${away.length} of ${d.students.length} students absent or on leave`}
+    >
+      <p>
+        {guide ? (
+          <>
+            Their guide, <span className="font-semibold">{guide}</span>, gives every mark for them, from Your marking under &quot;Your teams as
+            guide&quot;.
+          </>
+        ) : (
+          "This team has no guide assigned, so nobody can give their marks yet. Assign a supervisor on the team's page."
+        )}{" "}
+        {missing.length ? `Still to mark: ${missing.map((s) => s.name).join(", ")}.` : "All of them are marked."}
+      </p>
+      {missing.length > 0 && d.phase.state !== "open" && (
+        <p className="mt-2 font-semibold">
+          Marking for this review is {d.phase.state}, so the guide cannot give these marks now. Open marking again on the Assessment page
+          (Reopen) to let them.
+        </p>
+      )}
+      <ul className="mt-2 list-disc pl-5">
+        {away.map((s) => (
+          <li key={s.id}>
+            {s.name}
+            {s.roll_no ? ` (${s.roll_no})` : ""}: {s.attendance === "leave" ? "on leave" : "absent"}, {done(s.id) ? "marked by the guide" : "not marked yet"}
+          </li>
+        ))}
+      </ul>
+    </Notice>
+    </div>
+  );
+}
+
 type Cell = { markId: string; assessorId: string; assessor: string; criterionId: string; criterion: string; max: string; studentId: string; student: string; value: string };
 
 function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
@@ -56,7 +101,17 @@ function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
   const changed = d.marks.filter((m) => m.history.length > 0);
   return (
     <>
-      <Link href="/staff/assessment/" className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-navy-900 hover:underline">
+      <Link
+        href="/staff/assessment/"
+        onClick={(event) => {
+          // Back to the same run, review and tab (kept in the Assessment page's address), not a fresh choice.
+          if (window.history.length > 1) {
+            event.preventDefault();
+            window.history.back();
+          }
+        }}
+        className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-navy-900 hover:underline"
+      >
         <ChevronLeft aria-hidden="true" className="size-4" /> Assessment
       </Link>
       <PageHeader
@@ -70,8 +125,13 @@ function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
           page.
         </Notice>
       )}
+      <Absentees d={d} />
       {d.assessors.length === 0 ? (
-        <Notice tone="info">No judge has marked this team yet.</Notice>
+        <Notice tone="info">
+          {d.students.length > 0 && d.students.every((s) => s.attendance === "absent" || s.attendance === "leave")
+            ? "Nobody has marked this team yet. The whole team was absent, so the judges had nothing to mark: every mark comes from the guide."
+            : "Nobody has marked this team yet."}
+        </Notice>
       ) : (
         <div className="space-y-6">
           {results.data && <SideBySide d={d} results={results.data} />}

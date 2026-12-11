@@ -202,6 +202,15 @@ API: `GET /api/judge/panels`, `GET /api/judge/teams/{id}?phase=`, `PUT /api/mark
   name and own total over the panel criteria (blank unless that judge marked every criterion for the student; a judge who
   mentors the team was named "not counted" until 11 Dec 2026, see below), then "Not marked yet by" (with "2 of 4 criteria" when partly marked). Real
   marks only: nothing is averaged in or filled. Test: `tests/test_assessment.py`.
+- **A team absent as a whole** (11 Dec 2026, Group 35): with every student absent or on leave the judges have nothing
+  to mark, so the team's state follows its guide alone: "Not started" until the guide's first mark, "In progress", then
+  "Complete" once every absent student has every part. The guide's count (`guide_marks`) is their own (supervisor) part
+  for students who presented plus every part for students who were absent, and `guide_state` is "submitted" only when
+  all of those are in and the guide has submitted. A team remark is required only when someone presented, so the guide
+  can submit an all-absent sheet. The team's marks page (`all-marks`, now with each student's `attendance` and the
+  team's `guides`) lists the absent students, who gives their marks and what is still missing, and says to reopen
+  marking when the phase is no longer open (the database refuses marks outside an open phase). The guide's Judging
+  list shows "N absent: you give their marks". Test: `test_a_team_absent_as_a_whole_waits_for_its_guide`.
 - **Absent students** (11 Dec 2026), on the Messages page's "Absent students" tab (`/staff/messages/?tab=absent&run=&phase=`;
   the Marking and results view links there) for `attendance.notify` (super admin; department admin and project
   coordinator in their department), after choosing a run and an opened review: the students marked absent or on leave, by team, with their

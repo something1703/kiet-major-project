@@ -270,7 +270,8 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
             target: `m-${c.id}-${missing[0].id}`,
           });
       }
-      if (!(remarks[component.id] ?? "").trim())
+      // A team remark is about the students who presented: with the whole team absent, none is needed.
+      if (present.length > 0 && !(remarks[component.id] ?? "").trim())
         list.push({
           text: sheet.components.length > 1 ? `Write the remark for the team under ${component.name}.` : "Write the remark for the team.",
           target: `remark-${component.id}`,

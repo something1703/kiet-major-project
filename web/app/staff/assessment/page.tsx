@@ -862,7 +862,12 @@ function Progress({ phaseId, state, canCorrect, panels }: { phaseId: string; sta
                 </td>
                 <td className={tdClass}>
                   <Pill tone={tone[team.state]}>{words[team.state]}</Pill>
-                  {team.state === "complete" && team.absent ? <span className="mt-1 block text-xs text-muted">{team.absent} absent</span> : null}
+                  {team.absent ? (
+                    <span className="mt-1 block text-xs text-muted">
+                      {team.students === 0 ? `Whole team absent (${team.absent})` : `${team.absent} absent`}
+                      {(team.absent_marked ?? 0) < team.absent ? ", waiting for the guide" : ""}
+                    </span>
+                  ) : null}
                 </td>
                 {canCorrect && (
                   <td className={tdClass}>

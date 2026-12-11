@@ -69,7 +69,10 @@ function Judge() {
                         <span className="block text-xs text-muted">{team.phase}</span>
                       </span>
                     </span>
-                    {team.submitted ? <Pill tone="green">Submitted</Pill> : <Pill>To mark</Pill>}
+                    <span className="flex shrink-0 flex-col items-end gap-1">
+                      {team.submitted ? <Pill tone="green">Submitted</Pill> : <Pill>To mark</Pill>}
+                      {team.absent ? <Pill tone="red">{team.absent === 1 ? "1 absent: you give their marks" : `${team.absent} absent: you give their marks`}</Pill> : null}
+                    </span>
                   </Link>
                 </li>
               ))}
