@@ -1084,6 +1084,20 @@ export type MyTeamRequests = {
     team_code: string | null;
   }[];
 };
+/** A message being written: shown as its email (`/messages/email-preview`) or sent to the writer (`/messages/test`). */
+export type MessageDraft = { audience?: MessageAudience | null; title: string; body: string; link: string | null };
+
+export type MessageEmailPreview = {
+  subject: string;
+  html: string;
+  text: string;
+  /** Replies to the message reach this address: the sender's. */
+  reply_to: string;
+  /** Whose name the greeting uses: the first recipient, or none before anyone is chosen. */
+  greeting_name: string | null;
+  recipients: number;
+};
+
 export type MessageAudience =
   | { kind: "department"; department_id: number }
   | { kind: "batch"; batch_id: string }

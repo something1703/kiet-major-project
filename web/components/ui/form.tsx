@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import type { ComponentProps, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 import { ChevronDown } from "lucide-react";
 
 // After InnoTech26's form controls (client/components/ui/form.tsx). Every field has a visible label (ui-ux §8).
@@ -39,6 +39,6 @@ export function Select({ className = "", children, ...props }: SelectHTMLAttribu
   );
 }
 
-export function Textarea({ className = "", ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({ className = "", ...props }: ComponentProps<"textarea">) {
   return <textarea className={`${control} min-h-28 leading-relaxed ${className}`} {...props} />;
 }

@@ -73,7 +73,8 @@ lists.
 ## 5. Messages
 
 `messages.send` (super admin; Dean, department admin, project coordinator in their department; class coordinator for
-their section): one notice to many students, in their notifications and by email.
+their section; a guide for the teams they guide, since 11 Dec 2026): one notice to many students, in their notifications
+and by email.
 
 | Audience | Who |
 |---|---|
@@ -88,6 +89,26 @@ their section): one notice to many students, in their notifications and by email
   `attendance.notify`), emails the students absent at a chosen review, their guides and the dean (see
   [04 As built](04-phase-4-assessment-results.md#as-built)); those sends are kept in the same history, where
   `GET /api/messages` marks them `kind: "absence"` (others `kind: "message"`).
+
+**Writing, preview and replies (as built, 11 Dec 2026; owner's request):**
+- **Formatting.** The message box has a toolbar (Bold, Italic, bulleted list, numbered list, link; Ctrl/⌘+B and +I)
+  that writes a few marks into the text: `**bold**`, `*italic*`, `- ` bullets, `1. ` numbered items and
+  `[words](https://… or /portal/page/)`. The email (`emails/rich.py`) and the bell (`web/lib/rich-text.tsx`) show them
+  as formatting; anything else is shown exactly as typed. The text is escaped before any mark is read, so a message
+  cannot carry its own HTML, and links go only to http(s), mailto or a portal page. Only staff messages use the marks;
+  other notifications are unchanged.
+- **Preview email** shows the email exactly as it is sent (`POST /api/messages/email-preview`, the same template),
+  greeting the first chosen student, in a frame that runs nothing. It sends nothing and is not logged.
+- **Send a test to me** (`POST /api/messages/test`) emails the same message, subject "[Test] …", to the sender alone. It
+  is logged (`message.test`), is not in the Sent history, and is limited to 20 an hour.
+- **Replies reach the sender.** Each message email carries the sender's address as Reply-To, and its footer says
+  "Reply to this email to reach {sender}" instead of "do not reply". The form says where replies will go. Other
+  notifications still say "do not reply".
+- **Guides.** A guide without a coordinator or admin role sees only "Send to the teams you guide": a checklist of their
+  teams with Choose all. Their grant's scope is the team, so a department, batch, section, run or another team is
+  refused (403). The log records them as `mentor`.
+- No migration: the Reply-To travels in the email job's payload. Tests: `tests/test_registration.py`
+  (`test_message_marks_are_formatting_and_nothing_else`, `test_a_guide_messages_their_teams_sees_the_email_first_and_replies_reach_them`).
 
 ## 6. Results downloads and clash checks
 

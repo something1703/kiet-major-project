@@ -10,6 +10,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import type { NotificationItem } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/format";
 import { useQuery } from "@/lib/use-query";
+import { RichText } from "@/lib/rich-text";
 
 const PAGE = 30;
 
@@ -88,7 +89,12 @@ export function NotificationList() {
                       {item.title}
                       {!item.read_at && <span className="sr-only"> (unread)</span>}
                     </span>
-                    {item.body && <span className="mt-0.5 block whitespace-pre-line text-sm text-muted">{item.body}</span>}
+                    {item.body &&
+                      (item.kind === "message" ? (
+                        <RichText text={item.body} links={false} className="mt-0.5 text-sm text-muted" />
+                      ) : (
+                        <span className="mt-0.5 block whitespace-pre-line text-sm text-muted">{item.body}</span>
+                      ))}
                     <span className="mt-1 block text-xs text-muted">{formatDateTime(item.created_at)}</span>
                   </span>
                 </button>

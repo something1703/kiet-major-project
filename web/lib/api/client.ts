@@ -16,6 +16,8 @@ import type {
   Insights,
   Overview,
   MessageAudience,
+  MessageDraft,
+  MessageEmailPreview,
   MyTeamRequests,
   Registration,
   RegistrationInput,
@@ -383,6 +385,8 @@ export const api = {
   sendMessage: (body: { audience: MessageAudience; title: string; body: string; link: string | null }) =>
     request<{ id: string; recipients: number; to: string }>("POST", "/messages", body),
   messages: () => request<SentMessage[]>("GET", "/messages"),
+  previewMessageEmail: (body: MessageDraft) => request<MessageEmailPreview>("POST", "/messages/email-preview", body),
+  sendTestMessage: (body: MessageDraft) => request<{ to: string }>("POST", "/messages/test", body),
   phaseResultsXlsx: (phaseId: string, judges = false) => download(`/phases/${phaseId}/results.xlsx${judges ? "?judges=true" : ""}`, "results.xlsx"),
   phaseAttendanceXlsx: (phaseId: string) => download(`/phases/${phaseId}/attendance.xlsx`, "attendance.xlsx"),
   phaseResultsTable: (phaseId: string, judges = false) =>

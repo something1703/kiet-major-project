@@ -182,10 +182,12 @@ export const STAFF_HELP: HelpTopic[] = [
   {
     id: "messages",
     title: "Messages to students",
-    roles: [...ADMINS, "class_coordinator"],
+    roles: [...ADMINS, "class_coordinator", "mentor"],
     steps: [
-      "Messages: choose who gets it (a run, the students of a run without a team, a section, a batch, the department, or chosen teams found by code, title or a member). The count shows before you send.",
-      "Write a subject and what students should do next. Add a portal link such as /team/ if it helps.",
+      "Messages: choose who gets it (a run, the students of a run without a team, a section, a batch, the department, or chosen teams found by code, title or a member). A guide chooses among the teams they guide. The count shows before you send.",
+      "Write a subject and what students should do next. The toolbar adds bold, italic, bulleted and numbered lists, and links. Add a button to a portal page such as /team/ if it helps.",
+      "Preview email shows the email exactly as students get it. Send a test to me emails it to you alone, so you can check it in your inbox first.",
+      "Replies to the email come to your own address.",
       "Each student gets it under notifications and by email. Sent lists what was sent, by whom and to how many.",
       "Absent students tab (super admin, department admin, project coordinator): choose the run and the review, check who was absent, add a note if you like, and email each absent student, their guides and the dean in one go. A student is emailed once per review.",
     ],
