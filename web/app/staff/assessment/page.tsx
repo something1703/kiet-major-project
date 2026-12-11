@@ -12,7 +12,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Loading, Notice } from "@/components/ui/Notice";
 import { EmptyState, PageHeader, Panel, Pill, TableFrame, tdClass, thClass } from "@/components/ui/Page";
 import { api, errorMessage } from "@/lib/api/client";
-import type { PhasePlan } from "@/lib/api/types";
+import type { MarkingProgress, PhasePlan } from "@/lib/api/types";
 import { formatDateTime, groupName, groupRange } from "@/lib/format";
 import { GroupName } from "@/components/GroupName";
 import { useMe } from "@/lib/auth/AuthProvider";
@@ -802,7 +802,7 @@ function Progress({ phaseId, state, canCorrect, panels }: { phaseId: string; sta
     <Panel
       title="Marking progress"
       id="progress"
-      description="Each team: how many of the students who presented have every mark in, who has submitted and who the team still waits for. Students absent or on leave are counted apart: their guide gives their marks."
+      description="Each team: how many of the students who presented have every mark in, then the judges and the guide apart: who has submitted and who the team still waits for. Students absent or on leave are counted apart: their guide gives their marks."
     >
       {progress.data.teams.length === 0 ? (
         <p className="text-sm text-muted">No teams in this run.</p>
@@ -813,8 +813,8 @@ function Progress({ phaseId, state, canCorrect, panels }: { phaseId: string; sta
               <th scope="col" className={thClass}>Group</th>
               <th scope="col" className={thClass}>Students complete</th>
               <th scope="col" className={thClass}>Absent</th>
-              <th scope="col" className={thClass}>Submitted by</th>
-              <th scope="col" className={thClass}>Waiting for</th>
+              <th scope="col" className={thClass}>Judges</th>
+              <th scope="col" className={thClass}>Guide</th>
               <th scope="col" className={thClass}>State</th>
               {canCorrect && <th scope="col" className={thClass}><span className="sr-only">Marks</span></th>}
             </tr>
@@ -843,9 +843,16 @@ function Progress({ phaseId, state, canCorrect, panels }: { phaseId: string; sta
                     <span className="text-muted">None</span>
                   )}
                 </td>
-                <td className={`${tdClass} text-sm`}>{team.submitted_by.join(", ") || <span className="text-muted">No one yet</span>}</td>
                 <td className={`${tdClass} text-sm`}>
-                  {team.waiting_for?.length ? <span className="font-semibold text-orange-700">{team.waiting_for.join(", ")}</span> : <span className="text-muted">No one</span>}
+                  {team.waiting_for?.length ? (
+                    <span className="block font-semibold text-orange-700">Waiting for {team.waiting_for.join(", ")}</span>
+                  ) : (
+                    <span className="block font-semibold text-emerald-800">All submitted</span>
+                  )}
+                  {team.submitted_by.length > 0 && <span className="block text-xs text-muted">Submitted: {team.submitted_by.join(", ")}</span>}
+                </td>
+                <td className={`${tdClass} text-sm`}>
+                  <GuideCell team={team} />
                 </td>
                 <td className={tdClass}>
                   <Pill tone={tone[team.state]}>{words[team.state]}</Pill>
@@ -864,6 +871,26 @@ function Progress({ phaseId, state, canCorrect, panels }: { phaseId: string; sta
         </TableFrame>
       )}
     </Panel>
+    </>
+  );
+}
+
+/** The guide's own part, kept apart from the judges: who the guide is and whether their marks are in. */
+function GuideCell({ team }: { team: MarkingProgress["teams"][number] }) {
+  const names = team.guide?.join(", ");
+  const [given, needed] = team.guide_marks ?? [0, 0];
+  const state = team.guide_state ?? "none";
+  const line = {
+    none: <span className="text-muted">No guide part</span>,
+    no_guide: <span className="font-semibold text-amber-800">No guide assigned</span>,
+    waiting: <span className="font-semibold text-orange-700">Waiting for marks</span>,
+    marking: <span className="font-semibold text-orange-700">{`Marked ${given} of ${needed}, not submitted`}</span>,
+    submitted: <span className="font-semibold text-emerald-800">Submitted</span>,
+  }[state];
+  return (
+    <>
+      {names && <span className="block text-ink">{names}</span>}
+      <span className="block">{line}</span>
     </>
   );
 }

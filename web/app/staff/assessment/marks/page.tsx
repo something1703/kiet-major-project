@@ -15,6 +15,8 @@ import type { AllMarks, StudentResult } from "@/lib/api/types";
 import { formatDateTime, groupName } from "@/lib/format";
 import { useQuery } from "@/lib/use-query";
 
+const ROLE = { judge: "Judge", guide: "Guide", judge_and_guide: "Judge and guide", other: "Assessor" } as const;
+
 /** Every judge's marks for one team, and a super admin's correction of one of them (with a reason, kept as history). */
 export default function TeamMarksPage() {
   return (
@@ -60,7 +62,7 @@ function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
       <PageHeader
         eyebrow={`${d.phase.name} · ${d.team.code}`}
         title={`${groupName(d.team.code)} marks`}
-        description={`${d.team.title || "No title yet"}. Every judge's marks, as they gave them. A correction needs a reason; the old value, the reason and your name are kept and shown below.`}
+        description={`${d.team.title || "No title yet"}. Every judge's and the guide's marks, as they gave them. A correction needs a reason; the old value, the reason and your name are kept and shown below.`}
       />
       {d.phase.state === "published" && (
         <Notice tone="warning" title="Results are published">
@@ -74,11 +76,17 @@ function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
         <div className="space-y-6">
           {results.data && <SideBySide d={d} results={results.data} />}
           {results.error && <Notice tone="error">{results.error}</Notice>}
-          <h2 className="pt-2 font-display text-lg font-bold text-navy-900">Each judge&apos;s marks (tap a mark to correct it)</h2>
-          {d.assessors.map((assessor) => (
+          <h2 className="pt-2 font-display text-lg font-bold text-navy-900">Each judge&apos;s and guide&apos;s marks (tap a mark to correct it)</h2>
+          {d.assessors.map((assessor) => {
+            // Only the parts this person marked: a guide's table has the guide's part, a judge's the judges' parts.
+            const own = criteria.filter((k) => {
+              const part = d.components.find((c) => c.criteria.some((x) => x.id === k.id));
+              return part?.criteria.some((x) => d.marks.some((m) => m.assessor_id === assessor.id && m.criterion_id === x.id));
+            });
+            return (
             <Panel
               key={assessor.id}
-              title={assessor.name}
+              title={`${assessor.name} · ${ROLE[assessor.role ?? "other"]}`}
               id={`assessor-${assessor.id}`}
               description={assessor.submitted_at ? `Submitted ${formatDateTime(assessor.submitted_at)}` : "Not submitted yet"}
             >
@@ -86,7 +94,7 @@ function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
                 <thead>
                   <tr>
                     <th scope="col" className={thClass}>Student</th>
-                    {criteria.map((k) => (
+                    {own.map((k) => (
                       <th key={k.id} scope="col" className={thClass}>
                         {k.title} <span className="font-normal text-muted">/ {Number(k.max_marks)}</span>
                       </th>
@@ -100,7 +108,7 @@ function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
                         {student.name}
                         <span className="block text-xs font-normal text-muted">{student.roll_no}</span>
                       </th>
-                      {criteria.map((k) => {
+                      {own.map((k) => {
                         const m = mark(assessor.id, k.id, student.id);
                         if (!m) return <td key={k.id} className={`${tdClass} text-muted`}>—</td>;
                         return (
@@ -135,7 +143,8 @@ function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
                 </tbody>
               </TableFrame>
             </Panel>
-          ))}
+            );
+          })}
           {changed.length > 0 && (
             <Panel title="Changes after marking" id="history">
               <ul className="space-y-2 text-sm">
@@ -181,11 +190,15 @@ function SideBySide({ d, results }: { d: AllMarks; results: StudentResult[] }) {
   const value = (assessor: string, criterion: string, student: string) =>
     d.marks.find((m) => m.assessor_id === assessor && m.criterion_id === criterion && m.student_id === student)?.value;
   const show = (v: string | null | undefined) => (v === null || v === undefined ? null : String(Number(v)));
+  // Each part's own markers, from who marked it in this team: the judges for the judges' parts, the guide for the
+  // guide's part (and the guide in every part for a student who was absent). The two are never mixed in one column.
+  const markers = (part: StudentResult["components"][number]) =>
+    d.assessors.filter((a) => d.marks.some((m) => m.assessor_id === a.id && part.criteria.some((k) => k.id === m.criterion_id)));
   return (
     <Panel
       title="Side by side"
       id="side-by-side"
-      description="Each judge's mark and the score that counts: the average of the judges who must mark it (a judge who mentors the team is left out). Totals add up the parts."
+      description="Each part with the marks of the people who give it: the judges' parts with each judge's mark, the guide's part with the guide's. The score is the average of the judges (one mark from the guide). A student absent at the review is marked by their guide."
     >
       <div className="grid gap-4 xl:grid-cols-2">
         {results.map((student) => (
@@ -193,41 +206,23 @@ function SideBySide({ d, results }: { d: AllMarks; results: StudentResult[] }) {
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <p className="font-semibold text-navy-900">
                 {student.name} <span className="text-xs font-normal text-muted">{student.roll_no}</span>
+                {student.absent && <span className="ml-2 text-xs font-semibold text-amber-800">{student.on_leave ? "On leave" : "Absent"} · marked by guide</span>}
               </p>
               <p className="text-sm font-bold tabular text-navy-900">
-                {student.on_leave
-                  ? "On leave"
-                  : student.absent
-                  ? "Absent"
-                  : student.rejected
-                    ? "Rejected"
-                    : student.complete && student.total !== null
-                      ? `${show(student.total)} / ${show(student.max_marks)}`
+                {student.rejected
+                  ? "Rejected"
+                  : student.complete && student.total !== null
+                    ? `${show(student.total)} / ${show(student.max_marks)}`
+                    : student.absent
+                      ? "Awaiting guide's marks"
                       : "Awaiting marks"}
               </p>
             </div>
-            {!student.absent && (
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[420px] text-sm">
-                  <thead>
-                    <tr className="text-left text-xs text-muted">
-                      <th scope="col" className="py-1 pr-2 font-semibold">Criterion</th>
-                      {d.assessors.map((a) => (
-                        <th key={a.id} scope="col" className="px-2 py-1 text-right font-semibold">
-                          {a.name}
-                        </th>
-                      ))}
-                      <th scope="col" className="py-1 pl-2 text-right font-semibold text-navy-900">Score</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {student.components.map((part) => (
-                      <PartRows key={part.id} part={part} studentId={student.student_id} assessors={d.assessors} value={value} show={show} />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            <div className="mt-3 space-y-3">
+              {student.components.map((part) => (
+                <PartTable key={part.id} part={part} studentId={student.student_id} markers={markers(part)} value={value} show={show} />
+              ))}
+            </div>
           </section>
         ))}
       </div>
@@ -235,45 +230,65 @@ function SideBySide({ d, results }: { d: AllMarks; results: StudentResult[] }) {
   );
 }
 
-function PartRows({
+function PartTable({
   part,
   studentId,
-  assessors,
+  markers,
   value,
   show,
 }: {
   part: StudentResult["components"][number];
   studentId: string;
-  assessors: AllMarks["assessors"];
+  markers: AllMarks["assessors"];
   value: (assessor: string, criterion: string, student: string) => string | undefined;
   show: (v: string | null | undefined) => string | null;
 }) {
+  const guidePart = markers.length > 0 && markers.every((a) => a.role === "guide");
   return (
-    <>
-      {part.criteria.map((k) => (
-        <tr key={k.id} className="border-t border-line/70">
-          <th scope="row" className="py-1.5 pr-2 text-left font-normal text-ink">
-            {k.title} <span className="text-xs text-muted">/ {show(k.max_marks)}</span>
-          </th>
-          {assessors.map((a) => (
-            <td key={a.id} className="px-2 py-1.5 text-right tabular text-ink">
-              {show(value(a.id, k.id, studentId)) ?? <span className="text-muted">–</span>}
-            </td>
+    <div className="overflow-x-auto rounded-xl bg-white p-3 ring-1 ring-line">
+      <table className="w-full min-w-[380px] text-sm">
+        <caption className="pb-1 text-left text-xs font-semibold uppercase tracking-wider text-muted">
+          {part.name} · {guidePart ? "guide" : "judges"}
+        </caption>
+        <thead>
+          <tr className="text-left text-xs text-muted">
+            <th scope="col" className="py-1 pr-2 font-semibold">Criterion</th>
+            {markers.map((a) => (
+              <th key={a.id} scope="col" className="px-2 py-1 text-right font-semibold">
+                {a.name}
+                {a.role && a.role !== "judge" && <span className="block font-normal">{ROLE[a.role]}</span>}
+              </th>
+            ))}
+            <th scope="col" className="py-1 pl-2 text-right font-semibold text-navy-900">Score</th>
+          </tr>
+        </thead>
+        <tbody>
+          {part.criteria.map((k) => (
+            <tr key={k.id} className="border-t border-line/70">
+              <th scope="row" className="py-1.5 pr-2 text-left font-normal text-ink">
+                {k.title} <span className="text-xs text-muted">/ {show(k.max_marks)}</span>
+              </th>
+              {markers.map((a) => (
+                <td key={a.id} className="px-2 py-1.5 text-right tabular text-ink">
+                  {show(value(a.id, k.id, studentId)) ?? <span className="text-muted">–</span>}
+                </td>
+              ))}
+              <td className="py-1.5 pl-2 text-right font-semibold tabular text-navy-900">
+                {k.score !== null ? show(k.score) : <span className="text-xs font-normal text-orange-700">{`${k.given} of ${k.required} marked`}</span>}
+              </td>
+            </tr>
           ))}
-          <td className="py-1.5 pl-2 text-right font-semibold tabular text-navy-900">
-            {k.score !== null ? show(k.score) : <span className="text-xs font-normal text-orange-700">{`${k.given} of ${k.required} marked`}</span>}
-          </td>
-        </tr>
-      ))}
-      <tr className="border-t border-line bg-white/60">
-        <th scope="row" colSpan={assessors.length + 1} className="py-1.5 pr-2 text-left font-semibold text-navy-900">
-          {part.name}
-        </th>
-        <td className="py-1.5 pl-2 text-right font-bold tabular text-navy-900">
-          {part.score !== null ? `${show(part.score)} / ${show(part.max_marks)}` : <span className="text-xs font-normal text-orange-700">Awaiting</span>}
-        </td>
-      </tr>
-    </>
+          <tr className="border-t border-line">
+            <th scope="row" colSpan={markers.length + 1} className="py-1.5 pr-2 text-left font-semibold text-navy-900">
+              {part.name}
+            </th>
+            <td className="py-1.5 pl-2 text-right font-bold tabular text-navy-900">
+              {part.score !== null ? `${show(part.score)} / ${show(part.max_marks)}` : <span className="text-xs font-normal text-orange-700">Awaiting</span>}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   );
 }
 

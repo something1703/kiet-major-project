@@ -670,7 +670,8 @@ export type AllMarks = {
   team: { id: string; code: string; title: string };
   components: RubricComponent[];
   students: { id: string; name: string; roll_no: string | null }[];
-  assessors: { id: string; name: string; submitted_at: string | null }[];
+  /** role: a panel judge of the team, its guide, or both (their parts are shown apart). */
+  assessors: { id: string; name: string; submitted_at: string | null; role?: "judge" | "guide" | "judge_and_guide" | "other" }[];
   marks: {
     id: string;
     criterion_id: string;
@@ -752,6 +753,10 @@ export type MarkingProgress = {
     absent?: number;
     absent_marked?: number;
     guide?: string[];
+    /** The guide's own part, apart from the judges: none (no such part), no_guide, waiting, marking or submitted. */
+    guide_state?: "none" | "no_guide" | "waiting" | "marking" | "submitted";
+    /** [marks given, marks needed] on the guide's part, for the students who presented. */
+    guide_marks?: [number, number];
   }[];
 };
 
