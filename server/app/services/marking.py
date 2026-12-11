@@ -657,13 +657,24 @@ def all_marks(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: u
         s.assessor_id: s.submitted_at
         for s in db.scalars(select(AssessorSheet).where(AssessorSheet.phase_id == phase.id, AssessorSheet.team_id == team.id))
     }
+    judges = set(
+        db.scalars(
+            select(PanelJudge.person_id)
+            .join(PanelSlot, PanelSlot.panel_id == PanelJudge.panel_id)
+            .join(Panel, Panel.id == PanelSlot.panel_id)
+            .where(Panel.phase_id == phase.id, PanelSlot.team_id == team.id)
+        )
+    )
+    guides = set(db.scalars(select(TeamMentor.person_id).where(TeamMentor.team_id == team.id, TeamMentor.to_at.is_(None))))
     return {
         "phase": {"id": phase.id, "code": phase.code, "name": phase.name, "state": phase.state},
         "team": {"id": team.id, "code": team.code, "title": team.title},
         "components": rubric,
         "students": [{"id": s.id, "name": s.name, "roll_no": s.roll_no} for s in _students(db, team)],
+        # Each assessor's role for this team: a panel judge, its guide, or both (their two parts are shown apart).
         "assessors": [
-            {"id": a, "name": names.get(a, ""), "submitted_at": sheets.get(a)} for a in sorted({m.assessor_id for m in marks}, key=str)
+            {"id": a, "name": names.get(a, ""), "submitted_at": sheets.get(a), "role": _role(a, judges, guides)}
+            for a in sorted({m.assessor_id for m in marks}, key=lambda a: (_role(a, judges, guides) == "guide", names.get(a, "")))
         ],
         "marks": [
             {
@@ -682,6 +693,14 @@ def all_marks(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: u
             for m in marks
         ],
     }
+
+
+def _role(person_id: uuid.UUID, judges: set[uuid.UUID], guides: set[uuid.UUID]) -> str:
+    if person_id in judges and person_id in guides:
+        return "judge_and_guide"
+    if person_id in judges:
+        return "judge"
+    return "guide" if person_id in guides else "other"
 
 
 def correct_mark(

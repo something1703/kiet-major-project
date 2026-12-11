@@ -182,6 +182,8 @@ def test_a_judge_who_guides_the_team_gives_judge_and_guide_marks_separately(clie
     progress = client.get(f"/api/phases/{phase_id}/progress", headers=bearer(day["coordinator"])).json()
     (row,) = [t for t in progress["teams"] if t["team_id"] == team_id]
     assert row["state"] == "partial" and row["waiting_for"] == [guide.name]
+    # Their guide part is in, apart from the judging still to do.
+    assert row["guide_state"] == "marking"
     (panel,) = [p for p in client.get("/api/judge/panels", headers=bearer(guide)).json() if p["phase_id"] == phase_id]
     (team,) = panel["teams"]
     assert team["guides"] and not team["submitted"]
@@ -191,7 +193,8 @@ def test_a_judge_who_guides_the_team_gives_judge_and_guide_marks_separately(clie
     mark_all(client, guide, day, panel_part, lambda c: Decimal(c["max_marks"]) - 2)
     assert client.post(f"/api/phases/{phase_id}/teams/{team_id}/submit", json={}, headers=bearer(guide)).status_code == 200
     row = team_row(client, day["coordinator"], day)
-    assert row["state"] == "complete" and row["waiting_for"] == []
+    assert row["state"] == "complete" and row["waiting_for"] == [] and row["guide_state"] == "submitted"
+    assert guide.name in row["submitted_by"]
     live = client.get(f"/api/phases/{phase_id}/teams/{team_id}/results", headers=bearer(day["coordinator"])).json()
     presentation = live[0]["components"][0]["criteria"][0]
     assert presentation["required"] == 3 and presentation["given"] == 3
@@ -231,6 +234,12 @@ def test_a_guide_marks_their_absent_students_and_judging_completes_without_them(
     (row,) = [t for t in progress["teams"] if t["team_id"] == team_id]
     assert row["state"] == "complete" and row["students"] == 2 and row["absent"] == 1 and row["absent_marked"] == 0
     assert row["guide"] == [guide.name]
+    # Judges and the guide apart: the guide (not on the panel) is never listed with the judges.
+    assert row["submitted_by"] == sorted(j.name for j in day["judges"]) and row["waiting_for"] == []
+    assert row["guide_state"] == "submitted" and row["guide_marks"][0] == row["guide_marks"][1] > 0
+    marks = client.get(f"/api/phases/{phase_id}/teams/{team_id}/all-marks", headers=bearer(day["admin"])).json()
+    roles = {a["name"]: a["role"] for a in marks["assessors"]}
+    assert roles == {**{j.name: "judge" for j in day["judges"]}, guide.name: "guide"}
     guide_row = next(t for t in client.get("/api/judge/guide-teams", headers=bearer(guide)).json() if t["team_id"] == team_id)
     assert guide_row["absent"] == 1
 

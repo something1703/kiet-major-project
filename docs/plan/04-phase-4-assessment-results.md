@@ -233,5 +233,9 @@ API: `GET /api/judge/panels`, `GET /api/judge/teams/{id}?phase=`, `PUT /api/mark
     no longer ask for a title change. A student's name, roll number and phone are edited by their guide or a super
     admin (`people.edit`, `PATCH /api/people/{id}`, with a reason); only a super admin changes their sign-in email.
   - The Assessment page keeps the run, review and tab in the address, so Back from a team returns to the same view.
+  - Judges and the guide are kept apart everywhere. Marking progress has a **Judges** column (who the team waits for,
+    who submitted; panel judges only) and a **Guide** column (the guide and their part: waiting, marked n of m,
+    submitted, no guide). The team's marks page shows each part in its own table with the people who mark it (judges
+    for the judges' parts, the guide for the guide's part), and labels each person Judge, Guide, or Judge and guide.
   - "Teams without a supervisor" leaves out Mini teams guided by their steering committee and names the teams.
   Tests: `tests/test_assessment.py`, `tests/test_change_requests.py`, `tests/test_event_marks.py`, the matrix rows.

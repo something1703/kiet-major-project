@@ -271,11 +271,11 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
             db.scalar(select(func.count()).select_from(Mark).where(Mark.team_id == team.id, Mark.criterion_id.in_(_criteria(db, phase.id))))
             or 0
         )
-        submitted = list(
+        submitted_ids = set(
             db.scalars(
-                select(Person.name)
-                .join(AssessorSheet, AssessorSheet.assessor_id == Person.id)
-                .where(AssessorSheet.phase_id == phase.id, AssessorSheet.team_id == team.id, AssessorSheet.submitted_at.is_not(None))
+                select(AssessorSheet.assessor_id).where(
+                    AssessorSheet.phase_id == phase.id, AssessorSheet.team_id == team.id, AssessorSheet.submitted_at.is_not(None)
+                )
             )
         )
         state = "complete" if present and complete == len(present) else "partial" if started else "missing"
@@ -297,10 +297,36 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
                 .group_by(Mark.assessor_id)
             ).all()
         )
-        names = dict(db.execute(select(Person.id, Person.name).where(Person.id.in_(counted))).all())
+        guide_ids = _guides(db, team)
+        names = dict(db.execute(select(Person.id, Person.name).where(Person.id.in_(counted | guide_ids | submitted_ids))).all())
         needed = len(panel) * len(present)
-        waiting = sorted(names[j] for j in counted if names[j] not in submitted or given.get(j, 0) < needed)
-        guide = sorted(db.scalars(select(Person.name).where(Person.id.in_(_guides(db, team)))).all())
+        waiting = sorted(names[j] for j in counted if j not in submitted_ids or given.get(j, 0) < needed)
+        guide = sorted(names[g] for g in guide_ids)
+        # The guide's own part (the supervisor part), kept apart from the judges (11 Dec 2026).
+        supervisor_part = _supervisor_criteria(db, phase.id)
+        guide_given = (
+            db.scalar(
+                select(func.count())
+                .select_from(Mark)
+                .where(
+                    Mark.team_id == team.id,
+                    Mark.criterion_id.in_(supervisor_part),
+                    Mark.student_id.in_([r["student_id"] for r in present]),
+                )
+            )
+            or 0
+        )
+        guide_needed = len(supervisor_part) * len(present)
+        if not supervisor_part:
+            guide_state = "none"
+        elif not guide_ids:
+            guide_state = "no_guide" if team.programme == "major" else ("submitted" if guide_given >= guide_needed else "waiting")
+        elif guide_given >= guide_needed and guide_ids & submitted_ids:
+            guide_state = "submitted"
+        elif guide_given:
+            guide_state = "marking"
+        else:
+            guide_state = "waiting"
         rows.append(
             {
                 "team_id": team.id,
@@ -308,8 +334,12 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
                 "students": len(present),
                 "complete_students": complete,
                 "state": state,
-                "submitted_by": submitted,
+                # Judges and the guide apart: a guide who is not on the panel is never listed with the judges.
+                "submitted_by": sorted(names[j] for j in counted & submitted_ids),
                 "waiting_for": waiting,
+                # The guide's part: none (the rubric has no supervisor part), no_guide, waiting, marking or submitted.
+                "guide_state": guide_state,
+                "guide_marks": [min(guide_given, guide_needed), guide_needed],
                 # Absent or on leave: not judged; their guide gives their marks.
                 "absent": len(away),
                 "absent_marked": sum(1 for r in away if r["complete"]),
@@ -500,6 +530,17 @@ def group_number(code: str) -> int | None:
 
 def _cell(value: Any) -> float | None:
     return None if value is None else float(value)
+
+
+def _supervisor_criteria(db: Session, phase_id: uuid.UUID) -> list[uuid.UUID]:
+    """The criteria of the guide's own part (the supervisor part)."""
+    return list(
+        db.scalars(
+            select(Criterion.id)
+            .join(Component, Component.id == Criterion.component_id)
+            .where(Component.phase_id == phase_id, Component.assessor_kind == "supervisor")
+        )
+    )
 
 
 def _panel_criteria(db: Session, phase_id: uuid.UUID) -> list[uuid.UUID]:
