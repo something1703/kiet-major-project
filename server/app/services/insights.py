@@ -135,11 +135,17 @@ def _mentors(db: Session, department_id: int | None) -> dict[str, Any]:
     ).all()
     buckets = Counter(str(n) if n < 6 else "6+" for n in loads)
     supervised = select(TeamMentor.team_id).where(TeamMentor.to_at.is_(None), TeamMentor.kind == "supervisor")
-    unsupervised = db.scalar(select(func.count()).select_from(Team).where(Team.id.in_(live), Team.id.not_in(supervised))) or 0
+    # A Mini team is guided by its steering committee: with a committee it is not "without a supervisor" (11 Dec 2026).
+    by_committee = (Team.programme == "mini") & Team.committee_id.is_not(None)
+    unsupervised = list(
+        db.scalars(select(Team.code).where(Team.id.in_(live), Team.id.not_in(supervised), ~by_committee).order_by(Team.code))
+    )
     return {
         "load": [{"teams": key, "mentors": buckets.get(key, 0)} for key in ("1", "2", "3", "4", "5", "6+")],
         "mentors": len(loads),
-        "without_supervisor": unsupervised,
+        "without_supervisor": len(unsupervised),
+        # Which teams, so the number can be checked (the first ten).
+        "without_supervisor_codes": unsupervised[:10],
     }
 
 
@@ -237,6 +243,7 @@ def dashboard(db: Session, principal: Principal, department_id: int | None, toda
             "in_team": sum(row["in_team"] for row in placement),
             "live_teams": live_teams,
             "without_supervisor": mentors["without_supervisor"],
+            "without_supervisor_codes": mentors["without_supervisor_codes"],
             "mentors": mentors["mentors"],
             "upcoming_events": upcoming,
         },

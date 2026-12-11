@@ -149,6 +149,8 @@ class TeamDetailOut(TeamOut):
     created_at: datetime
     contacts_shown: bool
     can_edit: bool
+    can_edit_title: bool = False
+    can_edit_students: bool = False
     can_allocate: bool
     can_assign_mentor: bool
     can_confirm_interdisciplinary: bool

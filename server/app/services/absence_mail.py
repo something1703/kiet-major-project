@@ -1,7 +1,8 @@
 """Emailing the students marked absent at a review, their guides and the dean (added 11 Dec 2026).
 
-From the review's "Marking and results" view, one button: each absent student gets their own email, each guide one email
-listing their team's absent students, and the department's dean one email listing everyone. Students on leave are
+From the review's "Marking and results" view, one button: each absent student gets their own email, each guide an absence
+report listing their team's absent students and asking for their marks (the guide gives an absent student's marks, not
+the judges), and the department's dean one report listing everyone. Students on leave are
 included only when the sender ticks it. Every email also lands in the person's notifications (services/notifications).
 
 A student is emailed once per review: their notification is keyed by review and student, so pressing the button again
@@ -184,15 +185,13 @@ def send(db: Session, principal: Principal, phase_id: uuid.UUID, include_leave: 
         team = student["team"]
         names = [name for _, name, _ in guides.get(team.id, [])]
         word = "on leave" if student["status"] == "leave" else "absent"
-        ask = (
-            f"If you were there and this is a mistake, tell your guide ({', '.join(names)}) today so it can be corrected."
-            if names
-            else "If you were there and this is a mistake, tell your project coordinator today so it can be corrected."
-        )
+        who = f"your guide ({', '.join(names)})" if names else "your project coordinator"
         told = " and ".join(([("your guides" if len(names) > 1 else "your guide")] if names else []) + (["the dean"] if deans else []))
         body = (
             f'You were marked {word} at {phase.name}{_when(student)}, for team {team.code}, "{team.title}".\n'
-            f"A student marked {word} gets no marks for this review.{f' We have told {told} as well.' if told else ''}\n{ask}{note_lines}"
+            f"The judges do not mark a student who was {word}: {who} gives your marks for this review. Speak to them today."
+            f"{f' We have told {told} as well.' if told else ''}\n"
+            f"If you were there and this is a mistake, tell {who} so the attendance can be corrected.{note_lines}"
         )
         emails += notifications.notify(
             db,
@@ -221,17 +220,23 @@ def send(db: Session, principal: Principal, phase_id: uuid.UUID, include_leave: 
             [guide_id],
             kind="absence",
             key=f"absence:{phase.id}:send:{send_id}",
-            title=f"{count} of your students {'was' if count == 1 else 'were'} absent at {phase.name}",
+            title=f"Absence report, {phase.name}: give the marks of {count} {'student' if count == 1 else 'students'}",
             body="\n".join(
                 [
                     f"These students of the teams you guide were marked absent or on leave at {phase.name}:",
                     *lines,
-                    "Each of them has been emailed too. Please follow up with them; if a student was there, ask the panel"
-                    " or the project coordinator to correct the attendance.",
+                    "The judges do not mark them: as their guide, you give their marks for every part of this review. "
+                    "Open Judging in KIET Projects, choose the team and enter their marks.",
+                    "Each student has been emailed too. If a student was there, ask the panel or the project coordinator to"
+                    " correct the attendance.",
                 ]
             )
             + note_lines,
-            staff_link=f"/staff/team/?id={students[0]['team'].id}" if len(teams) == 1 else "/staff/teams/",
+            staff_link=(
+                f"/staff/score/?phase={phase.id}&team={students[0]['team'].id}"
+                if len({s["team"].id for s in students}) == 1
+                else "/staff/judge/"
+            ),
         )
 
     # The dean, one email listing everyone in this send.
@@ -247,10 +252,11 @@ def send(db: Session, principal: Principal, phase_id: uuid.UUID, include_leave: 
             [person_id for person_id, _ in deans],
             kind="absence",
             key=f"absence:{phase.id}:send:{send_id}:dean",
-            title=f"{count} {'student was' if count == 1 else 'students were'} absent at {phase.name}",
+            title=f"Absence report, {phase.name}: {count} {'student' if count == 1 else 'students'} absent",
             body="\n".join(
                 [
-                    f"These students were marked absent or on leave at {phase.name}. They and their guides have been emailed.",
+                    f"These students were marked absent or on leave at {phase.name}. They have been emailed, and their guides"
+                    " have been asked to give their marks.",
                     *lines,
                 ]
             )

@@ -5,8 +5,12 @@ Read only, and worked out from the attendance table on every request: when a jud
 alert goes at once. Nothing is stored and nothing here changes data, so there is no activity-log entry.
 """
 
+import io
+from datetime import UTC, datetime
 from typing import Any
 
+from openpyxl import Workbook
+from openpyxl.styles import Font
 from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
@@ -15,6 +19,7 @@ from ..errors import ApiError
 from ..models import Attendance, Person, Phase, Team, TeamMember, TeamMentor
 from ..permissions import Principal, Target
 from ..policy.marks import NO_MARKS
+from . import assessment
 
 # A review still being marked or waiting to be published: what a guide is alerted about. Published reviews are history.
 CURRENT = ("open", "closed")
@@ -99,3 +104,69 @@ def my_teams(db: Session, principal: Principal) -> list[dict[str, Any]]:
             }
         )
     return list(groups.values())
+
+
+ATTENDANCE_WORDS = {"present": "Present", "absent": "Absent", "leave": "On leave", "unmarked": "Not marked"}
+
+
+def attendance_xlsx(db: Session, principal: Principal, phase_id: Any) -> tuple[str, bytes]:
+    """Every student of the review's teams with their attendance (11 Dec 2026): present, absent, on leave or not marked,
+    with the team, its guide and who marked it. One sheet for all, one for the absent and on leave."""
+    phase = db.get(Phase, phase_id)
+    if phase is None:
+        raise ApiError("This review was not found.", 404)
+    target, _ = assessment.phase_target(db, phase)
+    permissions.require(principal, "attendance.view", target, entity=str(phase.id))
+    marker = aliased(Person)
+    rows = db.execute(
+        select(Team, Person, Attendance.status, marker.name, Attendance.marked_at)
+        .join(TeamMember, (TeamMember.team_id == Team.id) & TeamMember.left_at.is_(None))
+        .join(Person, Person.id == TeamMember.person_id)
+        .outerjoin(Attendance, (Attendance.phase_id == phase.id) & (Attendance.person_id == Person.id))
+        .outerjoin(marker, marker.id == Attendance.marked_by)
+        .where(Team.programme_run_id == phase.programme_run_id, Team.status.in_(("forming", "active", "completed")))
+        .order_by(Team.code, Person.name)
+    ).all()
+    guides: dict[Any, list[str]] = {}
+    for team_id, name in db.execute(
+        select(TeamMentor.team_id, Person.name)
+        .join(Person, Person.id == TeamMentor.person_id)
+        .where(TeamMentor.to_at.is_(None), TeamMentor.team_id.in_({team.id for team, *_ in rows}))
+        .order_by(TeamMentor.kind.desc(), Person.name)
+    ):
+        guides.setdefault(team_id, []).append(name)
+    head = ["Team", "Title", "Guide", "Roll no", "Student", "Attendance", "Marked by", "Marked at (India time)"]
+    table = [
+        [
+            team.code,
+            team.title,
+            ", ".join(guides.get(team.id, [])) or "No guide",
+            student.roll_no,
+            student.name,
+            ATTENDANCE_WORDS[status or "unmarked"],
+            marked_by,
+            marked_at.astimezone(assessment.IST).strftime("%d %b %Y %H:%M") if marked_at else None,
+        ]
+        for team, student, status, marked_by, marked_at in rows
+    ]
+    counts = {word: sum(1 for row in table if row[5] == word) for word in ATTENDANCE_WORDS.values()}
+    workbook = Workbook()
+    away = [r for r in table if r[5] in ("Absent", "On leave")]
+    for index, (title, body) in enumerate((("Everyone", table), ("Absent and on leave", away))):
+        page = workbook.active if index == 0 else workbook.create_sheet()
+        page.title = title
+        page.append([f"{phase.name} · attendance"])
+        page["A1"].font = Font(bold=True, size=13)
+        page.append([", ".join(f"{n} {word.lower()}" for word, n in counts.items()) + f" · {len(table)} students"])
+        page.append([f"Exported {datetime.now(UTC).astimezone(assessment.IST):%d %b %Y %H:%M} (India time) by {principal.name}"])
+        page.append(head)
+        for cell in page[4]:
+            cell.font = Font(bold=True)
+        for row in body:
+            page.append(row)
+        page.freeze_panes = "A5"
+        for column, width in zip("ABCDEFGH", (16, 40, 28, 16, 28, 12, 24, 20), strict=True):
+            page.column_dimensions[column].width = width
+    out = io.BytesIO()
+    workbook.save(out)
+    return f"attendance-{phase.code}-{str(phase.id)[:8]}.xlsx", out.getvalue()

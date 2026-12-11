@@ -746,19 +746,9 @@ def plan(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str, An
         .where(PanelSlot.panel_id.in_([p.id for p in panels]))
         .order_by(PanelSlot.sort)
     ).all()
-    supervises = set(
-        db.execute(
-            select(TeamMentor.person_id, TeamMentor.team_id).where(
-                TeamMentor.team_id.in_([s[1] for s in slots]), TeamMentor.to_at.is_(None)
-            )
-        ).all()
-    )
-    conflicts = []
-    for panel in panels:
-        for _, judge_id, judge_name, *_ in (j for j in judges if j[0] == panel.id):
-            for _, team_id, code, _, _ in (s for s in slots if s[0] == panel.id):
-                if (judge_id, team_id) in supervises:
-                    conflicts.append(f"{judge_name} mentors {code} on {panel.name}: their panel marks for it are left out.")
+    # A judge who also guides a team on their panel is no longer a conflict (11 Dec 2026): they give their judge marks
+    # and, separately, their guide marks.
+    conflicts: list[str] = []
     return {
         "phase": {"id": phase.id, "code": phase.code, "name": phase.name, "state": phase.state, "marking_note": phase.marking_note},
         "rubric": rubric(db, phase.id),

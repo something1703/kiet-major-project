@@ -505,8 +505,8 @@ def release(db: Session, principal: Principal, event_id: uuid.UUID) -> Event:
         computed.keys(),
         kind="event.marks",
         key=f"event.marks:{event.id}",
-        title=f"Marks released: {event.title}",
-        body="Open the event for your marks and the assessors' remarks.",
+        title=f"Remarks released: {event.title}",
+        body="Open the event for your assessors' remarks.",
         student_link=f"/schedule/?event={event.id}",
         skip=principal.person_id,
     )
@@ -528,7 +528,8 @@ def release(db: Session, principal: Principal, event_id: uuid.UUID) -> Event:
 
 
 def my_result(db: Session, event: Event, student_id: uuid.UUID) -> dict[str, Any] | None:
-    """A student's own marks and remarks, only once released. The assessors' names are not shown, only "Assessor 1"."""
+    """A student's own remarks and whether they were marked, only once released; never a mark (11 Dec 2026: students see
+    remarks only). The assessors' names are not shown, only "Assessor 1"."""
     if event.max_marks is None or event.marks_released_at is None:
         return None
     result = results(db, event).get(student_id)
@@ -542,9 +543,6 @@ def my_result(db: Session, event: Event, student_id: uuid.UUID) -> dict[str, Any
     ).all()
     return {
         "state": result["state"],
-        "total": result["total"],
-        "max_marks": event.max_marks,
-        "criteria": [{"title": s["title"], "max_marks": s["max_marks"], "score": s["score"]} for s in result["criteria"]],
         "remarks": [{"by": order.get(assessor, "Assessor"), "text": text} for assessor, text in remarks if assessor in order],
         "released_at": event.marks_released_at,
     }

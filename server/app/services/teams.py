@@ -382,10 +382,25 @@ def _log(db: Session, grant: Grant, principal: Principal, team: Team, action: st
     )
 
 
-def change(db: Session, principal: Principal, team_id: uuid.UUID, changes: dict[str, Any], reason: str, commit: bool = True) -> Team:
-    """Title, committee, status or the size reason, by an admin or coordinator, with a reason."""
+def change(
+    db: Session,
+    principal: Principal,
+    team_id: uuid.UUID,
+    changes: dict[str, Any],
+    reason: str,
+    commit: bool = True,
+    via_request: bool = False,
+) -> Team:
+    """Committee, status or the size reason, by an admin or coordinator, with a reason. The title only by the team's guide
+    or a super admin (teams.title, 11 Dec 2026), or when an approved change request from before then sets it."""
     team = get_visible(db, principal, team_id, lock=True)
-    grant = require(db, principal, "teams.edit", team)
+    others = set(changes) - {"title"}
+    if "title" in changes and not via_request:
+        grant = require(db, principal, "teams.title", team)
+        if others:
+            require(db, principal, "teams.edit", team)
+    else:
+        grant = require(db, principal, "teams.edit", team)
     run, _ = _run(db, team.programme_run_id)
     if "committee_id" in changes:
         _committee(db, team.department_id, team.programme, changes["committee_id"])
@@ -850,6 +865,10 @@ def detail(db: Session, principal: Principal, team: Team) -> dict[str, Any]:
         "created_at": team.created_at,
         "contacts_shown": contacts,
         "can_edit": staff and granting(db, principal, "teams.edit", team) is not None,
+        # The project title: the team's guide or a super admin only (11 Dec 2026).
+        "can_edit_title": staff and granting(db, principal, "teams.title", team) is not None,
+        # The members' details (name, roll number, phone): the team's guide or a super admin (11 Dec 2026).
+        "can_edit_students": staff and granting(db, principal, "people.edit", team) is not None,
         "can_allocate": staff and granting(db, principal, "teams.allocate", team) is not None,
         "can_assign_mentor": staff and granting(db, principal, "teams.assign_mentor", team) is not None,
         "can_confirm_interdisciplinary": staff and granting(db, principal, "teams.confirm_interdisciplinary", team) is not None,

@@ -5,8 +5,9 @@
 - Marking progress per phase: which teams are complete, partial or not started, per assessor.
 - Publish (super admin): a frozen snapshot per student (published_result), a new version on every republish; students are
   notified. Students only ever read published snapshots, never live marks.
-Required assessors per criterion: panel components need every judge of the team's panel except one who mentors the team
-(conflict); the supervisor component needs one mark.
+Required assessors per criterion: panel components need every judge of the team's panel (a judge who also guides the
+team counts as a judge, and marks its supervisor part separately, 11 Dec 2026); the supervisor component needs one mark.
+A student absent or on leave needs one mark per criterion, from their guide (11 Dec 2026).
 """
 
 import io
@@ -31,11 +32,9 @@ from ..models import (
     Component,
     Criterion,
     Mark,
-    Outcome,
     Panel,
     PanelJudge,
     PanelSlot,
-    Penalty,
     Person,
     Phase,
     PublishedResult,
@@ -63,9 +62,16 @@ def _required(db: Session, phase: Phase, team: Team) -> tuple[int, set[uuid.UUID
             .where(Panel.phase_id == phase.id, PanelSlot.team_id == team.id)
         )
     )
-    mentors = set(db.scalars(select(TeamMentor.person_id).where(TeamMentor.team_id == team.id, TeamMentor.to_at.is_(None))))
-    counted = judges - mentors
-    return max(1, len(counted)), counted
+    return max(1, len(judges)), judges
+
+
+def _guides(db: Session, team: Team) -> set[uuid.UUID]:
+    """Who gives an absent student's marks: the team's supervisor, or (no supervisor, a Mini team) anyone who may."""
+    return set(
+        db.scalars(
+            select(TeamMentor.person_id).where(TeamMentor.team_id == team.id, TeamMentor.kind == "supervisor", TeamMentor.to_at.is_(None))
+        )
+    )
 
 
 def team_results(db: Session, phase: Phase, team: Team) -> list[dict[str, Any]]:
@@ -74,6 +80,7 @@ def team_results(db: Session, phase: Phase, team: Team) -> list[dict[str, Any]]:
     criteria_ids = [k["id"] for c in rubric for k in c["criteria"]]
     marks = list(db.scalars(select(Mark).where(Mark.team_id == team.id, Mark.criterion_id.in_(criteria_ids))))
     panel_required, counted_judges = _required(db, phase, team)
+    guides = _guides(db, team)
     students = list(
         db.scalars(
             select(Person)
@@ -104,7 +111,8 @@ def team_results(db: Session, phase: Phase, team: Team) -> list[dict[str, Any]]:
         parts = []
         for component in rubric:
             kind = component["assessor_kind"]
-            required = 1 if kind == "supervisor" else panel_required
+            away = student.id in absent
+            required = 1 if kind == "supervisor" or away else panel_required
             rows = []
             for criterion in component["criteria"]:
                 given = [
@@ -112,11 +120,16 @@ def team_results(db: Session, phase: Phase, team: Team) -> list[dict[str, Any]]:
                     for m in marks
                     if m.criterion_id == criterion["id"]
                     and m.student_id == student.id
-                    and (kind == "supervisor" or not counted_judges or m.assessor_id in counted_judges)
+                    and (
+                        (not guides or m.assessor_id in guides)
+                        if away
+                        else (kind == "supervisor" or not counted_judges or m.assessor_id in counted_judges)
+                    )
                 ]
                 rows.append((str(criterion["id"]), criterion["title"], criterion["max_marks"], required, [m.value for m in given]))
             parts.append((str(component["id"]), component["name"], rows))
-        result = policy.phase_result(phase.code, parts, phase.aggregation, absent=student.id in absent)
+        # An absent student's result is complete once their guide has given every mark; they are still shown as absent.
+        result = policy.phase_result(phase.code, parts, phase.aggregation)
         out.append(
             {
                 "rejected": rejected,
@@ -250,7 +263,10 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
         .order_by(Team.code)
     ):
         results = team_results(db, phase, team)
-        complete = sum(1 for r in results if r["complete"])
+        # Judging is about the students who presented; those absent or on leave are counted apart and marked by their guide.
+        present = [r for r in results if not r["absent"]]
+        away = [r for r in results if r["absent"]]
+        complete = sum(1 for r in present if r["complete"])
         started = (
             db.scalar(select(func.count()).select_from(Mark).where(Mark.team_id == team.id, Mark.criterion_id.in_(_criteria(db, phase.id))))
             or 0
@@ -262,19 +278,42 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
                 .where(AssessorSheet.phase_id == phase.id, AssessorSheet.team_id == team.id, AssessorSheet.submitted_at.is_not(None))
             )
         )
-        state = "complete" if results and complete == len(results) else "partial" if started else "missing"
+        state = "complete" if present and complete == len(present) else "partial" if started else "missing"
+        if not present and away:
+            state = "complete"
         _, counted = _required(db, phase, team)
-        waiting = sorted(db.scalars(select(Person.name).where(Person.id.in_(counted))).all())
+        # A judge is waiting until they have submitted and given every panel mark of the students who presented (a judge
+        # who also guides the team may have submitted their guide marks only).
+        panel = _panel_criteria(db, phase.id)
+        given = dict(
+            db.execute(
+                select(Mark.assessor_id, func.count())
+                .where(
+                    Mark.team_id == team.id,
+                    Mark.criterion_id.in_(panel),
+                    Mark.student_id.in_([r["student_id"] for r in present]),
+                    Mark.assessor_id.in_(counted),
+                )
+                .group_by(Mark.assessor_id)
+            ).all()
+        )
+        names = dict(db.execute(select(Person.id, Person.name).where(Person.id.in_(counted))).all())
+        needed = len(panel) * len(present)
+        waiting = sorted(names[j] for j in counted if names[j] not in submitted or given.get(j, 0) < needed)
+        guide = sorted(db.scalars(select(Person.name).where(Person.id.in_(_guides(db, team)))).all())
         rows.append(
             {
                 "team_id": team.id,
                 "code": team.code,
-                "students": len(results),
+                "students": len(present),
                 "complete_students": complete,
                 "state": state,
                 "submitted_by": submitted,
-                # Panel judges whose marks count and who have not submitted this team's sheet.
-                "waiting_for": [name for name in waiting if name not in submitted],
+                "waiting_for": waiting,
+                # Absent or on leave: not judged; their guide gives their marks.
+                "absent": len(away),
+                "absent_marked": sum(1 for r in away if r["complete"]),
+                "guide": guide,
             }
         )
     return {"phase": {"id": phase.id, "code": phase.code, "name": phase.name, "state": phase.state}, "teams": rows}
@@ -282,7 +321,7 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
 
 def _judge_marks(db: Session, phase: Phase, team: Team, panel_criteria: list[uuid.UUID]) -> tuple[list[tuple[uuid.UUID, str, bool]], dict]:
     """The team's panel judges as (id, name, counted), counted ones first, and each judge's marks per student on the panel
-    criteria: {(judge, student): [values]}. A judge who mentors the team is listed but not counted."""
+    criteria: {(judge, student): [values]}. Every judge of the panel counts, also one who guides the team."""
     judges = list(
         db.execute(
             select(Person.id, Person.name)
@@ -360,10 +399,9 @@ def results_table(db: Session, principal: Principal, phase_id: uuid.UUID, judges
     for team in teams_in_run:
         for row in team_results(db, phase, team):
             scores = {str(c["id"]): c["score"] for c in row["components"]}
-            if row.get("on_leave"):
-                state = "On leave"
-            elif row["absent"]:
-                state = "Absent"
+            if row["absent"]:
+                away = "On leave" if row.get("on_leave") else "Absent"
+                state = f"{away}, marked by guide" if row["complete"] else f"{away}, awaiting guide's marks"
             else:
                 state = "Rejected" if row["rejected"] else "Complete" if row["complete"] else "Awaiting marks"
             words = {"present": "Present", "absent": "Absent", "leave": "On leave"}
@@ -406,7 +444,7 @@ def _judge_cells(found: tuple[list[tuple[uuid.UUID, str, bool]], dict] | None, r
     for judge_id, name, counted in judges:
         values = given.get((judge_id, row["student_id"]), [])
         cells += [
-            name if counted else f"{name} (mentors the team, not counted)",
+            name,
             _cell(sum(values, Decimal(0))) if len(values) == criteria else None,
         ]
         if counted and not away and len(values) < criteria:
@@ -462,6 +500,17 @@ def group_number(code: str) -> int | None:
 
 def _cell(value: Any) -> float | None:
     return None if value is None else float(value)
+
+
+def _panel_criteria(db: Session, phase_id: uuid.UUID) -> list[uuid.UUID]:
+    """The criteria the panel judges mark (every part but the supervisor's)."""
+    return list(
+        db.scalars(
+            select(Criterion.id)
+            .join(Component, Component.id == Criterion.component_id)
+            .where(Component.phase_id == phase_id, Component.assessor_kind != "supervisor")
+        )
+    )
 
 
 def _criteria(db: Session, phase_id: uuid.UUID) -> list[uuid.UUID]:
@@ -522,7 +571,7 @@ def publish(db: Session, principal: Principal, phase_id: uuid.UUID, confirm_name
         kind="results.published",
         key=f"results.published:{phase.id}:{now.isoformat()}",
         title=f"Your {phase.name} results are {'updated' if republish else 'out'}",
-        body="Each part, with your assessors' remarks, is on your results page.",
+        body="Your assessors' remarks on each part are on your results page.",
         student_link="/results/",
     )
     _, department = assessment.phase_target(db, phase)
@@ -552,8 +601,8 @@ def _jsonable(value: Any) -> Any:
 
 
 def mine(db: Session, principal: Principal) -> dict[str, Any]:
-    """A student's published results: the latest version of each phase that is published now. Reopening a phase hides its
-    results again until the next publish (the admin's lock). Live marks are never read here."""
+    """A student's published results: the latest version of each phase that is published now, as remarks only. Reopening a
+    phase hides them again until the next publish (the admin's lock). Live marks are never read here."""
     if principal.kind != "student":
         raise ApiError("Results pages for staff are per team.", 403, code="forbidden")
     latest = (
@@ -569,61 +618,24 @@ def mine(db: Session, principal: Principal) -> dict[str, Any]:
         .where(PublishedResult.student_id == principal.person_id, Phase.state == "published")
         .order_by(Phase.code)
     ).all()
+    # Students see their assessors' remarks only, never a mark or a total (11 Dec 2026). Staff still see every mark.
     phases = [
         {
             "phase": name,
             "code": code,
-            "total": r.total,
-            "complete": r.complete,
             "version": r.version,
             "published_at": r.published_at,
-            "breakdown": r.breakdown,
+            "absent": bool(r.breakdown.get("absent")),
+            "on_leave": bool(r.breakdown.get("on_leave")),
+            "rejected": r.breakdown.get("rejected"),
+            "parts": [
+                {
+                    "name": c["name"],
+                    "remarks": [{"by": m["by"], "remark": m["remark"], "at": m["at"]} for m in c.get("remarks") or []],
+                }
+                for c in r.breakdown.get("components") or []
+            ],
         }
         for r, name, code in rows
     ]
-    return {"phases": phases, "totals": totals(db, principal.person_id, phases)}
-
-
-def totals(db: Session, student_id: uuid.UUID, phases: list[dict[str, Any]]) -> dict[str, Any]:
-    """Phase I (Semesters 5-7 minus penalties) and Phase II (Semester 8 report and presentation plus the best outcome),
-    from published results only; None while any part is unpublished or awaiting marks."""
-    by_code = {p["code"]: p for p in phases}
-    out: dict[str, Any] = {}
-    if any(code in by_code for code in ("major_s5", "major_s6", "major_s7")):
-        scores = {
-            code: (by_code[code]["total"] if code in by_code and by_code[code]["complete"] else None)
-            for code in ("major_s5", "major_s6", "major_s7")
-        }
-        team_id = db.scalar(
-            select(TeamMember.team_id)
-            .join(Team, Team.id == TeamMember.team_id)
-            .where(TeamMember.person_id == student_id, Team.programme == "major")
-            .order_by(TeamMember.joined_at.desc())
-        )
-        percents = tuple(db.scalars(select(Penalty.percent).where(Penalty.team_id == team_id, Penalty.active))) if team_id else ()
-        one = policy.PhaseOneTotal(scores, percents)
-        out["phase_one"] = {
-            "scores": scores,
-            "penalties": [str(p) for p in percents],
-            "penalty_marks": [str(m) for m in one.penalty_marks],
-            "total": one.total,
-            "max_marks": 250,
-        }
-    if "major_s8" in by_code:
-        s8 = by_code["major_s8"]
-        team_id = db.scalar(
-            select(PublishedResult.team_id).where(PublishedResult.student_id == student_id).order_by(PublishedResult.published_at.desc())
-        )
-        verified = list(
-            db.scalars(select(Outcome.marks).where(Outcome.team_id == team_id, Outcome.state == "verified", Outcome.marks.is_not(None)))
-        )
-        parts = {c["name"]: c["score"] for c in s8["breakdown"]["components"]}
-        report, presentation = parts.get("Project report"), parts.get("Presentation")
-        out["phase_two"] = {
-            "report": report,
-            "presentation": presentation,
-            "outcome": policy.best_outcome(verified),
-            "total": policy.phase_two_total(Decimal(report) if report else None, Decimal(presentation) if presentation else None, verified),
-            "max_marks": 100,
-        }
-    return out
+    return {"phases": phases}

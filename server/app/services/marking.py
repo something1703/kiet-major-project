@@ -3,7 +3,9 @@ team's committee) the supervisor component, each student per criterion. Marks ch
 database refuses otherwise); after "Submit team" every change needs a reason and is kept as a mark_revision. A super admin
 may correct a mark in a closed phase, with a reason, through a session flag the database trigger checks.
 
-Nothing is filled in: an absent student gets no marks and shows as absent; a mark is never assumed zero.
+Nothing is filled in: a mark is never assumed zero. A student absent or on leave at the review gets no marks from the
+judges; their guide gives all of their marks (11 Dec 2026), and until then they show as absent and awaiting marks.
+A judge who also guides the team marks it as a judge and, separately, as its guide (11 Dec 2026).
 """
 
 import uuid
@@ -11,7 +13,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import exists, select, text
+from sqlalchemy import exists, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -68,13 +70,42 @@ def _mentors(db: Session, team: Team, person_id: uuid.UUID) -> bool:
     )
 
 
+def is_guide(db: Session, principal: Principal, phase: Phase, team: Team) -> bool:
+    """The team's guide: its current supervisor; for a team without one (a Mini team with a committee), whoever marks
+    its supervisor part. The guide gives the marks of the team's students absent at a review."""
+    supervisors = set(
+        db.scalars(
+            select(TeamMentor.person_id).where(TeamMentor.team_id == team.id, TeamMentor.kind == "supervisor", TeamMentor.to_at.is_(None))
+        )
+    )
+    if supervisors:
+        return principal.person_id in supervisors
+    grant = permissions.granting(principal, "marks.supervisor", marking_target(db, phase, team))
+    return grant is not None and grant.role != "super_admin"
+
+
+def mark_route(db: Session, principal: Principal, phase: Phase, team: Team, component: Component) -> tuple[Grant | None, bool]:
+    """(the grant to mark this component of this team, or None; True when it covers only students absent at the review).
+    A judge marks the panel part of present students; the supervisor part is the team's supervisor's; the guide marks
+    every part for students who were absent. A judge who guides the team does both, kept apart by part and student."""
+    grant = own_grant(db, principal, phase, team, component)
+    if grant is not None:
+        return grant, False
+    if is_guide(db, principal, phase, team):
+        absent_grant = permissions.granting(principal, "marks.absent", marking_target(db, phase, team))
+        if absent_grant is not None:
+            return absent_grant, True
+    return None, False
+
+
 def may_mark(db: Session, principal: Principal, phase: Phase, team: Team, component: Component) -> Grant | None:
-    """The grant to mark this component of this team, or None. A judge who mentors the team marks no panel component of
-    it (a conflict of interest); the supervisor component is the team's supervisor's."""
+    return mark_route(db, principal, phase, team, component)[0]
+
+
+def own_grant(db: Session, principal: Principal, phase: Phase, team: Team, component: Component) -> Grant | None:
+    """The grant to mark this component for students who were present, or None."""
     grant = permissions.granting(principal, KIND_ACTION[component.assessor_kind], marking_target(db, phase, team))
     if grant is None:
-        return None
-    if grant.role == "judge" and _mentors(db, team, principal.person_id):
         return None
     if component.assessor_kind == "supervisor" and grant.role == "mentor":
         supervises = db.scalar(
@@ -186,14 +217,27 @@ def my_panels(db: Session, principal: Principal) -> list[dict[str, Any]]:
                         "code": team.code,
                         "title": team.title,
                         "starts_at": starts,
-                        "submitted": team.id in submitted,
-                        "conflict": _mentors(db, team, principal.person_id),
+                        # A judge who guides the team and submitted only their guide marks still has the judge part to do.
+                        "submitted": team.id in submitted
+                        and (not _mentors(db, team, principal.person_id) or _has_panel_marks(db, phase, team, principal.person_id)),
+                        # The judge also guides this team: they mark it twice, as a judge and as its guide.
+                        "guides": _mentors(db, team, principal.person_id),
+                        "conflict": False,
                     }
                     for team, starts in slots
                 ],
             }
         )
     return out
+
+
+def _has_panel_marks(db: Session, phase: Phase, team: Team, person_id: uuid.UUID) -> bool:
+    panel = (
+        select(Criterion.id)
+        .join(Component, Component.id == Criterion.component_id)
+        .where(Component.phase_id == phase.id, Component.assessor_kind != "supervisor")
+    )
+    return bool(db.scalar(select(exists().where(Mark.team_id == team.id, Mark.assessor_id == person_id, Mark.criterion_id.in_(panel)))))
 
 
 def my_guide_teams(db: Session, principal: Principal) -> list[dict[str, Any]]:
@@ -208,7 +252,9 @@ def my_guide_teams(db: Session, principal: Principal) -> list[dict[str, Any]]:
             TeamMentor.kind == "supervisor",
             TeamMentor.to_at.is_(None),
             Phase.state == "open",
-            exists().where(Component.phase_id == Phase.id, Component.assessor_kind == "supervisor"),
+            # A supervisor part to mark, or students absent at the review, whose marks the guide gives.
+            exists().where(Component.phase_id == Phase.id, Component.assessor_kind == "supervisor")
+            | exists().where(Attendance.phase_id == Phase.id, Attendance.team_id == Team.id, Attendance.status.in_(NO_MARKS)),
         )
         .order_by(Phase.code, Team.code)
     ).all()
@@ -222,8 +268,17 @@ def my_guide_teams(db: Session, principal: Principal) -> list[dict[str, Any]]:
     }
     out: list[dict[str, Any]] = []
     for team, phase in rows:
-        if permissions.granting(principal, "marks.supervisor", marking_target(db, phase, team)) is None:
+        target = marking_target(db, phase, team)
+        if not any(permissions.granting(principal, action, target) for action in ("marks.supervisor", "marks.absent")):
             continue
+        absent = (
+            db.scalar(
+                select(func.count())
+                .select_from(Attendance)
+                .where(Attendance.phase_id == phase.id, Attendance.team_id == team.id, Attendance.status.in_(NO_MARKS))
+            )
+            or 0
+        )
         out.append(
             {
                 "phase_id": phase.id,
@@ -233,6 +288,8 @@ def my_guide_teams(db: Session, principal: Principal) -> list[dict[str, Any]]:
                 "code": team.code,
                 "title": team.title,
                 "submitted": (phase.id, team.id) in submitted,
+                # Students absent or on leave at the review: their guide gives their marks.
+                "absent": absent,
             }
         )
     return out
@@ -243,14 +300,17 @@ def my_guide_teams(db: Session, principal: Principal) -> list[dict[str, Any]]:
 
 def sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.UUID) -> dict[str, Any]:
     phase, team = load(db, phase_id, team_id)
-    components = [
-        c
+    routes = {
+        c.id: absent_only
         for c in db.scalars(select(Component).where(Component.phase_id == phase.id).order_by(Component.sort))
-        if may_mark(db, principal, phase, team, c)
-    ]
-    if not components:
+        for grant, absent_only in [mark_route(db, principal, phase, team, c)]
+        if grant is not None
+    }
+    if not routes:
         raise ApiError("You don't mark this team in this phase.", 403, code="forbidden")
-    rubric = [c for c in assessment.rubric(db, phase.id) if c["id"] in {x.id for x in components}]
+    guide = is_guide(db, principal, phase, team)
+    # absent_only: the reader marks this part only for students absent at the review (as their guide).
+    rubric = [{**c, "absent_only": routes[c["id"]]} for c in assessment.rubric(db, phase.id) if c["id"] in routes]
     students = _students(db, team)
     criteria = [k["id"] for c in rubric for k in c["criteria"]]
     marks = list(
@@ -261,7 +321,7 @@ def sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.
             select(AssessorRemark).where(
                 AssessorRemark.team_id == team.id,
                 AssessorRemark.assessor_id == principal.person_id,
-                AssessorRemark.component_id.in_([c.id for c in components]),
+                AssessorRemark.component_id.in_(list(routes)),
             )
         )
     )
@@ -282,6 +342,8 @@ def sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.
         "team": {"id": team.id, "code": team.code, "title": team.title, "programme": team.programme},
         "components": rubric,
         "students": [{"id": s.id, "name": s.name, "roll_no": s.roll_no, "attendance": attendance.get(s.id, "unmarked")} for s in students],
+        # The guide gives the marks of students absent at the review; nobody else marks them.
+        "you_guide": guide,
         "marks": [
             {"id": m.id, "criterion_id": m.criterion_id, "student_id": m.student_id, "value": m.value, "version": m.version} for m in marks
         ],
@@ -322,15 +384,22 @@ def put_mark(
     component = db.get(Component, criterion.component_id) if criterion else None
     if component is None or component.phase_id != phase.id:
         raise ApiError("This criterion is not in this phase.", 422)
-    grant = may_mark(db, principal, phase, team, component)
+    grant, absent_only = mark_route(db, principal, phase, team, component)
     if grant is None:
         raise ApiError("You don't mark this part for this team.", 403, code="forbidden")
-    _within_time(db, grant, phase, team, principal.person_id)
     if student_id not in {s.id for s in _students(db, team)}:
         raise ApiError("This student is not in the team.", 422)
     status = db.scalar(select(Attendance.status).where(Attendance.phase_id == phase.id, Attendance.person_id == student_id))
-    if status in NO_MARKS and value is not None:
-        raise ApiError(f"This student is marked {ATTENDANCE_WORDS[status]}. Mark them present first.", 409, code="absent")
+    if status in NO_MARKS:
+        # Absent or on leave: only their guide marks them (any part), and no judge's marking time applies.
+        if value is not None and grant.role != "super_admin" and not is_guide(db, principal, phase, team):
+            raise ApiError(
+                f"This student is marked {ATTENDANCE_WORDS[status]}. Their guide gives their marks for this review.", 409, code="absent"
+            )
+    else:
+        if absent_only:
+            raise ApiError("You give marks here only for students absent at the review. The judges mark the others.", 403, code="forbidden")
+        _within_time(db, grant, phase, team, principal.person_id)
     if value is not None and (value < 0 or value > criterion.max_marks):
         raise ApiError(f"Enter a mark from 0 to {criterion.max_marks}.", 422)
     _override(db, principal, phase, reason)
@@ -339,6 +408,10 @@ def put_mark(
             AssessorSheet.phase_id == phase.id, AssessorSheet.team_id == team.id, AssessorSheet.assessor_id == principal.person_id
         )
     )
+    if submitted and phase.state == "open" and not _covered_by_submission(db, principal, team, criterion, student_id, status, submitted):
+        # Not a change to a submitted mark: the first mark in a part the reader had not marked at all when they submitted
+        # (a judge who also guides the team, whose panel part is theirs since 11 Dec 2026), or for an absent student.
+        submitted = None
     if (submitted or phase.state != "open") and not reason:
         raise ApiError("You submitted this team's sheet. Give a reason for the change.", 422, code="reason_required")
     mark = db.scalar(
@@ -409,6 +482,20 @@ def put_mark(
     return result
 
 
+def _covered_by_submission(
+    db: Session, principal: Principal, team: Team, criterion: Criterion, student_id: uuid.UUID, status: str | None, submitted: datetime
+) -> bool:
+    """Whether this cell was part of what the reader submitted: it holds their mark already, or the student was present
+    and the reader had marked this part of the team before submitting."""
+    own = (Mark.team_id == team.id) & (Mark.assessor_id == principal.person_id)
+    if db.scalar(select(exists().where(own, Mark.criterion_id == criterion.id, Mark.student_id == student_id))):
+        return True
+    if status in NO_MARKS:
+        return False
+    part = select(Criterion.id).where(Criterion.component_id == criterion.component_id)
+    return bool(db.scalar(select(exists().where(own, Mark.criterion_id.in_(part), Mark.created_at <= submitted))))
+
+
 def put_attendance(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.UUID, student_id: uuid.UUID, status: str) -> None:
     phase, team = load(db, phase_id, team_id)
     grant = permissions.require(principal, "attendance.mark", marking_target(db, phase, team), entity=str(team.id))
@@ -451,10 +538,15 @@ def put_remark(
     component = db.get(Component, component_id)
     if component is None or component.phase_id != phase.id:
         raise ApiError("This component is not in this phase.", 422)
-    grant = may_mark(db, principal, phase, team, component)
+    grant, absent_only = mark_route(db, principal, phase, team, component)
     if grant is None:
         raise ApiError("You don't mark this part for this team.", 403, code="forbidden")
-    _within_time(db, grant, phase, team, principal.person_id)
+    if absent_only:
+        status = db.scalar(select(Attendance.status).where(Attendance.phase_id == phase.id, Attendance.person_id == student_id))
+        if student_id is None or status not in NO_MARKS:
+            raise ApiError("As the guide, you write remarks here only for students absent at the review.", 403, code="forbidden")
+    else:
+        _within_time(db, grant, phase, team, principal.person_id)
     row = db.scalar(
         select(AssessorRemark).where(
             AssessorRemark.component_id == component.id,
@@ -499,13 +591,13 @@ def submit_sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id
     phase, team = load(db, phase_id, team_id)
     present = [s for s in data["students"] if s["attendance"] not in NO_MARKS]
     given = {(m["criterion_id"], m["student_id"]) for m in data["marks"]}
-    missing = [
-        f"{s['name']}: {k['title']}" for c in data["components"] for k in c["criteria"] for s in present if (k["id"], s["id"]) not in given
-    ]
+    # The reader's own parts, for students who were present. Absent students' marks (the guide's) are not needed to submit.
+    own = [c for c in data["components"] if not c.get("absent_only")]
+    missing = [f"{s['name']}: {k['title']}" for c in own for k in c["criteria"] for s in present if (k["id"], s["id"]) not in given]
     if missing:
         raise ApiError("Marks still missing: " + "; ".join(missing[:5]) + ("…" if len(missing) > 5 else "") + ".", 422, code="incomplete")
     team_remarks = {r["component_id"] for r in data["remarks"] if r["student_id"] is None and r["remark"].strip()}
-    lacking = [c["name"] for c in data["components"] if c["id"] not in team_remarks]
+    lacking = [c["name"] for c in own if c["id"] not in team_remarks]
     if lacking:
         raise ApiError(f"Write a remark for the team ({', '.join(lacking)}) before submitting.", 422, code="remark_required")
     if team.programme == "mini" and demo_shown is None:
@@ -514,8 +606,7 @@ def submit_sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id
     if row is None:
         row = AssessorSheet(phase_id=phase.id, team_id=team.id, assessor_id=principal.person_id)
         db.add(row)
-    if row.submitted_at is not None:
-        raise ApiError("You submitted this team already.", 409)
+    # Submitting again is fine: a judge who also guides the team submits once more after giving their judge marks.
     row.submitted_at, row.demo_shown = datetime.now(UTC), demo_shown
     db.flush()
     audit.record(

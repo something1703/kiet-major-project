@@ -125,10 +125,10 @@ def test_assessors_take_attendance_and_marks_and_students_see_them_once_released
     assert released.status_code == 200 and released.json()["marks_released_at"]
     assert client.post(f"{url}/release", headers=bearer(coordinator)).status_code == 409
     (note,) = told(db, students[0], "event.marks")
-    assert note.title == "Marks released: Mid-term review"
+    assert note.title == "Remarks released: Mid-term review"
     mine = client.get(url, headers=bearer(students[0])).json()["my_result"]
-    assert mine["total"] == "65.00" and mine["max_marks"] == "80.00"
-    assert [(c["title"], c["score"]) for c in mine["criteria"]] == [("Problem and approach", "42.50"), ("Demo", "22.50")]
+    # Students see remarks only, never a mark (11 Dec 2026).
+    assert mine["state"] == "complete" and not {"total", "max_marks", "criteria"} & set(mine)
     assert mine["remarks"] == [{"by": "Assessor 1", "text": "Clear problem statement."}]
     assert client.get(url, headers=bearer(students[1])).json()["my_result"]["state"] == "not_marked"
     assert client.get(url, headers=bearer(students[3])).json()["my_result"]["state"] == "absent"

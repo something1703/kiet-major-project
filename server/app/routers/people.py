@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from .. import permissions
 from ..auth import CurrentPrincipal
 from ..db import get_db
-from ..schemas.people import PeoplePage, PersonDetailOut, ReasonInput, RoleAssignInput, RoleOut
+from ..schemas.people import PeoplePage, PersonDetailOut, ReasonInput, RoleAssignInput, RoleOut, StudentDetailsInput
 from ..services import people
 
 router = APIRouter(prefix="/api", tags=["people"])
@@ -37,6 +37,14 @@ def list_people(
 def get_person(person_id: uuid.UUID, principal: CurrentPrincipal, db: Annotated[Session, Depends(get_db)]) -> PersonDetailOut:
     """One person; email and phone only for those who may see contacts (each such view is logged once a day)."""
     return people.person_detail(db, principal, person_id)
+
+
+@router.patch("/people/{person_id}")
+def edit_student(
+    person_id: uuid.UUID, data: StudentDetailsInput, principal: CurrentPrincipal, db: Annotated[Session, Depends(get_db)]
+) -> dict:
+    """A student's details, by their guide or a super admin (people.edit), with a reason."""
+    return people.edit_student(db, principal, person_id, data.model_dump(exclude_unset=True, exclude={"reason"}), data.reason)
 
 
 @router.post("/roles", status_code=201)

@@ -102,6 +102,8 @@ RULES: dict[str, dict[str, Reach]] = {
         "mentor": SCOPE,
         "committee_member": SCOPE,
     },
+    # A student's details (name, roll number, phone; email by a super admin): their guide or a super admin (11 Dec 2026).
+    "people.edit": {"super_admin": EVERYWHERE, "mentor": SCOPE},
     "people.import": {"super_admin": EVERYWHERE, "dept_admin": SCOPE},
     "roles.assign": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
     "settings.edit": {"super_admin": EVERYWHERE},
@@ -138,6 +140,8 @@ RULES: dict[str, dict[str, Reach]] = {
         "committee_member": SCOPE,
     },
     "teams.edit": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
+    # The project title: the team's guide (and a super admin) only, with a reason (11 Dec 2026).
+    "teams.title": {"super_admin": EVERYWHERE, "mentor": SCOPE},
     "teams.allocate": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
     "teams.assign_mentor": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
     "teams.confirm_interdisciplinary": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
@@ -228,6 +232,8 @@ RULES: dict[str, dict[str, Reach]] = {
     "attendance.notify": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
     "marks.panel": {"super_admin": EVERYWHERE, "judge": SCOPE, "external_examiner": SCOPE},
     "marks.supervisor": {"super_admin": EVERYWHERE, "mentor": SCOPE, "committee_member": SCOPE},
+    # The guide gives every mark of a student absent at the review (11 Dec 2026); judges do not mark them.
+    "marks.absent": {"super_admin": EVERYWHERE, "mentor": SCOPE, "committee_member": SCOPE},
     "marks.revise_own": {"super_admin": EVERYWHERE, "mentor": SCOPE, "committee_member": SCOPE, "judge": SCOPE, "external_examiner": SCOPE},
     "marks.revise_other": {"super_admin": EVERYWHERE},
     "marks.view_unpublished": {

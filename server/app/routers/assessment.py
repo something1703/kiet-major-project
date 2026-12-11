@@ -248,6 +248,17 @@ def publish(phase_id: uuid.UUID, data: PublishInput, principal: CurrentPrincipal
     return results.publish(db, principal, phase_id, data.confirm, data.reason)
 
 
+@router.get("/phases/{phase_id}/attendance.xlsx")
+def export_attendance(phase_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Response:
+    """Every student of the review with their attendance, as Excel (attendance.view)."""
+    name, content = absences.attendance_xlsx(db, principal, phase_id)
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers=attachment(name),
+    )
+
+
 @router.get("/phases/{phase_id}/absences")
 def phase_absences(phase_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Json:
     """Students marked absent or on leave at the review, their guides, the dean, and who has been emailed (attendance.notify)."""

@@ -44,12 +44,13 @@ exempt the change from its penalty.
 | Review / approve bank entry | `bank.review` | ✔ | S (Mini student topics: Dean step) | S | S | | Dept Project Committee (student-proposed, §6.6) | | | |
 | Override similarity warning | `bank.override_similarity` | ✔ | S (reason) | S (reason) | S (reason) | | | | | |
 | View teams | `teams.view` | ✔ | S | S | S | S (their sections) | S (own teams) | | | own team |
-| Create / edit team | `teams.edit` | ✔ | | S | S | | | | | |
+| Create / edit team (not its title) | `teams.edit` | ✔ | | S | S | | | | | |
+| Change the project title (added 11 Dec 2026: the guide only; students no longer ask for it) | `teams.title` | ✔ (reason) | | | | | own teams (reason) | | | |
 | Rank bank entries (preferences) | `teams.preferences` | | | | | | | | | own team |
 | Allocate bank entry to team | `teams.allocate` | ✔ | | S | S | | | | | |
 | Assign mentor / committee | `teams.assign_mentor` | ✔ | | S | S | | | | | |
 | Confirm interdisciplinary type | `teams.confirm_interdisciplinary` | ✔ | S | S | S | | | | | |
-| Raise change request | `change_request.raise` | | | | | | | | | own team |
+| Raise change request (project, members or mentor; not the title since 11 Dec 2026) | `change_request.raise` | | | | | | | | | own team |
 | Decide change-request step | `change_request.decide` | ✔ | S (competent-authority step) | S (coordinator/HOD step) | S (coordinator/HOD step) | | own team (supervisor step) | | | |
 | Apply approved change | `change_request.apply` | ✔ | | S | S | | | | | |
 | Write / submit proposal | `proposal.write` | | | | | | | | | own (write, submit) |
@@ -70,12 +71,13 @@ exempt the change from its penalty.
 | Email the students marked absent at a review, their guides and the dean (added 11 Dec 2026) | `attendance.notify` | ✔ | | S | S | | | | | |
 | Enter marks: panel component | `marks.panel` | ✔ (reason) | | | | | | panel teams, phase open | assigned teams | |
 | Enter marks: supervisor component | `marks.supervisor` | ✔ (reason) | | | | | own teams, phase open | | | |
+| Enter every mark of a student absent or on leave at the review (their guide; added 11 Dec 2026) | `marks.absent` | ✔ (reason) | | | | | own teams (guide), phase open | | | |
 | Edit own mark after submitting the team's sheet | `marks.revise_own` | ✔ (reason) | | | | | own marks (reason) | own marks (reason) | own marks (reason) | |
 | Edit someone else's mark (any time once marking has started; after publishing, students see it on the next publish) | `marks.revise_other` | ✔ (reason) | | | | | **[C6] default: no** | | | |
 | Reject (phase/proposal/submission) | `reject.create` | ✔ | | S | S | | own teams | panel teams (phase) **[C23]** | | |
 | ~~Geocam snapshot~~ (removed 9 Dec 2026: the department takes no presentation photo) | ~~`geocam.capture`~~ | | | | | | | | | |
 | View marks before publishing | `marks.view_unpublished` | ✔ | R | S | S | | own marks + own teams' panel marks **[C6]** | own marks | own marks | |
-| View published results | `results.view` | ✔ | S | S | S | S | own teams | | | own (each component, remark, time) |
+| View published results | `results.view` | ✔ | S | S | S | S | own teams | | | own (remarks only, never a mark: 11 Dec 2026) |
 | Claim Sem 8 outcome | `outcome.claim` | | | | | | | | | own team |
 | Verify Sem 8 outcome | `outcome.verify` | ✔ | | S | S | | own teams | | assigned | claim own |
 | Activity log | `log.view` | ✔ | S | S | S | | own teams (timeline) | | | own team timeline (filtered) |
@@ -93,6 +95,7 @@ exempt the change from its penalty.
 | Registration tracking and export | `registration.track` | ✔ | S | S | S | S | | | | |
 | Ask for a team, accept or decline an invitation | `team_request.create` | | | | | | | | | own (leader asks; invited members answer) |
 | Approve / reject a team request | `team_request.decide` | ✔ | | S | S | | | | | |
+| Edit a student's details: name, roll number, phone; sign-in email by a super admin only (added 11 Dec 2026) | `people.edit` | ✔ (reason) | | | | | own teams' students (reason) | | | |
 | Send a message to a group of students | `messages.send` | ✔ | S | S | S | S | | | | |
 | View-as another person | `view_as` | ✔ (read-only) | | | | | | | | |
 | Developer console | `devconsole` | developers only (config list + Cloudflare Access) |

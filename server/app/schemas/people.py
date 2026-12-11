@@ -90,6 +90,17 @@ class RoleAssignInput(Input):
     programme: Literal["mini", "major"] | None = None
 
 
+class StudentDetailsInput(Input):
+    """A student's details, changed by their guide or a super admin (11 Dec 2026). Only the fields sent change."""
+
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    roll_no: str | None = Field(default=None, min_length=3, max_length=32)
+    phone: str | None = Field(default=None, max_length=13)
+    # Their sign-in address: a super admin only.
+    email: str | None = Field(default=None, max_length=254)
+    reason: str = Field(min_length=10, max_length=2000)
+
+
 class ReasonInput(Input):
     """Every change that needs a reason (CLAUDE.md, ui-ux ReasonDialog: at least 10 characters)."""
 

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from .. import permissions
 from ..db import violated_constraint
 from ..errors import ApiError
-from ..models import AppSetting, AuditLog, Batch, Committee, Department, Panel, Person, Phase, RoleAssignment, Section, Team
+from ..models import AppSetting, AuditLog, Batch, Committee, Department, Panel, Person, Phase, RoleAssignment, Section, Team, TeamMember
 from ..permissions import Principal, Target
 from ..schemas.people import ConsentOut, PersonDetailOut, PersonOut, RoleAssignInput, RoleOut
 from . import audit
@@ -346,3 +346,71 @@ def accept_consent(db: Session, principal: Principal, person: Person, version: s
         department_id=person.department_id,
     )
     db.commit()
+
+
+# ---------- A student's details (11 Dec 2026) ----------
+
+EDITABLE = ("name", "roll_no", "phone", "email")
+
+
+def _edit_grant(db: Session, principal: Principal, person: Person) -> permissions.Grant | None:
+    """The grant to edit this student: as the guide of one of their current teams, or a super admin's."""
+    from . import teams  # teams imports this module
+
+    for team in db.scalars(
+        select(Team).join(TeamMember, TeamMember.team_id == Team.id).where(TeamMember.person_id == person.id, TeamMember.left_at.is_(None))
+    ):
+        grant = teams.granting(db, principal, "people.edit", team)
+        if grant is not None:
+            return grant
+    return permissions.granting(principal, "people.edit", target_for_person(person))
+
+
+def edit_student(db: Session, principal: Principal, person_id: uuid.UUID, changes: dict[str, Any], reason: str) -> dict[str, Any]:
+    """Name, roll number, phone or (super admin) sign-in email of a student, by their guide or a super admin, with a reason."""
+    person = db.get(Person, person_id, with_for_update=True)
+    if person is None or person.kind != "student":
+        raise ApiError("This student was not found.", 404)
+    grant = _edit_grant(db, principal, person)
+    if grant is None:
+        permissions.require(principal, "people.edit", target_for_person(person), entity=str(person.id))
+    assert grant is not None
+    changes = {k: (v.strip() if isinstance(v, str) else v) for k, v in changes.items() if k in EDITABLE and v is not None}
+    if "email" in changes:
+        if grant.role != "super_admin":
+            raise ApiError("Only a super admin changes the email a student signs in with.", 403, code="forbidden")
+        changes["email"] = changes["email"].lower()
+        if "@" not in changes["email"]:
+            raise ApiError("Enter a full email address.", 422)
+    if changes.get("phone") == "":
+        changes["phone"] = None
+    before = {field: getattr(person, field) for field in changes}
+    after = {field: value for field, value in changes.items() if before[field] != value}
+    if not after:
+        raise ApiError("Nothing to change.", 422)
+    for field, value in after.items():
+        setattr(person, field, value)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        which = violated_constraint(exc) or ""
+        if "roll" in which:
+            raise ApiError("Another student already has this roll number.", 409, code="duplicate") from exc
+        if "email" in which:
+            raise ApiError("Another account already uses this email.", 409, code="duplicate") from exc
+        raise
+    audit.record(
+        db,
+        principal.audit_actor(grant),
+        "people.edit",
+        "person",
+        person.id,
+        before={k: before[k] for k in after},
+        after=after,
+        reason=reason,
+        department_id=person.department_id,
+    )
+    db.commit()
+    # What the editor just set: they may change these details, so they see them back (a guide may not browse People).
+    return {"id": person.id, "name": person.name, "roll_no": person.roll_no, "phone": person.phone, "email": person.email}

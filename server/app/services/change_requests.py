@@ -191,12 +191,8 @@ def _check_payload(db: Session, team: Team, kind: str, payload: dict[str, Any]) 
             raise ApiError(f"{entry.code} is already taken.", 409, code="full")
         return {"bank_entry_id": str(entry.id), "code": entry.code, "title": entry.title, "from": team.title}
     if kind == "title":
-        title = str(payload.get("title") or "").strip()
-        if not 5 <= len(title) <= 300:
-            raise ApiError("Give the new title (5 to 300 characters).", 422)
-        if title == team.title:
-            raise ApiError("That is already the title.", 422)
-        return {"title": title, "from": team.title}
+        # 11 Dec 2026: the guide changes the title on the team page; students no longer ask for it.
+        raise ApiError("The project title is changed by your guide. Ask them.", 422, code="title_by_guide")
     if kind == "members":
         current = {
             m.person_id: m for m in db.scalars(select(TeamMember).where(TeamMember.team_id == team.id, TeamMember.left_at.is_(None)))
@@ -434,7 +430,7 @@ def apply(db: Session, principal: Principal, request_id: uuid.UUID) -> ChangeReq
                 db, principal, team.id, uuid.UUID(payload["bank_entry_id"]), reason=reason, justification=request.reason, commit=False
             )
         case "title":
-            teams.change(db, principal, team.id, {"title": payload["title"]}, reason, commit=False)
+            teams.change(db, principal, team.id, {"title": payload["title"]}, reason, commit=False, via_request=True)
         case "members":
             run = db.get(ProgrammeRun, team.programme_run_id)
             final_size = len(before_members) + len(payload["add"]) - len(payload["remove"])

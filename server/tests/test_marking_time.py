@@ -150,7 +150,7 @@ def test_the_results_table_shows_panel_and_attendance_and_never_fills_in_marks(c
     table = client.get(f"/api/phases/{phase_id}/results-table", headers=bearer(day["dept_admin"])).json()
     assert table["head"][:6] == ["Group", "Team", "Panel", "Roll number", "Name", "Attendance"]
     rows = {row[3]: row for row in table["rows"]}
-    assert rows[student.roll_no][5] == "Absent" and rows[student.roll_no][-1] == "Absent"
+    assert rows[student.roll_no][5] == "Absent" and rows[student.roll_no][-1] == "Absent, awaiting guide's marks"
     code = rows[student.roll_no][1]
     assert rows[student.roll_no][0] == (int(code.rsplit("-", 1)[-1]) if code.rsplit("-", 1)[-1].isdigit() else None)
     others = [row for roll, row in rows.items() if roll != student.roll_no]
@@ -161,7 +161,7 @@ def test_the_results_table_shows_panel_and_attendance_and_never_fills_in_marks(c
     assert client.put("/api/attendance", json={**attendance, "status": "leave"}, headers=bearer(judge)).status_code == 204
     table = client.get(f"/api/phases/{phase_id}/results-table", headers=bearer(day["dept_admin"])).json()
     row = next(row for row in table["rows"] if row[3] == student.roll_no)
-    assert row[5] == "On leave" and row[-1] == "On leave" and row[-3] is None
+    assert row[5] == "On leave" and row[-1] == "On leave, awaiting guide's marks" and row[-3] is None
     live = client.get(f"/api/phases/{phase_id}/teams/{team_id}/results", headers=bearer(day["dept_admin"])).json()
     mine = next(r for r in live if r["student_id"] == str(student.id))
     assert mine["absent"] and mine["on_leave"] and mine["total"] is None
