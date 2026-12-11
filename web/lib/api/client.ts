@@ -33,6 +33,8 @@ import type {
   TeamAbsence,
   JudgePanel,
   MarkingProgress,
+  PhaseAbsences,
+  AbsenceEmailResult,
   MarkingSheet,
   MyResults,
   PhasePlan,
@@ -299,6 +301,9 @@ export const api = {
     request<MarkingSheet>("POST", `/phases/${encodeURIComponent(phase)}/teams/${encodeURIComponent(team)}/submit`, { demo_shown }),
   teamMarks: (team: string) => request<TeamMarks>("GET", `/teams/${encodeURIComponent(team)}/marks`),
   liveResults: (phase: string, team: string) => request<StudentResult[]>("GET", `/phases/${encodeURIComponent(phase)}/teams/${encodeURIComponent(team)}/results`),
+  phaseAbsences: (phase: string) => request<PhaseAbsences>("GET", `/phases/${encodeURIComponent(phase)}/absences`),
+  emailAbsences: (phase: string, include_leave: boolean, note: string | null) =>
+    request<AbsenceEmailResult>("POST", `/phases/${encodeURIComponent(phase)}/absences/email`, { include_leave, note }),
   markingProgress: (phase: string) => request<MarkingProgress>("GET", `/phases/${encodeURIComponent(phase)}/progress`),
   publish: (phase: string, confirm: string, reason?: string) =>
     request<{ students: number; awaiting_marks: number }>("POST", `/phases/${encodeURIComponent(phase)}/publish`, { confirm, reason: reason ?? null }),

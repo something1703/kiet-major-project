@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Clock, Download, Eye, EyeOff, Megaphone, Plus, Search, Shuffle, UserRound, X } from "lucide-react";
+import { AbsenceEmail } from "@/components/AbsenceEmail";
 import { AppShell } from "@/components/AppShell";
 import { SignedIn } from "@/components/SignedIn";
 import { useReason } from "@/components/useReason";
@@ -83,6 +84,8 @@ function PhaseView({ phaseId, runId }: { phaseId: string; runId: string }) {
     typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "marking" ? "marking" : "setup",
   );
   const superAdmin = me.person.roles.some((role) => role.role === "super_admin");
+  // attendance.notify: who may email absent students, their guides and the dean (the server checks the department).
+  const canEmailAbsent = me.person.roles.some((role) => ["super_admin", "dept_admin", "project_coordinator"].includes(role.role));
   const plan = useQuery(`plan-${phaseId}`, () => api.phasePlan(phaseId));
   const [error, setError] = useState<string | null>(null);
   const { ask, dialog } = useReason(plan.reload);
@@ -135,7 +138,7 @@ function PhaseView({ phaseId, runId }: { phaseId: string; runId: string }) {
           {(
             [
               { key: "setup", label: "Set up", detail: "rubric, panels, judges" },
-              { key: "marking", label: "Marking and results", detail: "progress, downloads, publish" },
+              { key: "marking", label: "Marking and results", detail: "progress, absent students, downloads, publish" },
             ] as { key: PhaseTab; label: string; detail: string }[]
           ).map((item) => (
             <li key={item.key}>
@@ -154,6 +157,7 @@ function PhaseView({ phaseId, runId }: { phaseId: string; runId: string }) {
       {tab === "marking" && (
         <>
           <Progress phaseId={phaseId} state={p.phase.state} canCorrect={superAdmin && p.phase.state !== "draft"} panels={p.panels.map((panel) => panel.name)} />
+          {canEmailAbsent && p.phase.state !== "draft" && <AbsenceEmail phaseId={phaseId} state={p.phase.state} />}
           <Notice tone="info" title="Who sees marks">
             Students see nothing of this phase until a super admin closes marking and publishes it. To hide published marks again, use
             Reopen (with a reason): students stop seeing them until you publish again.

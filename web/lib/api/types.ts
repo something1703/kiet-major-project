@@ -702,6 +702,26 @@ export type TeamMarks = {
   }[];
 };
 
+/** Students marked absent or on leave at a review, their guides and dean, and who has been emailed (11 Dec 2026). */
+export type PhaseAbsences = {
+  phase_id: string;
+  phase: string;
+  state: string;
+  /** False when this server writes email to its log only: notifications in the portal still arrive. */
+  email_on: boolean;
+  deans: string[];
+  teams: {
+    team_id: string;
+    code: string;
+    title: string;
+    guides: { name: string; kind: string }[];
+    students: { id: string; name: string; roll_no: string | null; active: boolean; status: "absent" | "leave"; marked_at: string | null; emailed_at: string | null }[];
+  }[];
+  sent: { at: string; by: string; students: number; recipients: number; include_leave: boolean }[];
+};
+
+export type AbsenceEmailResult = { students: number; guides: number; deans: number; emails: number; email_on: boolean; teams_without_guide: string[] };
+
 export type MarkingProgress = {
   phase: { id: string; code: string; name: string; state: string };
   teams: { team_id: string; code: string; students: number; complete_students: number; state: "complete" | "partial" | "missing"; submitted_by: string[]; waiting_for?: string[] }[];

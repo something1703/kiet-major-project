@@ -84,6 +84,8 @@ their section): one notice to many students, in their notifications and by email
 
 - The count is shown before sending. Title 5–120 characters, body up to 2000, optional portal link (starting with `/`).
 - At most 20 messages per sender per hour. Each is stored (`broadcast`) and logged.
+- Emails to the students absent at a review, their guides and the dean are sent from the review itself (see
+  [04 As built](04-phase-4-assessment-results.md#as-built)) and are kept in the same history.
 
 ## 6. Results downloads and clash checks
 
