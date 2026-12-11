@@ -90,6 +90,13 @@ class ReasonInput(Input):
     reason: str = Field(min_length=10, max_length=2000)
 
 
+class AbsenceEmailInput(Input):
+    """Email the students marked absent at a review, their guides and the dean."""
+
+    include_leave: bool = False
+    note: str | None = Field(default=None, max_length=1000)
+
+
 class SlotEntry(Input):
     team_id: uuid.UUID
     starts_at: datetime | None = None

@@ -33,6 +33,7 @@ UPDATE = Category("Update", MUTED, "#eef1f5")
 _CATEGORIES: list[tuple[str, Category]] = [
     ("results.", RESULTS),
     ("rejection", ACTION),
+    ("absence", ACTION),
     ("message", MESSAGE),
     ("broadcast", MESSAGE),
     ("change", APPROVAL),

@@ -10,6 +10,7 @@ from ..auth import CurrentPrincipal
 from ..db import get_db
 from ..downloads import attachment
 from ..schemas.assessment import (
+    AbsenceEmailInput,
     AttendanceInput,
     CriterionChangeInput,
     JudgeInput,
@@ -30,7 +31,7 @@ from ..schemas.assessment import (
     SlotsInput,
     SubmitSheetInput,
 )
-from ..services import absences, assessment, marking, outcomes, results
+from ..services import absence_mail, absences, assessment, marking, outcomes, results
 
 router = APIRouter(prefix="/api", tags=["assessment"])
 DB = Annotated[Session, Depends(get_db)]
@@ -245,6 +246,18 @@ def marking_progress(phase_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -
 @router.post("/phases/{phase_id}/publish")
 def publish(phase_id: uuid.UUID, data: PublishInput, principal: CurrentPrincipal, db: DB) -> Json:
     return results.publish(db, principal, phase_id, data.confirm, data.reason)
+
+
+@router.get("/phases/{phase_id}/absences")
+def phase_absences(phase_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Json:
+    """Students marked absent or on leave at the review, their guides, the dean, and who has been emailed (attendance.notify)."""
+    return absence_mail.overview(db, principal, phase_id)
+
+
+@router.post("/phases/{phase_id}/absences/email")
+def email_absences(phase_id: uuid.UUID, data: AbsenceEmailInput, principal: CurrentPrincipal, db: DB) -> Json:
+    """Emails the absent students not emailed yet for this review, their guides and the dean."""
+    return absence_mail.send(db, principal, phase_id, data.include_leave, data.note)
 
 
 @router.get("/me/attendance")

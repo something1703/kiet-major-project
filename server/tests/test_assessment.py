@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
-from app.models import MarkRevision
+from app.models import AuditLog, Job, MarkRevision
 from conftest import bearer
 from test_mentoring import build_team
 
@@ -269,6 +269,62 @@ def test_a_guide_and_the_student_see_an_absence_at_once(client, day):
     (alert,) = client.get("/api/me/team-absences", headers=bearer(day["supervisor"])).json()
     assert [s["id"] for s in alert["students"]] == [str(students[1].id)]
     assert client.get("/api/me/attendance", headers=bearer(students[0])).json()[0]["status"] == "present"
+
+
+def test_absent_students_their_guide_and_the_dean_are_emailed_once(client, day, make, db):
+    """11 Dec 2026: one button emails each absent student, their guide and the dean; pressing it again tells only new ones."""
+    phase_id, team_id = day["phase"]["id"], day["team"]["id"]
+    students, guide = day["students"], day["supervisor"]
+    dean = make.staff("dean", day["department"])
+    url = f"/api/phases/{phase_id}/absences"
+    client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"]))
+
+    def mark(student, status):
+        body = {"phase_id": phase_id, "team_id": team_id, "student_id": str(student.id), "status": status}
+        assert client.put("/api/attendance", json=body, headers=bearer(day["judges"][0])).status_code == 204
+
+    def mails_to(person):
+        """Emails about this review's absences (the team's other notices are left out)."""
+        jobs = db.scalars(select(Job).where(Job.kind == "email.send", Job.payload["to"].astext == str(person.email))).all()
+        return [j for j in jobs if j.payload["subject"].endswith(f"at {day['phase']['name']}")]
+
+    mark(students[0], "absent")
+    mark(students[1], "leave")
+    view = client.get(url, headers=bearer(day["coordinator"])).json()
+    assert view["deans"] == [dean.name]
+    (team,) = view["teams"]
+    assert team["code"] == day["team"]["code"] and [g["name"] for g in team["guides"]] == [guide.name]
+    assert {(s["name"], s["status"], s["emailed_at"]) for s in team["students"]} == {
+        (students[0].name, "absent", None),
+        (students[1].name, "leave", None),
+    }
+
+    # Only the matrix's roles may send: not the guide, a judge or a student.
+    for outsider in (guide, day["judges"][0], students[0]):
+        assert client.post(f"{url}/email", json={}, headers=bearer(outsider)).status_code == 403
+
+    sent = client.post(f"{url}/email", json={"note": "Meet the coordinator on Monday."}, headers=bearer(day["admin"])).json()
+    assert (sent["students"], sent["guides"], sent["deans"], sent["emails"]) == (1, 1, 1, 3)
+    (student_mail,) = mails_to(students[0])
+    assert "absent" in student_mail.payload["subject"] and "Meet the coordinator on Monday." in student_mail.payload["text"]
+    assert mails_to(students[1]) == []
+    (guide_mail,) = mails_to(guide)
+    assert students[0].name in guide_mail.payload["text"] and students[1].name not in guide_mail.payload["text"]
+    (dean_mail,) = mails_to(dean)
+    assert students[0].name in dean_mail.payload["text"] and guide.name in dean_mail.payload["text"]
+    bell = client.get("/api/notifications", headers=bearer(students[0])).json()
+    assert any("absent" in n["title"] for n in bell["items"])
+    entry = db.scalars(select(AuditLog).where(AuditLog.action == "attendance.notify", AuditLog.entity_id == phase_id)).one()
+    assert entry.after["students"] == [str(students[0].id)]
+
+    # Pressing again tells nobody twice; ticking "on leave" emails only the student on leave.
+    again = client.post(f"{url}/email", json={}, headers=bearer(day["admin"]))
+    assert again.status_code == 422 and again.json()["code"] == "no_recipients"
+    sent = client.post(f"{url}/email", json={"include_leave": True}, headers=bearer(day["dept_admin"])).json()
+    assert (sent["students"], sent["guides"], sent["deans"]) == (1, 1, 1)
+    assert len(mails_to(students[0])) == 1 and len(mails_to(students[1])) == 1 and len(mails_to(guide)) == 2
+    view = client.get(url, headers=bearer(day["admin"])).json()
+    assert all(s["emailed_at"] for s in view["teams"][0]["students"]) and len(view["sent"]) == 2
 
 
 def test_the_team_page_lists_marks_for_every_opened_review(client, day):

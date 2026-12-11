@@ -67,6 +67,7 @@ exempt the change from its penalty.
 | Publish results | `phase.publish` | ✔ | | | | | | | | |
 | Mark attendance at presentation | `attendance.mark` | ✔ | | S | S | | | panel teams | assigned teams | |
 | See who was absent or on leave at a review (added 9 Dec 2026) | `attendance.view` | ✔ | S | S | S | S | own teams | | | own |
+| Email the students marked absent at a review, their guides and the dean (added 11 Dec 2026) | `attendance.notify` | ✔ | | S | S | | | | | |
 | Enter marks: panel component | `marks.panel` | ✔ (reason) | | | | | | panel teams, phase open | assigned teams | |
 | Enter marks: supervisor component | `marks.supervisor` | ✔ (reason) | | | | | own teams, phase open | | | |
 | Edit own mark after submitting the team's sheet | `marks.revise_own` | ✔ (reason) | | | | | own marks (reason) | own marks (reason) | own marks (reason) | |

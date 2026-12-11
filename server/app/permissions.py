@@ -224,6 +224,8 @@ RULES: dict[str, dict[str, Reach]] = {
         "committee_member": SCOPE,
         "student": OWN,
     },
+    # Email the students marked absent at a review, their guides and the dean (11 Dec 2026).
+    "attendance.notify": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
     "marks.panel": {"super_admin": EVERYWHERE, "judge": SCOPE, "external_examiner": SCOPE},
     "marks.supervisor": {"super_admin": EVERYWHERE, "mentor": SCOPE, "committee_member": SCOPE},
     "marks.revise_own": {"super_admin": EVERYWHERE, "mentor": SCOPE, "committee_member": SCOPE, "judge": SCOPE, "external_examiner": SCOPE},
