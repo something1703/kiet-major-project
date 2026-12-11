@@ -185,7 +185,7 @@ function AttendanceRecord({ rows }: { rows: MyAttendance[] }) {
       <Panel
         title="Your attendance at reviews"
         id="attendance"
-        description="As the panel marked it. Absent or on leave means no marks for that review. If something is wrong, tell your guide or the project coordinator."
+        description="As the panel marked it. If you were absent or on leave, your guide gives your marks for that review, not the judges. If something is wrong, tell your guide or the project coordinator."
       >
         <ul className="divide-y divide-line">
           {rows.map((row) => (

@@ -235,7 +235,7 @@ export const STAFF_HELP: HelpTopic[] = [
       "To mark an event, tick Assessors give marks when you create it and choose the total (50, 80, 100 or any number). Criteria are optional and must add up to it.",
       "Add the assessors on the event page. They are told, and the event appears in their Events.",
       "The sheet opens an hour before the start: mark each student Present, Absent or Leave, or Mark the rest present. Download the attendance PDF for signing.",
-      "Each assessor gives every present student marks per criterion and an optional remark. Students absent or on leave get no marks.",
+      "Each assessor gives every present student marks per criterion and an optional remark. Students absent or on leave are not marked by the judges; their guide gives every mark for them.",
       "Release marks when they are in: students are told and see the remarks (never the marks). Later changes need a reason.",
       "Overview (All departments for the super admin) shows every event's attendance, assessors and marking progress.",
     ],

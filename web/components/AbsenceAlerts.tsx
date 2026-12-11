@@ -74,7 +74,7 @@ export function GuideAbsenceAlert() {
         }
       >
         <p>
-          These students of the teams you guide were marked absent or on leave by the panel. They have no marks for this review. Please speak to them; if a student
+          These students of the teams you guide were marked absent or on leave by the panel. The judges do not mark them: you give every mark for them from the team&apos;s marking sheet. If a student
           was there, tell the project coordinator so the panel can correct the attendance.
         </p>
         <ul className="mt-4 space-y-4">
@@ -162,8 +162,8 @@ export function MyAbsenceBanner({ teamId }: { teamId?: string }) {
               </p>
               <p className="mt-1 text-white/90">
                 {absent
-                  ? "You have no marks for this review. If you were there, tell your guide or the project coordinator today so the panel can correct it."
-                  : "You have no marks for this review. If this is wrong, tell your guide or the project coordinator."}
+                  ? "The judges did not assess you; your guide gives your marks for this review. If you were there, tell your guide or the project coordinator today so the panel can correct it."
+                  : "The judges did not assess you; your guide gives your marks for this review. If this is wrong, tell your guide or the project coordinator."}
               </p>
             </div>
             <Link href="/results/#attendance" className="inline-flex min-h-11 items-center rounded-full bg-white px-4 font-semibold text-navy-900">
