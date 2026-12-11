@@ -183,7 +183,7 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
         patch(k, (c) => ({ ...c, saving: false }));
         ask({
           title: "Why are you changing this mark?",
-          explanation: "You submitted this team's sheet. The old and new marks and your reason are kept.",
+          explanation: `${failure.message.replace(/ Give a reason.*$/, "")} The old and new marks and your reason are kept.`,
           confirm: "Save the change",
           run: async (why) => {
             await save(criterion, studentId, raw, why);
@@ -430,6 +430,13 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
           </Notice>
         )}
         {open && <MarkingInstructions everyone={sheet.phase.marking_note} panel={sheet.panel_note} />}
+        {sheet.marks_absent && !sheet.you_guide && (
+          <Notice tone="info" title="You are marking as super admin">
+            Your mark counts where nobody else&apos;s does yet: for a student who was absent or on the guide&apos;s part when the guide has
+            not marked, and on a judges&apos; part in place of the judges who have not marked. Where a mark is already given, saving
+            changes it and asks for a reason.
+          </Notice>
+        )}
         {sheet.can_attendance && open && (
           <Panel
             title="Who is here"
@@ -540,7 +547,18 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
                           const id = `m-${criterion.id}-${student.id}`;
                           // Present students are the judges' in a part marked here only for absent students.
                           if (component.absent_only && !away(student)) return null;
-                          if (away(student) && !sheet.you_guide)
+                          const judged = sheet.filled?.find((f) => f.criterion_id === criterion.id && f.student_id === student.id);
+                          if (judged)
+                            return (
+                              <p key={student.id} className="text-sm text-muted">
+                                <span className="font-semibold text-ink">{student.name}</span>: every judge has marked (
+                                {judged.marks.map((m) => `${m.by} ${Number(m.value)}`).join(", ")}).{" "}
+                                <Link className="font-semibold text-navy-900 underline" href={`/staff/assessment/marks/?phase=${sheet.phase.id}&team=${sheet.team.id}`}>
+                                  Change a judge&apos;s mark
+                                </Link>
+                              </p>
+                            );
+                          if (away(student) && !sheet.marks_absent)
                             return (
                               <p key={student.id} className="text-sm text-muted">
                                 {student.name}: {student.attendance === "leave" ? "on leave" : "absent"}, marked by their guide
@@ -553,7 +571,7 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
                                 <label htmlFor={id} className="min-w-0 truncate text-sm font-semibold text-ink">
                                   {student.name}
                                   {away(student) && (
-                                    <span className="ml-2 text-xs font-semibold text-amber-800">{student.attendance === "leave" ? "On leave" : "Absent"} · you mark as guide</span>
+                                    <span className="ml-2 text-xs font-semibold text-amber-800">{student.attendance === "leave" ? "On leave" : "Absent"} · you mark as {sheet.you_guide ? "guide" : "super admin"}</span>
                                   )}
                                 </label>
                                 <TypedMark
@@ -844,7 +862,7 @@ function Totals({ sheet, cells }: { sheet: MarkingSheet; cells: Record<string, C
       <tbody>
         {sheet.students.map((s) => {
           const away = s.attendance === "absent" ? "Absent" : s.attendance === "leave" ? "On leave" : null;
-          const criteria = away && sheet.you_guide ? every : own;
+          const criteria = away && sheet.marks_absent ? every : own;
           const max = criteria.reduce((sum, c) => sum + Number(c.max_marks), 0);
           const total = criteria.reduce((sum, c) => sum + Number(cells[key(c.id, s.id)]?.value || 0), 0);
           return (
@@ -853,7 +871,7 @@ function Totals({ sheet, cells }: { sheet: MarkingSheet; cells: Record<string, C
                 {s.name} <span className="text-xs text-muted">{s.roll_no}</span>
               </td>
               <td className="py-2 text-right font-semibold tabular text-navy-900">
-                {away && !sheet.you_guide ? (
+                {away && !sheet.marks_absent ? (
                   <span className="font-normal text-muted">{away}</span>
                 ) : (
                   <>

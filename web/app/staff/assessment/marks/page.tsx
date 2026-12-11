@@ -15,7 +15,7 @@ import type { AllMarks, StudentResult } from "@/lib/api/types";
 import { formatDateTime, groupName } from "@/lib/format";
 import { useQuery } from "@/lib/use-query";
 
-const ROLE = { judge: "Judge", guide: "Guide", judge_and_guide: "Judge and guide", other: "Assessor" } as const;
+const ROLE = { judge: "Judge", guide: "Guide", judge_and_guide: "Judge and guide", admin: "Super admin", other: "Assessor" } as const;
 
 /** Every judge's marks for one team, and a super admin's correction of one of them (with a reason, kept as history). */
 export default function TeamMarksPage() {
@@ -57,10 +57,10 @@ function Absentees({ d }: { d: AllMarks }) {
         {guide ? (
           <>
             Their guide, <span className="font-semibold">{guide}</span>, gives every mark for them, from Your marking under &quot;Your teams as
-            guide&quot;.
+            guide&quot;. You can give or correct them too.
           </>
         ) : (
-          "This team has no guide assigned, so nobody can give their marks yet. Assign a supervisor on the team's page."
+          "This team has no guide assigned. You can give their marks yourself, or assign a supervisor on the team's page."
         )}{" "}
         {missing.length ? `Still to mark: ${missing.map((s) => s.name).join(", ")}.` : "All of them are marked."}
       </p>
@@ -70,11 +70,19 @@ function Absentees({ d }: { d: AllMarks }) {
           (Reopen) to let them.
         </p>
       )}
+      {missing.length > 0 && d.phase.state === "open" && (
+        <p className="mt-2">
+          <Link className="font-semibold underline" href={`/staff/score/?phase=${d.phase.id}&team=${d.team.id}`}>
+            Give the marks of {missing.length === 1 ? missing[0].name : "the students still to mark"}
+          </Link>{" "}
+          (your marks count only where the guide has given none).
+        </p>
+      )}
       <ul className="mt-2 list-disc pl-5">
         {away.map((s) => (
           <li key={s.id}>
             {s.name}
-            {s.roll_no ? ` (${s.roll_no})` : ""}: {s.attendance === "leave" ? "on leave" : "absent"}, {done(s.id) ? "marked by the guide" : "not marked yet"}
+            {s.roll_no ? ` (${s.roll_no})` : ""}: {s.attendance === "leave" ? "on leave" : "absent"}, {done(s.id) ? "marked" : "not marked yet"}
           </li>
         ))}
       </ul>
@@ -119,6 +127,15 @@ function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
         title={`${groupName(d.team.code)} marks`}
         description={`${d.team.title || "No title yet"}. Every judge's and the guide's marks, as they gave them. A correction needs a reason; the old value, the reason and your name are kept and shown below.`}
       />
+      {d.phase.state === "open" && (
+        <p className="mb-4 text-sm text-ink">
+          A judge or the guide has not marked?{" "}
+          <Link className="font-semibold text-navy-900 underline" href={`/staff/score/?phase=${d.phase.id}&team=${d.team.id}`}>
+            Give the marks yourself
+          </Link>{" "}
+          on the team&apos;s marking sheet.
+        </p>
+      )}
       {d.phase.state === "published" && (
         <Notice tone="warning" title="Results are published">
           You can still correct a mark. Students keep seeing the published results until you publish this phase again on the Assessment
@@ -129,7 +146,7 @@ function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
       {d.assessors.length === 0 ? (
         <Notice tone="info">
           {d.students.length > 0 && d.students.every((s) => s.attendance === "absent" || s.attendance === "leave")
-            ? "Nobody has marked this team yet. The whole team was absent, so the judges had nothing to mark: every mark comes from the guide."
+            ? "Nobody has marked this team yet. The whole team was absent, so the judges had nothing to mark: every mark comes from the guide or from you. You can give their marks yourself, or correct the guide's once given, with a reason."
             : "Nobody has marked this team yet."}
         </Notice>
       ) : (
@@ -303,7 +320,7 @@ function PartTable({
   value: (assessor: string, criterion: string, student: string) => string | undefined;
   show: (v: string | null | undefined) => string | null;
 }) {
-  const guidePart = markers.length > 0 && markers.every((a) => a.role === "guide");
+  const guidePart = markers.length > 0 && markers.every((a) => a.role === "guide" || a.role === "admin");
   return (
     <div className="overflow-x-auto rounded-xl bg-white p-3 ring-1 ring-line">
       <table className="w-full min-w-[380px] text-sm">
@@ -389,7 +406,7 @@ function Correction({ cell, phaseId, teamId, onClose, onDone }: { cell: Cell; ph
           Correct {cell.assessor}&apos;s mark
         </h2>
         <p className="text-sm text-muted">
-          {cell.student}, {cell.criterion}: now {Number(cell.value)} of {Number(cell.max)}. The judge&apos;s original value, your reason and your name are kept in the
+          {cell.student}, {cell.criterion}: now {Number(cell.value)} of {Number(cell.max)}. The original value, your reason and your name are kept in the
           team&apos;s history and the activity log.
         </p>
         <Field id="correct-value" label={`New mark (0 to ${Number(cell.max)})`}>

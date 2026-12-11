@@ -664,6 +664,10 @@ export type MarkingSheet = {
   marks_until?: string | null;
   /** The reader is the team's guide: they give every mark of a student absent at the review. */
   you_guide?: boolean;
+  /** The reader gives the marks of students absent at the review: their guide, or a super admin. */
+  marks_absent?: boolean;
+  /** For a super admin: cells where every judge has marked, changed one judge at a time on the team's marks page. */
+  filled?: { criterion_id: string; student_id: string; marks: { by: string; value: string }[] }[];
 };
 
 /** Every assessor's marks for a team, for a super admin to correct (GET /phases/{id}/teams/{id}/all-marks). */
@@ -675,7 +679,7 @@ export type AllMarks = {
   /** The team's guide (current supervisor), who gives the marks of students absent at the review. */
   guides?: string[];
   /** role: a panel judge of the team, its guide, or both (their parts are shown apart). */
-  assessors: { id: string; name: string; submitted_at: string | null; role?: "judge" | "guide" | "judge_and_guide" | "other" }[];
+  assessors: { id: string; name: string; submitted_at: string | null; role?: "judge" | "guide" | "judge_and_guide" | "admin" | "other" }[];
   marks: {
     id: string;
     criterion_id: string;
