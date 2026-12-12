@@ -53,7 +53,7 @@ function Score() {
   const phase = params.get("phase") ?? "";
   const team = params.get("team") ?? "";
   const sheet = useQuery(phase && team ? `sheet-${phase}-${team}` : null, () => api.sheet(phase, team));
-  if (!phase || !team) return <Notice tone="error">Choose a team from Judging.</Notice>;
+  if (!phase || !team) return <Notice tone="error">Choose a team from Marking.</Notice>;
   if (sheet.error) return <Notice tone="error">{sheet.error}</Notice>;
   // Going to the next team keeps the last team's sheet until the new one arrives: never show one team's marks under another.
   if (!sheet.data || sheet.data.team.id !== team || sheet.data.phase.id !== phase) return <Loading />;
@@ -429,6 +429,7 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
             Your marks are saved. You can still change a mark: the portal asks for a reason, which is kept in the activity log.
           </Notice>
         )}
+        <MarkingAs sheet={sheet} absentees={absentees.length} />
         {open && <MarkingInstructions everyone={sheet.phase.marking_note} panel={sheet.panel_note} />}
         {sheet.marks_absent && !sheet.you_guide && (
           <Notice tone="info" title="You are marking as super admin">
@@ -490,7 +491,20 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
           const remarkMissing = tried && !component.absent_only && !(remarks[component.id] ?? "").trim();
           const remark = remarkState[component.id];
           return (
-            <Panel key={component.id} title={`${component.name} · ${Number(component.max_marks)} marks`} id={`component-${component.id}`}>
+            <Panel
+              key={component.id}
+              title={`${component.name} · ${Number(component.max_marks)} marks`}
+              id={`component-${component.id}`}
+              actions={
+                component.absent_only ? (
+                  <Pill tone="amber">Absent students only · as guide</Pill>
+                ) : component.assessor_kind === "supervisor" ? (
+                  <Pill tone="sky">Guide&apos;s part</Pill>
+                ) : (
+                  <Pill tone="navy">Judges&apos; part</Pill>
+                )
+              }
+            >
               <div className="space-y-5">
                 {component.absent_only && (
                   <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-100">
@@ -847,6 +861,41 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
 }
 
 /** Each student's total from this assessor, for the confirmation: what was just submitted, at a glance. */
+/**
+ * Which hat the reader wears on this team, in plain words at the top of the sheet (12 Dec 2026): the guide gives the
+ * guide's part and every mark of an absent student; a judge gives the judges' part of the students who presented; a
+ * judge who guides the team gives both, kept apart.
+ */
+function MarkingAs({ sheet, absentees }: { sheet: MarkingSheet; absentees: number }) {
+  const guide = Boolean(sheet.you_guide);
+  const judge = Boolean(sheet.you_judge);
+  if (!guide && !judge) return null;
+  const guideParts = sheet.components.filter((c) => c.assessor_kind === "supervisor" && !c.absent_only).map((c) => c.name);
+  const judgeParts = sheet.components.filter((c) => c.assessor_kind !== "supervisor" && !c.absent_only).map((c) => c.name);
+  const title = guide && judge ? "You mark this team as its guide and as a judge" : guide ? "You mark this team as its guide" : "You mark this team as a judge";
+  return (
+    <section aria-label="How you mark this team" className="rounded-3xl bg-navy-900 p-5 text-white">
+      <p className="flex flex-wrap items-center gap-2 font-display text-lg font-bold">
+        {guide && <span className="rounded-full bg-sky-400/20 px-3 py-0.5 text-sm text-sky-100 ring-1 ring-sky-300/40">Guide</span>}
+        {judge && <span className="rounded-full bg-white/15 px-3 py-0.5 text-sm ring-1 ring-white/30">Judge</span>}
+        {title}
+      </p>
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-white/85">
+        {guide && guideParts.length > 0 && <li>As guide: give the {guideParts.join(" and ")} marks for every student who presented.</li>}
+        {guide && (
+          <li>
+            As guide: give every mark of a student who was absent or on leave
+            {absentees ? ` (${absentees} ${absentees === 1 ? "student" : "students"} here)` : " (nobody here was)"}. The judges do not mark them.
+          </li>
+        )}
+        {judge && judgeParts.length > 0 && <li>As judge: give the {judgeParts.join(" and ")} marks for every student who presented.</li>}
+        {guide && !judge && <li>The judges&apos; part of the students who presented is for the panel, not for you, so it is not on this sheet.</li>}
+        {guide && judge && <li>Your judge marks and your guide marks are kept apart: each counts only in its own part.</li>}
+      </ul>
+    </section>
+  );
+}
+
 function Totals({ sheet, cells }: { sheet: MarkingSheet; cells: Record<string, Cell> }) {
   // Present students: the reader's own parts. Absent students, for their guide: every part the guide gives them.
   const own = sheet.components.filter((c) => !c.absent_only).flatMap((c) => c.criteria);

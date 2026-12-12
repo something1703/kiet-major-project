@@ -125,7 +125,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
         roles: ["super_admin", "dean", "dept_admin", "project_coordinator", "mentor", "committee_member"],
       },
       { href: "/staff/section/", label: "My section", Icon: Grid3x3, roles: ["class_coordinator"] },
-      { href: "/staff/judge/", label: "Judging", Icon: ClipboardCheck, roles: ["judge", "external_examiner", "mentor"], highlight: true },
+      { href: "/staff/judge/", label: "Marking", Icon: ClipboardCheck, roles: ["judge", "external_examiner", "mentor"], highlight: true },
       { href: "/staff/assessment/", label: "Assessment", Icon: Gauge, roles: ["super_admin", "dean", "dept_admin", "project_coordinator"], highlight: true },
       {
         href: "/staff/committees/",

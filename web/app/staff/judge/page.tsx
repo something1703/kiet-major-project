@@ -27,7 +27,33 @@ function Judge() {
   const guiding = guide.data ?? [];
   return (
     <>
-      <PageHeader eyebrow="Assessment" title="Your marking" description="Open a team to mark each student and submit. Panel members also take attendance." />
+      <PageHeader
+        eyebrow="Assessment"
+        title="Your marking"
+        description="Open a team to mark each student and submit. As a guide you give your own part for your teams; as a judge you give the panel's part. They are kept apart."
+      />
+      {panels.data && guide.data && (guiding.length > 0 || panels.data.length > 0) && (
+        <section aria-label="Your jobs in this review" className="mb-6 grid gap-3 sm:grid-cols-2">
+          {guiding.length > 0 && (
+            <a href="#guide" className="rounded-3xl bg-white p-4 ring-1 ring-line transition hover:ring-navy-900/30">
+              <Pill tone="sky">As guide</Pill>
+              <p className="mt-2 font-display text-2xl font-bold tabular text-navy-900">
+                {guiding.filter((t) => t.submitted).length} of {guiding.length}
+              </p>
+              <p className="text-sm text-muted">of your own teams submitted: your guide&apos;s part, and every mark of an absent student</p>
+            </a>
+          )}
+          {panels.data.map((panel) => (
+            <a key={panel.panel_id} href={`#panel-${panel.panel_id}`} className="rounded-3xl bg-white p-4 ring-1 ring-line transition hover:ring-navy-900/30">
+              <Pill tone="navy">{`As judge · ${panel.panel}`}</Pill>
+              <p className="mt-2 font-display text-2xl font-bold tabular text-navy-900">
+                {panel.teams.filter((t) => t.submitted).length} of {panel.teams.length}
+              </p>
+              <p className="text-sm text-muted">panel teams submitted: the judges&apos; part of the students who presented</p>
+            </a>
+          ))}
+        </section>
+      )}
       {panels.error && <Notice tone="error">{panels.error}</Notice>}
       {guide.error && <Notice tone="error">{guide.error}</Notice>}
       {((panels.loading && !panels.data) || (guide.loading && !guide.data)) && <Loading />}
@@ -39,9 +65,9 @@ function Judge() {
       <div className="space-y-6">
         {guiding.length > 0 && (
           <Panel
-            title="Your teams as guide"
+            title="As guide: the teams you guide"
             id="guide"
-            description={`Give the supervisor (guide) marks for each team you guide. The panel takes attendance; students absent or on leave get no marks. ${guiding.filter((t) => t.submitted).length} of ${guiding.length} submitted.`}
+            description={`Give your guide's part for each team you guide, and every mark of a student who was absent or on leave (the judges do not mark them). The judges' part of the students who presented is the panel's, not yours. ${guiding.filter((t) => t.submitted).length} of ${guiding.length} submitted.`}
             actions={<Pill tone="green">Marking open</Pill>}
           >
             {guiding[0].marking_note && (
@@ -84,7 +110,7 @@ function Judge() {
           return (
             <Panel
               key={panel.panel_id}
-              title={`${panel.panel}${panel.room ? ` · ${panel.room}` : ""}`}
+              title={`As judge: ${panel.panel}${panel.room ? ` · ${panel.room}` : ""}`}
               id={`panel-${panel.panel_id}`}
               description={`${[groupRange(panel.teams.map((t) => t.code)), panel.phase].filter(Boolean).join(" · ")} · ${done} of ${panel.teams.length} groups submitted${panel.marks_until ? ` · you can mark until ${formatDateTime(panel.marks_until)}` : ""}`}
               actions={<Pill tone={panel.state === "open" ? "green" : "slate"}>{panel.state === "open" ? "Marking open" : "Closed"}</Pill>}
@@ -116,7 +142,7 @@ function Judge() {
                       </span>
                       <span className="flex shrink-0 flex-col items-end gap-1">
                         {team.submitted ? <Pill tone="green">Submitted</Pill> : <Pill>To mark</Pill>}
-                        {team.guides && <Pill tone="sky">You guide it too</Pill>}
+                        {team.guides && <Pill tone="sky">You guide it too: both parts, kept apart</Pill>}
                       </span>
                     </Link>
                   </li>

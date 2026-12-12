@@ -115,7 +115,7 @@ export const STAFF_HELP: HelpTopic[] = [
     title: "Marking on an assessment day",
     roles: ["judge", "external_examiner"],
     steps: [
-      "Open Judging. You see only the panels you are on, while marking is open.",
+      "Open Marking. As a judge you see only the panels you are on, while marking is open.",
       "Open a team. Mark each student on each criterion. Marks save as you enter them.",
       "If a student is absent, mark them absent; if they have approved leave, mark them on leave. You do not mark them: their guide gives their marks.",
       "If you also guide a team on your panel, you mark it twice: your judge marks, which count like every judge's, and your guide marks. Submit once both are in.",
@@ -132,7 +132,7 @@ export const STAFF_HELP: HelpTopic[] = [
       "Review the proposal: approve it, return it with a remark, or reject it. Students see your remark.",
       "Add a progress entry after each review. A change more than a day later needs a reason.",
       "Accept, return or reject each submission. A rejection is shown to every member of the team.",
-      "As supervisor (guide) you also give the guide marks. When marking opens, Judging lists your teams under Your teams as guide (the team page has a Mark button too). Mark each student, write a remark for the team and choose Submit team.",
+      "As supervisor (guide) you give the guide marks. When marking opens, Marking lists your teams under As guide (the team page has a Mark button too). Your sheet shows only the guide's part, plus every part for a student who was absent: the judges' part of the students who presented is the panel's, even if you are a judge on another panel or a super admin. Mark each student, write a remark for the team and choose Submit team.",
     ],
   },
   {

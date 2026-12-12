@@ -664,6 +664,8 @@ export type MarkingSheet = {
   marks_until?: string | null;
   /** The reader is the team's guide: they give every mark of a student absent at the review. */
   you_guide?: boolean;
+  /** On the panel that judges this team (12 Dec 2026): a judge who also guides it gives both parts, kept apart. */
+  you_judge?: boolean;
   /** The reader gives the marks of students absent at the review: their guide, or a super admin. */
   marks_absent?: boolean;
   /** For a super admin: cells where every judge has marked, changed one judge at a time on the team's marks page. */
