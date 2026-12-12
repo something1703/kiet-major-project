@@ -238,6 +238,16 @@ RULES: dict[str, dict[str, Reach]] = {
     "marks.absent": {"super_admin": EVERYWHERE, "mentor": SCOPE, "committee_member": SCOPE},
     "marks.revise_own": {"super_admin": EVERYWHERE, "mentor": SCOPE, "committee_member": SCOPE, "judge": SCOPE, "external_examiner": SCOPE},
     "marks.revise_other": {"super_admin": EVERYWHERE},
+    # Each judge's marks and remarks for a team, with their history (12 Dec 2026): the people who run the projects, and the
+    # team's guide, who sees what the panel gave their students. Correcting one stays marks.revise_other.
+    "marks.view_each": {
+        "super_admin": EVERYWHERE,
+        "dean": SCOPE,
+        "dept_admin": SCOPE,
+        "project_coordinator": SCOPE,
+        "mentor": SCOPE,
+        "committee_member": SCOPE,
+    },
     "marks.view_unpublished": {
         "super_admin": EVERYWHERE,
         "dean": SCOPE,

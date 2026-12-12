@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
-from app.models import AuditLog, Job, Mark, MarkRevision
+from app.models import AuditLog, Job, Mark, MarkRevision, Notification
 from conftest import bearer
 from test_mentoring import build_team
 
@@ -508,6 +508,50 @@ def test_a_guide_who_is_also_a_super_admin_marks_their_own_team_only_as_its_guid
     row = next(r for r in live if r["student_id"] == present["id"])
     (k,) = [k for part in row["components"] for k in part["criteria"] if k["id"] == panel_k["id"]]
     assert float(k["score"]) == 5.0
+
+
+def test_a_guide_sees_each_judges_marks_and_remarks_and_their_changes_are_told_to_the_coordinator(client, day, make, db):
+    """12 Dec 2026: the team's guide reads every judge's marks and remarks for their team (not correct them), a super admin
+    reads the remarks too, and a guide changing a mark after submitting is emailed to the project coordinator."""
+    phase_id, team_id = day["phase"]["id"], day["team"]["id"]
+    guide, (first, second) = day["supervisor"], day["judges"]
+    coordinator = make.person(name="Project Coordinator")
+    make.role(coordinator, "project_coordinator", "department", day["team"]["department_id"])
+    client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"]))
+    sheet_url = f"/api/phases/{phase_id}/teams/{team_id}/sheet"
+    judge_sheet = client.get(sheet_url, headers=bearer(first)).json()
+    mark_all(client, first, day, judge_sheet, lambda c: 7)
+    remark(client, first, day, judge_sheet["components"][0]["id"], "Strong demo, thin testing.")
+
+    url = f"/api/phases/{phase_id}/teams/{team_id}/all-marks"
+    seen = client.get(url, headers=bearer(guide))
+    assert seen.status_code == 200, seen.json()
+    body = seen.json()
+    assert body["can_correct"] is False
+    assert [r["remark"] for r in body["remarks"]] == ["Strong demo, thin testing."]
+    assert {m["assessor_id"] for m in body["marks"]} == {str(first.id)}
+    assert client.get(url, headers=bearer(second)).status_code == 403  # a judge does not read the others' marks
+    admin_view = client.get(url, headers=bearer(day["admin"])).json()
+    assert admin_view["can_correct"] is True and admin_view["remarks"][0]["by"] == first.name
+    assert client.get(f"/api/teams/{team_id}/marks", headers=bearer(guide)).json()["can_see_each"] is True
+
+    # The guide marks their part: saving while scoring tells nobody; a change after submitting does.
+    sheet = client.get(sheet_url, headers=bearer(guide)).json()
+    own = [c for c in sheet["components"] if not c["absent_only"]]
+    mark_all(client, guide, day, {**sheet, "components": own}, lambda c: 5)
+    remark(client, guide, day, own[0]["id"])
+    told = select(Notification).where(Notification.kind == "marks.guide_edit")
+    assert db.scalars(told).all() == []
+    assert client.post(f"/api/phases/{phase_id}/teams/{team_id}/submit", json={}, headers=bearer(guide)).status_code == 200
+    student = sheet["students"][0]
+    cell = {"phase_id": phase_id, "team_id": team_id, "criterion_id": own[0]["criteria"][0]["id"], "student_id": student["id"]}
+    changed = client.put("/api/marks", json={**cell, "value": "8", "reason": "Recounted the logbook."}, headers=bearer(guide))
+    assert changed.status_code == 200, changed.json()
+    notices = db.scalars(told).all()
+    # The department's project coordinators (this one and the fixture's), never the guide or the dean.
+    assert {n.person_id for n in notices} == {coordinator.id, day["coordinator"].id}
+    notice = notices[0]
+    assert "5 -> 8" in notice.body and "Recounted the logbook." in notice.body and day["team"]["code"] in notice.title
 
 
 def test_the_database_refuses_marks_out_of_range_or_outside_an_open_phase(client, day, db):

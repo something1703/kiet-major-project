@@ -264,7 +264,9 @@ def for_team(db: Session, principal: Principal, team_id: uuid.UUID) -> dict[str,
                 "students": team_results(db, phase, team),
             }
         )
-    return {"team_id": team.id, "phases": out}
+    # Each judge's marks and remarks (marks.view_each, 12 Dec 2026): admins, and the team's guide.
+    can_see_each = teams.granting(db, principal, "marks.view_each", team) is not None
+    return {"team_id": team.id, "phases": out, "can_see_each": can_see_each}
 
 
 def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str, Any]:

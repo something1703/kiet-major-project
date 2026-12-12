@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import exists, func, select, text
+from sqlalchemy import exists, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -41,7 +41,7 @@ from ..models import (
 )
 from ..permissions import Grant, Principal, Target
 from ..policy.marks import ATTENDANCE_WORDS, NO_MARKS
-from . import assessment, audit, results
+from . import assessment, audit, notifications, results
 
 KIND_ACTION = {"panel": "marks.panel", "external": "marks.panel", "supervisor": "marks.supervisor"}
 
@@ -502,7 +502,7 @@ def put_mark(
         filled = filling_marks(component.assessor_kind, away, others, guides, admins, judges - {principal.person_id}, required)
         names = dict(db.execute(select(Person.id, Person.name).where(Person.id.in_([m.assessor_id for m in filled]))).tuples().all())
         if len(filled) > 1:
-            given = ", ".join(f"{names.get(m.assessor_id, '')} {m.value.normalize()}" for m in filled)
+            given = ", ".join(f"{names.get(m.assessor_id, '')} {_show(m.value)}" for m in filled)
             raise ApiError(
                 f"Every judge has marked this ({given}). Change a judge's mark from the team's marks page in Assessment.",
                 409,
@@ -548,12 +548,12 @@ def put_mark(
         if mark is None:
             return {"id": None, "value": None, "version": 0}
         if submitted or phase.state != "open":
-            db.add(
-                MarkRevision(
-                    id=uuid7(), mark_id=mark.id, old_value=old, new_value=None, reason=reason or "", changed_by=principal.person_id
-                )
+            revision = MarkRevision(
+                id=uuid7(), mark_id=mark.id, old_value=old, new_value=None, reason=reason or "", changed_by=principal.person_id
             )
+            db.add(revision)
             db.flush()
+            _tell_guide_edit(db, principal, phase, team, criterion, student_id, old, None, reason or "", principal.person_id, revision.id)
         db.delete(mark)
         result = {"id": None, "value": None, "version": 0}
         mark_id = mark.id
@@ -579,12 +579,12 @@ def put_mark(
             db.rollback()
             raise ApiError("This mark was saved from another tab at the same moment. Reload to see it.", 409, code="conflict") from exc
         if submitted or phase.state != "open":
-            db.add(
-                MarkRevision(
-                    id=uuid7(), mark_id=mark.id, old_value=old, new_value=value, reason=reason or "", changed_by=principal.person_id
-                )
+            revision = MarkRevision(
+                id=uuid7(), mark_id=mark.id, old_value=old, new_value=value, reason=reason or "", changed_by=principal.person_id
             )
+            db.add(revision)
             db.flush()
+            _tell_guide_edit(db, principal, phase, team, criterion, student_id, old, value, reason or "", principal.person_id, revision.id)
         result = {"id": mark.id, "value": mark.value, "version": mark.version}
         mark_id = mark.id
     # Every save is in the log; after submitting, with the reason (CLAUDE.md: marks are real).
@@ -755,6 +755,73 @@ def submit_sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id
 # ---------- Corrections by a super admin ----------
 
 
+def _show(value: Decimal | None) -> str:
+    """8.50 -> 8.5 and 10.00 -> 10 (Decimal.normalize alone would write 1E+1)."""
+    if value is None:
+        return "no mark"
+    text_value = f"{value:f}"
+    return text_value.rstrip("0").rstrip(".") if "." in text_value else text_value
+
+
+def _coordinators(db: Session, team: Team) -> list[uuid.UUID]:
+    """Who hears of a guide's change to a mark: the department's project coordinators for the programme, else its dean
+    and department admin."""
+    coordinators = list(
+        db.scalars(
+            select(RoleAssignment.person_id).where(
+                RoleAssignment.role == "project_coordinator",
+                RoleAssignment.scope_type == "department",
+                RoleAssignment.scope_id == str(team.department_id),
+                RoleAssignment.revoked_at.is_(None),
+                or_(RoleAssignment.programme.is_(None), RoleAssignment.programme == team.programme),
+            )
+        )
+    )
+    if coordinators:
+        return coordinators
+    return notifications.holders(db, "dean", "department", team.department_id) + notifications.holders(
+        db, "dept_admin", "department", team.department_id
+    )
+
+
+def _tell_guide_edit(
+    db: Session,
+    principal: Principal,
+    phase: Phase,
+    team: Team,
+    criterion: Criterion,
+    student_id: uuid.UUID,
+    old: Decimal | None,
+    new: Decimal | None,
+    reason: str,
+    assessor_id: uuid.UUID,
+    revision_id: uuid.UUID,
+) -> None:
+    """12 Dec 2026: a team's guide changing a mark already given on that team (their own after submitting, or a judge's as a
+    super admin) is emailed to the project coordinators, with the old and new mark and the reason. Marks saved while still
+    scoring, before submitting, are not changes and send nothing."""
+    if principal.person_id not in results._guides(db, team):
+        return
+    names = dict(db.execute(select(Person.id, Person.name).where(Person.id.in_({student_id, assessor_id}))).tuples().all())
+    student = names.get(student_id, "a student")
+    whose = "their own mark" if assessor_id == principal.person_id else f"the mark {names.get(assessor_id, 'a judge')} gave"
+    notifications.notify(
+        db,
+        _coordinators(db, team),
+        kind="marks.guide_edit",
+        key=f"marks.guide_edit:{revision_id}",
+        title=f"{principal.name} changed a mark for {team.code}, a team they guide",
+        body=(
+            f"{principal.name} is the guide of {team.code} and changed {whose}.\n\n"
+            f"Review: {phase.name}\nStudent: {student}\nCriterion: {criterion.title}\n"
+            f"Mark: {_show(old)} -> {_show(new)} (out of {_show(criterion.max_marks)})\nReason given: {reason}\n\n"
+            "Open the team's marks in KIET Projects to see every judge's marks and the history of this one."
+        ),
+        staff_link=f"/staff/assessment/marks/?phase={phase.id}&team={team.id}",
+        skip=principal.person_id,
+    )
+
+
 def _correction_grant(db: Session, principal: Principal, phase: Phase, team: Team) -> Grant:
     return permissions.require(principal, "marks.revise_other", marking_target(db, phase, team), entity=str(team.id))
 
@@ -763,19 +830,23 @@ def all_marks(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: u
     """Every assessor's marks for the team, with who gave them and each earlier value: what a super admin needs to see
     before correcting one."""
     phase, team = load(db, phase_id, team_id)
-    _correction_grant(db, principal, phase, team)
+    target = marking_target(db, phase, team)
+    permissions.require(principal, "marks.view_each", target, entity=str(team.id))
     rubric = assessment.rubric(db, phase.id)
     criteria = {k["id"]: k for c in rubric for k in c["criteria"]}
     marks = list(db.scalars(select(Mark).where(Mark.team_id == team.id, Mark.criterion_id.in_(list(criteria)))))
     revisions = list(
         db.scalars(select(MarkRevision).where(MarkRevision.mark_id.in_([m.id for m in marks])).order_by(MarkRevision.changed_at))
     )
-    names = {
-        p.id: p.name
-        for p in db.scalars(
-            select(Person).where(Person.id.in_({m.assessor_id for m in marks} | {r.changed_by for r in revisions if r.changed_by}))
+    remarks = list(
+        db.scalars(
+            select(AssessorRemark)
+            .where(AssessorRemark.phase_id == phase.id, AssessorRemark.team_id == team.id)
+            .order_by(AssessorRemark.updated_at)
         )
-    }
+    )
+    people = {m.assessor_id for m in marks} | {r.changed_by for r in revisions if r.changed_by} | {r.assessor_id for r in remarks}
+    names = {p.id: p.name for p in db.scalars(select(Person).where(Person.id.in_(people)))}
     sheets = {
         s.assessor_id: s.submitted_at
         for s in db.scalars(select(AssessorSheet).where(AssessorSheet.phase_id == phase.id, AssessorSheet.team_id == team.id))
@@ -801,9 +872,12 @@ def all_marks(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: u
         .where(TeamMentor.team_id == team.id, TeamMentor.kind == "supervisor", TeamMentor.to_at.is_(None))
         .order_by(Person.name)
     ).all()
+    assessor_ids = {m.assessor_id for m in marks}
     return {
         "phase": {"id": phase.id, "code": phase.code, "name": phase.name, "state": phase.state},
         "team": {"id": team.id, "code": team.code, "title": team.title},
+        # Only a super admin corrects another assessor's mark; the others read.
+        "can_correct": permissions.can(principal, "marks.revise_other", target),
         "components": rubric,
         "students": [
             {"id": s.id, "name": s.name, "roll_no": s.roll_no, "attendance": attendance.get(s.id, "unmarked")} for s in _students(db, team)
@@ -813,9 +887,20 @@ def all_marks(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: u
         # Each assessor's role for this team: a panel judge, its guide, or both (their two parts are shown apart).
         "assessors": [
             {"id": a, "name": names.get(a, ""), "submitted_at": sheets.get(a), "role": _role(a, judges, guides, admins)}
-            for a in sorted(
-                {m.assessor_id for m in marks}, key=lambda a: (_role(a, judges, guides, admins) in ("guide", "admin"), names.get(a, ""))
-            )
+            for a in sorted(assessor_ids, key=lambda a: (_role(a, judges, guides, admins) in ("guide", "admin"), names.get(a, "")))
+        ],
+        # Every assessor's remarks (12 Dec 2026): on the whole team, or on one student.
+        "remarks": [
+            {
+                "assessor_id": r.assessor_id,
+                "by": names.get(r.assessor_id, ""),
+                "role": _role(r.assessor_id, judges, guides, admins),
+                "component_id": r.component_id,
+                "student_id": r.student_id,
+                "remark": r.remark,
+                "at": r.updated_at,
+            }
+            for r in remarks
         ],
         "marks": [
             {
@@ -883,9 +968,11 @@ def correct_mark(
     if phase.state != "open":
         db.execute(text("SELECT set_config('kpp.mark_override', :reason, true)"), {"reason": reason[:200]})
     old = mark.value
-    db.add(MarkRevision(id=uuid7(), mark_id=mark.id, old_value=old, new_value=value, reason=reason, changed_by=principal.person_id))
+    revision = MarkRevision(id=uuid7(), mark_id=mark.id, old_value=old, new_value=value, reason=reason, changed_by=principal.person_id)
+    db.add(revision)
     mark.value, mark.version = value, mark.version + 1
     db.flush()
+    _tell_guide_edit(db, principal, phase, team, criterion, student_id, old, value, reason, assessor_id, revision.id)
     # Published results are a frozen copy: say so, so the admin publishes again for students to see the change.
     result = {"id": mark.id, "value": mark.value, "version": mark.version, "publish_again": phase.state == "published"}
     assessor = db.get(Person, assessor_id)

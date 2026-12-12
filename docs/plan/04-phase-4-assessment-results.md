@@ -163,6 +163,16 @@ API: `GET /api/judge/panels`, `GET /api/judge/teams/{id}?phase=`, `PUT /api/mark
   logged with their mentor role. The sheet says at the top which hat the reader wears ("as its guide", "as a judge",
   or both), each part is labelled Guide's part, Judges' part or Absent students only; Marking (formerly Judging)
   opens on a count per job, and the staff home lists "teams to mark as guide" and "teams to mark as judge".
+- The guide reads the panel's side (12 Dec 2026, coordinator's request): `marks.view_each` lets the team's guide, and the
+  dean, department admin and project coordinators, open each judge's marks and remarks for a team, with every change
+  made after marking (the team page's Marks tab, and "See the panel's marks and remarks" under As guide in Marking).
+  Reading only: correcting another assessor's mark stays a super admin's (`marks.revise_other`). Remarks are shown as a
+  table (by, part, about whom, remark) there and in the Marks tab, for super admins too.
+- A guide's change to a mark on their own team is told to the project coordinators (12 Dec 2026): when the team's
+  guide changes a mark after submitting their sheet (or after marking closed), or corrects a judge's mark as a super
+  admin, the department's project coordinators for the programme (its dean and department admin when it has none) get
+  a notification and email with the student, criterion, old and new mark and the reason. Marks saved while still
+  scoring, before submitting, are not changes and send nothing.
 - Results: `app/policy/marks.py`; live results for staff with `marks.view_unpublished`; marking progress per phase;
   publishing freezes `published_result` per student (new version on republish, with a reason); `/results/` for students
   shows published phases only, each part with remarks, and the Phase I and Phase II totals, with a PDF download; staff

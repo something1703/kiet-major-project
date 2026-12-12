@@ -77,6 +77,7 @@ exempt the change from its penalty.
 | Edit someone else's mark, a judge's or a guide's, including the guide's marks for students absent at the review or a team absent as a whole (any time once marking has started; only marks that exist, never entered for them; after publishing, students see it on the next publish) | `marks.revise_other` | ✔ (reason) | | | | | **[C6] default: no** | | | |
 | Reject (phase/proposal/submission) | `reject.create` | ✔ | | S | S | | own teams | panel teams (phase) **[C23]** | | |
 | ~~Geocam snapshot~~ (removed 9 Dec 2026: the department takes no presentation photo) | ~~`geocam.capture`~~ | | | | | | | | | |
+| See each judge's marks and remarks for a team, with each mark's history (added 12 Dec 2026; correcting one stays `marks.revise_other`) | `marks.view_each` | ✔ | S | S | S | | own teams (guide) | | | |
 | View marks before publishing | `marks.view_unpublished` | ✔ | R | S | S | | own marks + own teams' panel marks **[C6]** | own marks | own marks | |
 | View published results | `results.view` | ✔ | S | S | S | S | own teams | | | own (remarks only, never a mark: 11 Dec 2026) |
 | Claim Sem 8 outcome | `outcome.claim` | | | | | | | | | own team |
