@@ -133,6 +133,8 @@ export const STAFF_HELP: HelpTopic[] = [
       "Add a progress entry after each review. A change more than a day later needs a reason.",
       "Accept, return or reject each submission. A rejection is shown to every member of the team.",
       "As supervisor (guide) you give the guide marks. When marking opens, Marking lists your teams under As guide (the team page has a Mark button too). Your sheet shows only the guide's part, plus every part for a student who was absent: the judges' part of the students who presented is the panel's, even if you are a judge on another panel or a super admin. Mark each student, write a remark for the team and choose Submit team.",
+      "To see what the panel gave your students, open the team and choose Marks, or in Marking choose See the panel's marks and remarks under the team: each judge's marks per criterion and their remarks, in a table. You can read them; you cannot change a judge's mark.",
+      "A change you make to a mark after submitting needs a reason, and the project coordinator is emailed about it.",
     ],
   },
   {

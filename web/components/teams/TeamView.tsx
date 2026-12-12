@@ -53,8 +53,10 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
   };
   const status = TEAM_STATUS[team.status];
   const me = useMe();
-  const marksReader = area === "staff" && me.person.roles.some((role) => MARKS_READERS.includes(role.role));
-  // The Marks tab is for the people who run projects; nobody has a Timeline tab now (rejections show on the Overview).
+  // The Marks tab is for the people who run projects and, since 12 Dec 2026, the team's own guide (the panel's marks and
+  // remarks for their students); nobody has a Timeline tab now (rejections show on the Overview).
+  const guidesIt = team.mentor_details.some((mentor) => mentor.person_id === me.person.id);
+  const marksReader = area === "staff" && (guidesIt || me.person.roles.some((role) => MARKS_READERS.includes(role.role)));
   const tabs = TABS.filter((item) => item.key !== "marks" || marksReader);
   const [tab, setTab] = useTab(tabs);
   const supervisor = team.mentor_details.find((mentor) => mentor.kind === "supervisor");
@@ -104,7 +106,7 @@ function Team({ area, team, onChange, reload }: { area: "staff" | "student"; tea
           <SynopsisCallout team={team} />
         </div>
       )}
-      {tab === "marks" && <MarksTab team={team} canSeeEachJudge={me.person.roles.some((role) => role.role === "super_admin")} />}
+      {tab === "marks" && <MarksTab team={team} />}
       {tab === "proposal" && <ProposalTab team={team} />}
       {tab === "progress" && <ProgressTab team={team} area={area} />}
       {tab === "submissions" && <SubmissionsTab team={team} />}

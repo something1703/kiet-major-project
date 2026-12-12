@@ -13,11 +13,13 @@ import { PageHeader, Panel, TableFrame, tdClass, thClass } from "@/components/ui
 import { api, errorMessage } from "@/lib/api/client";
 import type { AllMarks, StudentResult } from "@/lib/api/types";
 import { formatDateTime, groupName } from "@/lib/format";
+import { RemarksTable } from "@/components/teams/MarksTab";
 import { useQuery } from "@/lib/use-query";
 
 const ROLE = { judge: "Judge", guide: "Guide", judge_and_guide: "Judge and guide", admin: "Super admin", other: "Assessor" } as const;
 
-/** Every judge's marks for one team, and a super admin's correction of one of them (with a reason, kept as history). */
+/** Every judge's marks and remarks for one team, and a super admin's correction of one of them (with a reason, kept as
+ *  history). The team's guide and the coordinators read it without correcting (12 Dec 2026). */
 export default function TeamMarksPage() {
   return (
     <SignedIn area="staff">
@@ -40,6 +42,7 @@ function FromQuery() {
 
 /** Students absent or on leave at the review: the judges do not mark them, their guide gives every mark (11 Dec 2026). */
 function Absentees({ d }: { d: AllMarks }) {
+  const canCorrect = Boolean(d.can_correct);
   const away = d.students.filter((s) => s.attendance === "absent" || s.attendance === "leave");
   if (away.length === 0) return null;
   const guide = d.guides?.length ? d.guides.join(", ") : null;
@@ -56,8 +59,8 @@ function Absentees({ d }: { d: AllMarks }) {
       <p>
         {guide ? (
           <>
-            Their guide, <span className="font-semibold">{guide}</span>, gives every mark for them, from Your marking under &quot;Your teams as
-            guide&quot;. You can give or correct them too.
+            Their guide, <span className="font-semibold">{guide}</span>, gives every mark for them, from Marking under &quot;As guide&quot;.
+            {canCorrect && " You can give or correct them too."}
           </>
         ) : (
           "This team has no guide assigned. You can give their marks yourself, or assign a supervisor on the team's page."
@@ -70,7 +73,7 @@ function Absentees({ d }: { d: AllMarks }) {
           (Reopen) to let them.
         </p>
       )}
-      {missing.length > 0 && d.phase.state === "open" && (
+      {canCorrect && missing.length > 0 && d.phase.state === "open" && (
         <p className="mt-2">
           <Link className="font-semibold underline" href={`/staff/score/?phase=${d.phase.id}&team=${d.team.id}`}>
             Give the marks of {missing.length === 1 ? missing[0].name : "the students still to mark"}
@@ -107,6 +110,17 @@ function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
   const mark = (assessor: string, criterion: string, student: string) =>
     d.marks.find((m) => m.assessor_id === assessor && m.criterion_id === criterion && m.student_id === student);
   const changed = d.marks.filter((m) => m.history.length > 0);
+  const canCorrect = Boolean(d.can_correct);
+  const remarks = (d.remarks ?? []).map((r, i) => {
+    return {
+      key: `${r.assessor_id}-${r.component_id}-${r.student_id ?? "team"}-${i}`,
+      by: r.by,
+      role: r.role ? ROLE[r.role] : undefined,
+      remark: r.remark,
+      part: d.components.find((c) => c.id === r.component_id)?.name ?? "",
+      student: r.student_id ? (d.students.find((s) => s.id === r.student_id)?.name ?? null) : null,
+    };
+  });
   return (
     <>
       <Link
@@ -120,14 +134,18 @@ function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
         }}
         className="mb-4 inline-flex items-center gap-1 text-sm font-semibold text-navy-900 hover:underline"
       >
-        <ChevronLeft aria-hidden="true" className="size-4" /> Assessment
+        <ChevronLeft aria-hidden="true" className="size-4" /> Back
       </Link>
       <PageHeader
         eyebrow={`${d.phase.name} · ${d.team.code}`}
         title={`${groupName(d.team.code)} marks`}
-        description={`${d.team.title || "No title yet"}. Every judge's and the guide's marks, as they gave them. A correction needs a reason; the old value, the reason and your name are kept and shown below.`}
+        description={
+          canCorrect
+            ? `${d.team.title || "No title yet"}. Every judge's and the guide's marks and remarks, as they gave them. A correction needs a reason; the old value, the reason and your name are kept and shown below.`
+            : `${d.team.title || "No title yet"}. Every judge's and the guide's marks and remarks, as they gave them, and any change made after marking. You can read them here; only a super admin corrects another person's mark.`
+        }
       />
-      {d.phase.state === "open" && (
+      {canCorrect && d.phase.state === "open" && (
         <p className="mb-4 text-sm text-ink">
           A judge or the guide has not marked?{" "}
           <Link className="font-semibold text-navy-900 underline" href={`/staff/score/?phase=${d.phase.id}&team=${d.team.id}`}>
@@ -136,7 +154,7 @@ function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
           on the team&apos;s marking sheet.
         </p>
       )}
-      {d.phase.state === "published" && (
+      {canCorrect && d.phase.state === "published" && (
         <Notice tone="warning" title="Results are published">
           You can still correct a mark. Students keep seeing the published results until you publish this phase again on the Assessment
           page.
@@ -144,16 +162,30 @@ function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
       )}
       <Absentees d={d} />
       {d.assessors.length === 0 ? (
-        <Notice tone="info">
-          {d.students.length > 0 && d.students.every((s) => s.attendance === "absent" || s.attendance === "leave")
-            ? "Nobody has marked this team yet. The whole team was absent, so the judges had nothing to mark: every mark comes from the guide or from you. You can give their marks yourself, or correct the guide's once given, with a reason."
-            : "Nobody has marked this team yet."}
-        </Notice>
+        <div className="space-y-6">
+          <Notice tone="info">
+            {d.students.length > 0 && d.students.every((s) => s.attendance === "absent" || s.attendance === "leave")
+              ? canCorrect
+                ? "Nobody has marked this team yet. The whole team was absent, so the judges had nothing to mark: every mark comes from the guide or from you. You can give their marks yourself, or correct the guide's once given, with a reason."
+                : "Nobody has marked this team yet. The whole team was absent, so the judges had nothing to mark: every mark comes from the guide."
+              : "Nobody has marked this team yet."}
+          </Notice>
+          {remarks.length > 0 && (
+            <Panel title={`Remarks (${remarks.length})`} id="remarks">
+              <RemarksTable remarks={remarks} />
+            </Panel>
+          )}
+        </div>
       ) : (
         <div className="space-y-6">
           {results.data && <SideBySide d={d} results={results.data} />}
           {results.error && <Notice tone="error">{results.error}</Notice>}
-          <h2 className="pt-2 font-display text-lg font-bold text-navy-900">Each judge&apos;s and guide&apos;s marks (tap a mark to correct it)</h2>
+          <Panel title={`Remarks (${remarks.length})`} id="remarks" description="What each judge and the guide wrote, on the whole team or on one student.">
+            {remarks.length === 0 ? <p className="text-sm text-muted">No remarks yet.</p> : <RemarksTable remarks={remarks} />}
+          </Panel>
+          <h2 className="pt-2 font-display text-lg font-bold text-navy-900">
+            Each judge&apos;s and guide&apos;s marks{canCorrect ? " (tap a mark to correct it)" : ""}
+          </h2>
           {d.assessors.map((assessor) => {
             // Only the parts this person marked: a guide's table has the guide's part, a judge's the judges' parts.
             const own = criteria.filter((k) => {
@@ -188,6 +220,13 @@ function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
                       {own.map((k) => {
                         const m = mark(assessor.id, k.id, student.id);
                         if (!m) return <td key={k.id} className={`${tdClass} text-muted`}>—</td>;
+                        if (!canCorrect)
+                          return (
+                            <td key={k.id} className={`${tdClass} tabular font-semibold text-navy-900`}>
+                              {Number(m.value)}
+                              {m.history.length > 0 && <History aria-label="Changed after marking" className="ml-1.5 inline size-3.5 text-brand-500" />}
+                            </td>
+                          );
                         return (
                           <td key={k.id} className={`${tdClass} tabular`}>
                             <button
@@ -243,7 +282,7 @@ function TeamMarks({ phaseId, teamId }: { phaseId: string; teamId: string }) {
           )}
         </div>
       )}
-      {editing && (
+      {editing && canCorrect && (
         <Correction
           cell={editing}
           phaseId={phaseId}

@@ -26,7 +26,7 @@ const MARKER_STATE: Record<Review["markers"][number]["state"], { label: string; 
 const show = (value: string) => String(Number(value));
 
 /** Staff: the team's marks in every review that has opened (today's presentation and any later one). Read only. */
-export function MarksTab({ team, canSeeEachJudge }: { team: TeamDetail; canSeeEachJudge: boolean }) {
+export function MarksTab({ team }: { team: TeamDetail }) {
   const marks = useQuery(`team-marks-${team.id}`, () => api.teamMarks(team.id));
   if (marks.error) return <Notice tone="error">{marks.error}</Notice>;
   if (!marks.data) return <Loading />;
@@ -39,7 +39,7 @@ export function MarksTab({ team, canSeeEachJudge }: { team: TeamDetail; canSeeEa
   return (
     <div className="space-y-6">
       {marks.data.phases.map((review) => (
-        <ReviewMarks key={review.id} review={review} teamId={team.id} canSeeEachJudge={canSeeEachJudge} />
+        <ReviewMarks key={review.id} review={review} teamId={team.id} canSeeEachJudge={Boolean(marks.data?.can_see_each)} />
       ))}
     </div>
   );
@@ -66,7 +66,7 @@ function ReviewMarks({ review, teamId, canSeeEachJudge }: { review: Review; team
       actions={
         canSeeEachJudge && (
           <Link href={`/staff/assessment/marks/?phase=${review.id}&team=${teamId}`} className="text-sm font-semibold text-brand-600 hover:underline">
-            Each judge&apos;s marks
+            Each judge&apos;s marks and remarks
           </Link>
         )
       }
@@ -146,23 +146,52 @@ function ReviewMarks({ review, teamId, canSeeEachJudge }: { review: Review; team
         </TableFrame>
       )}
 
-      {remarks.length > 0 && (
-        <details className="mt-4 rounded-2xl bg-surface p-4 text-sm ring-1 ring-line">
-          <summary className="cursor-pointer font-semibold text-navy-900">Remarks ({remarks.length})</summary>
-          <ul className="mt-3 space-y-3">
-            {remarks.map((remark) => (
-              <li key={remark.key}>
-                <p className="text-ink">{remark.remark}</p>
-                <p className="text-xs text-muted">
-                  {remark.by} · {remark.part}
-                  {remark.student && ` · about ${remark.student}`}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      <div className="mt-6">
+        <h3 className="mb-2 text-sm font-semibold text-navy-900">Remarks from the panel and the guide ({remarks.length})</h3>
+        {remarks.length === 0 ? (
+          <p className="text-sm text-muted">No remarks yet.</p>
+        ) : (
+          <RemarksTable remarks={remarks} />
+        )}
+      </div>
     </Panel>
+  );
+}
+
+/** Who wrote each remark, on which part, about whom: a table, so the panel's remarks are read at a glance (12 Dec 2026). */
+export function RemarksTable({ remarks }: { remarks: { key: string; by: string; role?: string; remark: string; part: string; student: string | null }[] }) {
+  return (
+    <TableFrame label="Remarks" minWidth="min-w-[560px]">
+      <thead>
+        <tr>
+          <th scope="col" className={thClass}>
+            By
+          </th>
+          <th scope="col" className={thClass}>
+            Part
+          </th>
+          <th scope="col" className={thClass}>
+            About
+          </th>
+          <th scope="col" className={thClass}>
+            Remark
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {remarks.map((remark) => (
+          <tr key={remark.key}>
+            <td className={`${tdClass} whitespace-nowrap`}>
+              <span className="font-semibold text-ink">{remark.by}</span>
+              {remark.role && <span className="block text-xs text-muted">{remark.role}</span>}
+            </td>
+            <td className={`${tdClass} whitespace-nowrap`}>{remark.part}</td>
+            <td className={`${tdClass} whitespace-nowrap`}>{remark.student ?? "Whole team"}</td>
+            <td className={`${tdClass} text-ink`}>{remark.remark}</td>
+          </tr>
+        ))}
+      </tbody>
+    </TableFrame>
   );
 }
 

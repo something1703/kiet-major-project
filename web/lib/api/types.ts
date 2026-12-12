@@ -684,6 +684,18 @@ export type MarkingSheet = {
 export type AllMarks = {
   phase: { id: string; code: string; name: string; state: string };
   team: { id: string; code: string; title: string };
+  /** Only a super admin corrects another assessor's mark; a guide or coordinator reads (12 Dec 2026). */
+  can_correct?: boolean;
+  /** Every assessor's remarks, on the whole team (student_id null) or on one student (12 Dec 2026). */
+  remarks?: {
+    assessor_id: string;
+    by: string;
+    role?: "judge" | "guide" | "judge_and_guide" | "admin" | "other";
+    component_id: string;
+    student_id: string | null;
+    remark: string;
+    at: string;
+  }[];
   components: RubricComponent[];
   students: { id: string; name: string; roll_no: string | null; attendance?: "present" | "absent" | "leave" | "unmarked" }[];
   /** The team's guide (current supervisor), who gives the marks of students absent at the review. */
@@ -724,6 +736,8 @@ export type StudentResult = {
 /** A team's marks in every review that has opened (the team page's Marks tab; staff who may see unpublished marks). */
 export type TeamMarks = {
   team_id: string;
+  /** May open each judge's marks and remarks (marks.view_each): admins and the team's guide (12 Dec 2026). */
+  can_see_each?: boolean;
   phases: {
     id: string;
     code: string;

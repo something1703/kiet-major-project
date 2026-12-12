@@ -100,6 +100,12 @@ function Judge() {
                       {team.absent ? <Pill tone="red">{team.absent === 1 ? "1 absent: you give their marks" : `${team.absent} absent: you give their marks`}</Pill> : null}
                     </span>
                   </Link>
+                  <Link
+                    href={`/staff/assessment/marks/?phase=${team.phase_id}&team=${team.team_id}`}
+                    className="ml-4 mt-1 inline-block text-sm font-semibold text-brand-600 hover:underline"
+                  >
+                    See the panel&apos;s marks and remarks for {groupName(team.code)}
+                  </Link>
                 </li>
               ))}
             </ol>
