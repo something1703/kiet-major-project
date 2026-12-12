@@ -199,7 +199,7 @@ def send(db: Session, principal: Principal, phase_id: uuid.UUID, people: list[uu
             lines += ["", "As guide (your part, and every mark of a student who was absent):", *map(_team_line, guide)]
         if judge:
             lines += ["", "As judge:", *map(_team_line, judge)]
-        lines += ["", "Open Judging in KIET Projects, choose the team, enter the marks and press Submit."]
+        lines += ["", "Open Marking in KIET Projects, choose the team, enter the marks and press Submit."]
         teams = len(person["teams"])
         emails += notifications.notify(
             db,

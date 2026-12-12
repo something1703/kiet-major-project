@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from .. import permissions
 from ..models import ProgressEntry, Submission, Team, TeamMentor
 from ..permissions import Principal
-from . import bank, change_requests, proposals, registration, team_requests, teams
+from . import bank, change_requests, marking, proposals, registration, team_requests, teams
 from .progress import overdue_weeks
 
 
@@ -23,6 +23,11 @@ def for_staff(db: Session, principal: Principal) -> list[dict[str, Any]]:
         if count:
             items.append({"key": key, "count": count, "title": title, "link": link})
 
+    # Marking open now (12 Dec 2026): the teams the reader still has to mark, as guide and as judge, apart.
+    guiding = [t for t in marking.my_guide_teams(db, principal) if not t["submitted"]]
+    add("marking_guide", len(guiding), "teams to mark as guide", "/staff/judge/#guide")
+    judging = [t for p in marking.my_panels(db, principal) if p["state"] == "open" for t in p["teams"] if not t["submitted"]]
+    add("marking_judge", len(judging), "teams to mark as judge", "/staff/judge/")
     queue = proposals.queue(db, principal)
     add("proposals", len(queue), "proposals to review", f"/staff/team/?id={queue[0]['team_id']}#proposal" if queue else "")
     changes = change_requests.waiting_for(db, principal)

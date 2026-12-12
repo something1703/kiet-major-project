@@ -85,10 +85,29 @@ def is_guide(db: Session, principal: Principal, phase: Phase, team: Team) -> boo
     return grant is not None and grant.role != "super_admin"
 
 
+def judges_team(db: Session, phase: Phase, team: Team, person_id: uuid.UUID) -> bool:
+    """Whether the person sits on the panel that judges this team in this phase."""
+    return person_id in results._required(db, phase, team)[1]
+
+
 def mark_route(db: Session, principal: Principal, phase: Phase, team: Team, component: Component) -> tuple[Grant | None, bool]:
     """(the grant to mark this component of this team, or None; True when it covers only students absent at the review).
     A judge marks the panel part of present students; the supervisor part is the team's supervisor's; the guide marks
-    every part for students who were absent. A judge who guides the team does both, kept apart by part and student."""
+    every part for students who were absent. A judge who guides the team does both, kept apart by part and student.
+
+    The team's own guide marks it as its guide and nothing else (12 Dec 2026): a guide who is also a super admin, or a
+    judge on another panel, is never asked for the judges' part of their own team's students who presented, unless
+    they sit on that team's panel. Their own part is given as its guide (the mentor grant where they hold one)."""
+    if principal.person_id in results._guides(db, team) and not judges_team(db, phase, team, principal.person_id):
+        if component.assessor_kind == "supervisor":
+            target = marking_target(db, phase, team)
+            mentor = next(
+                (g for g in principal.grants if g.role in ("mentor", "committee_member") and permissions.covers(g, target)),
+                None,
+            )
+            return (mentor or own_grant(db, principal, phase, team, component)), False
+        absent_grant = permissions.granting(principal, "marks.absent", marking_target(db, phase, team))
+        return (absent_grant, True) if absent_grant is not None else (None, False)
     grant = own_grant(db, principal, phase, team, component)
     if grant is not None:
         return grant, False
@@ -379,6 +398,8 @@ def sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.
         "students": [{"id": s.id, "name": s.name, "roll_no": s.roll_no, "attendance": attendance.get(s.id, "unmarked")} for s in students],
         # The guide gives the marks of students absent at the review; nobody else marks them.
         "you_guide": guide,
+        # On the panel that judges this team: a judge who also guides it gives both parts, apart.
+        "you_judge": judges_team(db, phase, team, principal.person_id),
         # A super admin gives an absent student's marks too (12 Dec 2026), and corrects the guide's.
         "marks_absent": guide or permissions.can(principal, "marks.revise_other"),
         "filled": filled_cells,

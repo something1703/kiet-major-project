@@ -1,12 +1,13 @@
 """An assessment day end to end (Phase 4): rubric, panel, marking, submit, revise with a reason, close, publish."""
 
+import uuid
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
-from app.models import AuditLog, Job, MarkRevision
+from app.models import AuditLog, Job, Mark, MarkRevision
 from conftest import bearer
 from test_mentoring import build_team
 
@@ -447,6 +448,66 @@ def test_a_super_admin_stands_in_for_judges_who_gave_no_mark_and_changes_marks_a
     assert score(k) == 5.0
     # A coordinator can do none of this.
     assert client.put("/api/marks", json=cell(panel_b, "1"), headers=bearer(day["coordinator"])).status_code == 403
+
+
+def test_a_guide_who_is_also_a_super_admin_marks_their_own_team_only_as_its_guide(client, day, make, db):
+    """12 Dec 2026: the team's own guide is never asked for the judges' part of their students who presented, whatever other
+    role they hold (here a super admin), and a mark they gave there never stands in for a judge."""
+    phase_id, team_id = day["phase"]["id"], day["team"]["id"]
+    guide = day["supervisor"]
+    make.role(guide, "super_admin", "university")
+    first, second = day["judges"]
+    client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"]))
+    sheet_url = f"/api/phases/{phase_id}/teams/{team_id}/sheet"
+    absent = day["students"][2]
+    body = {"phase_id": phase_id, "team_id": team_id, "student_id": str(absent.id), "status": "absent"}
+    assert client.put("/api/attendance", json=body, headers=bearer(first)).status_code == 204
+
+    sheet = client.get(sheet_url, headers=bearer(guide)).json()
+    assert sheet["you_guide"] is True
+    # The judges' part is theirs only for the absent student; their own part for everyone who presented.
+    assert [(c["name"], c["absent_only"]) for c in sheet["components"]] == [("Presentation", True), ("Supervisor", False)]
+    present = next(s for s in sheet["students"] if s["attendance"] != "absent")
+    panel_k = sheet["components"][0]["criteria"][0]
+    cell = {"phase_id": phase_id, "team_id": team_id, "criterion_id": panel_k["id"], "student_id": present["id"], "value": "9"}
+    assert client.put("/api/marks", json=cell, headers=bearer(guide)).status_code == 403
+    assert client.put("/api/marks", json={**cell, "student_id": str(absent.id)}, headers=bearer(guide)).status_code == 200
+
+    # Their own part and the absent student's marks, then Submit: nothing of the judges' part is asked for.
+    mark_all(client, guide, day, sheet, lambda c: c["max_marks"])
+    remark(client, guide, day, sheet["components"][1]["id"])
+    done = client.post(f"/api/phases/{phase_id}/teams/{team_id}/submit", json={}, headers=bearer(guide))
+    assert done.status_code == 200, done.json()
+    # The guide's own marks are logged as the guide's, not a super admin's.
+    entry = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.action == "marks.save", AuditLog.actor_id == guide.id, AuditLog.team_id == uuid.UUID(team_id))
+        .order_by(AuditLog.at.desc())
+    ).first()
+    assert entry.actor_role == "mentor"
+
+    # A judges' mark the guide gave before this rule (kept, never deleted) does not stand in for a judge who has not marked.
+    db.add(
+        Mark(
+            criterion_id=uuid.UUID(panel_k["id"]),
+            team_id=uuid.UUID(team_id),
+            student_id=uuid.UUID(present["id"]),
+            assessor_id=guide.id,
+            value=Decimal("10"),
+        )
+    )
+    db.commit()
+    judge_cell = {**cell, "value": "4"}
+    assert client.put("/api/marks", json=judge_cell, headers=bearer(first)).status_code == 200
+    live = client.get(f"/api/phases/{phase_id}/teams/{team_id}/results", headers=bearer(day["admin"])).json()
+    row = next(r for r in live if r["student_id"] == present["id"])
+    (k,) = [k for part in row["components"] for k in part["criteria"] if k["id"] == panel_k["id"]]
+    assert k["score"] is None and k["given"] == 1
+    assert client.put("/api/marks", json={**judge_cell, "value": "6"}, headers=bearer(second)).status_code == 200
+    live = client.get(f"/api/phases/{phase_id}/teams/{team_id}/results", headers=bearer(day["admin"])).json()
+    row = next(r for r in live if r["student_id"] == present["id"])
+    (k,) = [k for part in row["components"] for k in part["criteria"] if k["id"] == panel_k["id"]]
+    assert float(k["score"]) == 5.0
 
 
 def test_the_database_refuses_marks_out_of_range_or_outside_an_open_phase(client, day, db):

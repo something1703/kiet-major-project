@@ -137,7 +137,8 @@ def team_results(db: Session, phase: Phase, team: Team) -> list[dict[str, Any]]:
                     given = here
                 else:
                     given = [m for m in here if m.assessor_id in counted_judges]
-                    stand_in = [m for m in here if m.assessor_id in admins and m.assessor_id not in counted_judges]
+                    # Never the team's own guide (12 Dec 2026): their marks on the judges' part stay apart and never count.
+                    stand_in = [m for m in here if m.assessor_id in admins and m.assessor_id not in counted_judges | guides]
                     if len(given) < required and stand_in:
                         # A super admin's mark stands in for the judges who gave none (12 Dec 2026): it counts once, with the
                         # judges' marks that exist, and is set aside once every judge has marked.

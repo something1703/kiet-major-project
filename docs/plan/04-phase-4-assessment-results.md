@@ -155,6 +155,14 @@ API: `GET /api/judge/panels`, `GET /api/judge/teams/{id}?phase=`, `PUT /api/mark
   every panel judge has marked (their one mark stands in for the judges who gave none, averaged with the judges' marks
   that exist, and is set aside once every judge has marked). Where a mark already counts, saving changes it with a
   reason (`marks.correct`); where every judge has marked, they change one judge's mark on the team's marks page.
+- The team's own guide marks it only as its guide (12 Dec 2026, owner's request: guide and judge marks were colliding).
+  Their sheet holds the guide's part for the students who presented and every part for those absent or on leave, and
+  nothing of the judges' part, even when the guide is a super admin or a judge on another panel; only a guide who sits
+  on the team's own panel also gives the judges' part, kept apart. A judges'-part mark a guide gave their own team
+  before this (a super admin guide had to, to submit) is kept but never stands in for a judge. The guide's own part is
+  logged with their mentor role. The sheet says at the top which hat the reader wears ("as its guide", "as a judge",
+  or both), each part is labelled Guide's part, Judges' part or Absent students only; Marking (formerly Judging)
+  opens on a count per job, and the staff home lists "teams to mark as guide" and "teams to mark as judge".
 - Results: `app/policy/marks.py`; live results for staff with `marks.view_unpublished`; marking progress per phase;
   publishing freezes `published_result` per student (new version on republish, with a reason); `/results/` for students
   shows published phases only, each part with remarks, and the Phase I and Phase II totals, with a PDF download; staff

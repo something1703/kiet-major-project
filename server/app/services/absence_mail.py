@@ -226,7 +226,7 @@ def send(db: Session, principal: Principal, phase_id: uuid.UUID, include_leave: 
                     f"These students of the teams you guide were marked absent or on leave at {phase.name}:",
                     *lines,
                     "The judges do not mark them: as their guide, you give their marks for every part of this review. "
-                    "Open Judging in KIET Projects, choose the team and enter their marks.",
+                    "Open Marking in KIET Projects, choose the team and enter their marks.",
                     "Each student has been emailed too. If a student was there, ask the panel or the project coordinator to"
                     " correct the attendance.",
                 ]
