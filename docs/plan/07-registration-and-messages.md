@@ -89,6 +89,18 @@ and by email.
   `attendance.notify`), emails the students absent at a chosen review, their guides and the dean (see
   [04 As built](04-phase-4-assessment-results.md#as-built)); those sends are kept in the same history, where
   `GET /api/messages` marks them `kind: "absence"` (others `kind: "message"`).
+- **Pending marking** (added 12 Dec 2026, owner's request; roles of `marking.remind`: super admin, dean, department
+  admin, project coordinator). For a chosen review it lists every judge and guide whose marks are not all in, worked
+  out exactly as the review's marking progress (`results.progress`: a judge who has not submitted or not given every
+  panel mark of the students who presented; a guide whose part, or the marks of an absent student, are missing), with
+  the students each still has to mark (`GET /api/phases/{id}/pending-marks`). One button
+  (`POST …/pending-marks/email`, optionally `people`: whom) emails each chosen person one list of their teams and
+  students, and the department's deans and the sender one list of everyone, including teams with no guide. It can be
+  sent again (each send has its own key); the list shows when each person was last reminded. Kept in the history as
+  `kind: "marking"` and logged as `marking.remind`. Marks are only read.
+- The page opens on three cards (Message students, Pending marking, Absent students), and the same emails are linked
+  from the staff home page (Emails and reminders) and the review's Marking and results view (Send reminders), so they
+  are easy to find. With one programme run or one opened review, the review is chosen automatically.
 
 **Writing, preview and replies (as built, 11 Dec 2026; owner's request):**
 - **Formatting.** The message box has a toolbar (Bold, Italic, bulleted list, numbered list, link; Ctrl/⌘+B and +I)

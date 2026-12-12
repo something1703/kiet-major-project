@@ -636,6 +636,79 @@ def test_absent_students_their_guide_and_the_dean_are_emailed_once(client, day, 
     assert [m["kind"] for m in listed if m["kind"] == "absence"] == ["absence", "absence"]
 
 
+def test_judges_and_guides_with_marks_to_give_are_reminded_and_the_dean_gets_the_list(client, day, make, db):
+    """12 Dec 2026: Messages lists everyone who still owes marks at a review; one button emails each of them what they owe,
+    and the dean and the sender the whole list. It can be sent again; nobody whose marks are all in is emailed."""
+    phase_id, team_id = day["phase"]["id"], day["team"]["id"]
+    judge, other = day["judges"]
+    guide, students = day["supervisor"], day["students"]
+    dean = make.staff("dean", day["department"])
+    url = f"/api/phases/{phase_id}/pending-marks"
+    sheet_url = f"/api/phases/{phase_id}/teams/{team_id}/sheet"
+    client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"]))
+    absent = students[2]
+    body = {"phase_id": phase_id, "team_id": team_id, "student_id": str(absent.id), "status": "absent"}
+    assert client.put("/api/attendance", json=body, headers=bearer(judge)).status_code == 204
+
+    # The first judge gives every mark and submits; the other judge and the guide have given none.
+    mark_all(client, judge, day, client.get(sheet_url, headers=bearer(judge)).json(), lambda c: Decimal(c["max_marks"]) - 1)
+    sheet = client.get(sheet_url, headers=bearer(judge)).json()
+    remark(client, judge, day, sheet["components"][0]["id"])
+    assert client.post(f"/api/phases/{phase_id}/teams/{team_id}/submit", json={}, headers=bearer(judge)).status_code == 200
+
+    view = client.get(url, headers=bearer(dean)).json()
+    assert view["deans"] == [dean.name]
+    owed = {p["name"]: p for p in view["people"]}
+    assert set(owed) == {other.name, guide.name}
+    (as_judge,) = owed[other.name]["teams"]
+    assert as_judge["as"] == "judge" and absent.name not in {s["name"] for s in as_judge["students"]} and len(as_judge["students"]) == 2
+    (as_guide,) = owed[guide.name]["teams"]
+    # The guide owes their part for the students who presented and every mark of the absent student.
+    assert as_guide["as"] == "guide" and len(as_guide["students"]) == 3
+    assert {s["name"]: s["absent"] for s in as_guide["students"]}[absent.name] is True
+    assert all(p["reminded_at"] is None for p in view["people"])
+
+    # Only the matrix's roles may send: not a guide, a judge or a student.
+    for outsider in (guide, judge, students[0]):
+        assert client.post(f"{url}/email", json={}, headers=bearer(outsider)).status_code == 403
+        assert client.get(url, headers=bearer(outsider)).status_code == 403
+
+    def mails_to(person):
+        jobs = db.scalars(select(Job).where(Job.kind == "email.send", Job.payload["to"].astext == str(person.email))).all()
+        return [j for j in jobs if j.payload["subject"].startswith(("Marks still to give", "Marking pending"))]
+
+    sent = client.post(f"{url}/email", json={"note": "Please finish by Monday."}, headers=bearer(day["coordinator"])).json()
+    assert (sent["people"], sent["deans"]) == (2, 1)
+    assert mails_to(judge) == []
+    (guide_mail,) = mails_to(guide)
+    text_ = guide_mail.payload["text"]
+    assert "As guide" in text_ and absent.name in text_ and day["team"]["code"] in text_ and "Please finish by Monday." in text_
+    (judge_mail,) = mails_to(other)
+    assert "As judge" in judge_mail.payload["text"] and absent.name not in judge_mail.payload["text"]
+    (dean_mail,) = mails_to(dean)
+    assert (
+        "Marking pending" in dean_mail.payload["subject"]
+        and guide.name in dean_mail.payload["text"]
+        and other.name in dean_mail.payload["text"]
+    )
+    # The sender gets the same list.
+    (copy,) = mails_to(day["coordinator"])
+    assert copy.payload["subject"] == dean_mail.payload["subject"]
+    entry = db.scalars(select(AuditLog).where(AuditLog.action == "marking.remind", AuditLog.entity_id == phase_id)).one()
+    assert sorted(entry.after["people"]) == sorted([str(other.id), str(guide.id)])
+
+    # Sent again, to the guide alone: a reminder can be repeated, and the list shows when each was last reminded.
+    sent = client.post(f"{url}/email", json={"people": [str(guide.id)]}, headers=bearer(day["admin"])).json()
+    assert sent["people"] == 1 and len(mails_to(guide)) == 2 and len(mails_to(other)) == 1
+    view = client.get(url, headers=bearer(day["admin"])).json()
+    assert all(p["reminded_at"] for p in view["people"]) and len(view["sent"]) == 2
+    # Someone with nothing to give is never emailed.
+    nobody = client.post(f"{url}/email", json={"people": [str(judge.id)]}, headers=bearer(day["admin"]))
+    assert nobody.status_code == 422 and nobody.json()["code"] == "no_recipients"
+    listed = client.get("/api/messages", headers=bearer(day["admin"])).json()
+    assert [m["kind"] for m in listed if m["kind"] == "marking"] == ["marking", "marking"]
+
+
 def test_the_team_page_lists_marks_for_every_opened_review(client, day):
     phase_id, team_id = day["phase"]["id"], day["team"]["id"]
     url = f"/api/teams/{team_id}/marks"

@@ -387,6 +387,9 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
                 # Judges and the guide apart: a guide who is not on the panel is never listed with the judges.
                 "submitted_by": sorted(names[j] for j in counted & submitted_ids),
                 "waiting_for": waiting,
+                # The same people by id, for reminders (services/pending_marks).
+                "waiting_ids": sorted(str(j) for j in counted if j not in submitted_ids or given.get(j, 0) < needed),
+                "guide_ids": sorted(str(g) for g in guide_ids),
                 # The guide's part: none (the rubric has no supervisor part), no_guide, waiting, marking or submitted.
                 "guide_state": guide_state,
                 "guide_marks": [min(guide_given, guide_needed), guide_needed],

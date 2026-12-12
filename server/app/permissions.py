@@ -230,6 +230,8 @@ RULES: dict[str, dict[str, Reach]] = {
     },
     # Email the students marked absent at a review, their guides and the dean (11 Dec 2026).
     "attendance.notify": {"super_admin": EVERYWHERE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
+    # Email the judges and guides who still have marks to give, with the list to the dean (12 Dec 2026).
+    "marking.remind": {"super_admin": EVERYWHERE, "dean": SCOPE, "dept_admin": SCOPE, "project_coordinator": SCOPE},
     "marks.panel": {"super_admin": EVERYWHERE, "judge": SCOPE, "external_examiner": SCOPE},
     "marks.supervisor": {"super_admin": EVERYWHERE, "mentor": SCOPE, "committee_member": SCOPE},
     # The guide gives every mark of a student absent at the review (11 Dec 2026); judges do not mark them.

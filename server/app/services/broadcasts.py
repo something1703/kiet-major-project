@@ -249,7 +249,8 @@ def history(db: Session, principal: Principal) -> list[dict[str, Any]]:
     return [
         {
             "id": b.id,
-            "kind": "absence" if (b.audience or {}).get("kind") == "absence" else "message",
+            # absence and marking: the emails after a review (absence_mail, pending_marks); message: a staff message.
+            "kind": (b.audience or {}).get("kind") if (b.audience or {}).get("kind") in ("absence", "marking") else "message",
             "to": b.audience_label,
             "title": b.title,
             "body": b.body,

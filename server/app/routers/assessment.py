@@ -17,6 +17,7 @@ from ..schemas.assessment import (
     JudgeTimeInput,
     MarkCorrectionInput,
     MarkingGuidanceInput,
+    MarkingReminderInput,
     MarkInput,
     OutcomeClaimInput,
     OutcomeVerifyInput,
@@ -31,7 +32,7 @@ from ..schemas.assessment import (
     SlotsInput,
     SubmitSheetInput,
 )
-from ..services import absence_mail, absences, assessment, marking, outcomes, results
+from ..services import absence_mail, absences, assessment, marking, outcomes, pending_marks, results
 
 router = APIRouter(prefix="/api", tags=["assessment"])
 DB = Annotated[Session, Depends(get_db)]
@@ -269,6 +270,18 @@ def phase_absences(phase_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> 
 def email_absences(phase_id: uuid.UUID, data: AbsenceEmailInput, principal: CurrentPrincipal, db: DB) -> Json:
     """Emails the absent students not emailed yet for this review, their guides and the dean."""
     return absence_mail.send(db, principal, phase_id, data.include_leave, data.note)
+
+
+@router.get("/phases/{phase_id}/pending-marks")
+def pending_marks_overview(phase_id: uuid.UUID, principal: CurrentPrincipal, db: DB) -> Json:
+    """The judges and guides who still have marks to give at the review, what they owe and when they were last reminded."""
+    return pending_marks.overview(db, principal, phase_id)
+
+
+@router.post("/phases/{phase_id}/pending-marks/email")
+def email_pending_marks(phase_id: uuid.UUID, data: MarkingReminderInput, principal: CurrentPrincipal, db: DB) -> Json:
+    """Emails each chosen judge and guide what they still have to mark, and the dean and the sender the whole list."""
+    return pending_marks.send(db, principal, phase_id, data.people, data.note)
 
 
 @router.get("/me/attendance")

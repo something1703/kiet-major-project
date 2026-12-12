@@ -90,6 +90,13 @@ class ReasonInput(Input):
     reason: str = Field(min_length=10, max_length=2000)
 
 
+class MarkingReminderInput(Input):
+    """Remind the judges and guides who still have marks to give; people: whom (all of them when left out)."""
+
+    people: list[uuid.UUID] | None = Field(default=None, max_length=500)
+    note: str | None = Field(default=None, max_length=1000)
+
+
 class AbsenceEmailInput(Input):
     """Email the students marked absent at a review, their guides and the dean."""
 
