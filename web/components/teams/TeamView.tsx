@@ -324,18 +324,26 @@ function EarlierMembers({ team }: { team: TeamDetail }) {
   );
 }
 
+/** Add a student (12 Dec 2026): one without a team, one moved from another team (logged on both, with the same reason),
+ *  or, for a super admin or the department admin, a student missing from the imported sheets, added here by hand. */
 function AddMember({ team, onDone }: { team: TeamDetail; onDone: (team: TeamDetail, message: string) => void }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
-  const [chosen, setChosen] = useState<{ id: string; name: string } | null>(null);
+  const [chosen, setChosen] = useState<{ id: string; name: string; from: string | null } | null>(null);
+  const [adding, setAdding] = useState(false);
   const [reason, setReason] = useState("");
   const [sizeReason, setSizeReason] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const found = useQuery(search.length >= 2 ? `eligible-${team.run_id}-${search}` : null, () => api.eligibleStudents(team.run_id, search));
+  const found = useQuery(search.length >= 2 ? `eligible-all-${team.run_id}-${search}` : null, () => api.eligibleStudents(team.run_id, search, true));
   const needsSize = team.programme === "mini" && team.team_preferred !== null && team.member_details.length + 1 > team.team_preferred && !team.size_exception_reason;
-  if (team.member_details.length >= team.team_max) return null;
+  if (team.member_details.length >= team.team_max)
+    return (
+      <p className="mt-3 text-sm text-muted">
+        This team has the most students a team may have ({team.team_max}). To add someone, remove a student first.
+      </p>
+    );
   if (!open)
     return (
       <Button variant="secondary" size="sm" className="mt-3" onClick={() => setOpen(true)}>
@@ -343,13 +351,17 @@ function AddMember({ team, onDone }: { team: TeamDetail; onDone: (team: TeamDeta
       </Button>
     );
 
+  const mine = new Set(team.member_details.map((member) => member.person_id));
+  const results = (found.data ?? []).filter((student) => !mine.has(student.id));
+
   async function add(event: React.FormEvent) {
     event.preventDefault();
     if (!chosen) return;
     setPending(true);
     setError(null);
     try {
-      onDone(await api.addMember(team.id, chosen.id, reason.trim(), needsSize ? sizeReason.trim() : undefined), `${chosen.name} added.`);
+      const changed = await api.addMember(team.id, chosen.id, reason.trim(), needsSize ? sizeReason.trim() : undefined, chosen.from !== null);
+      onDone(changed, chosen.from ? `${chosen.name} moved here from ${chosen.from}.` : `${chosen.name} added.`);
       setOpen(false);
     } catch (failure) {
       setError(errorMessage(failure));
@@ -386,18 +398,50 @@ function AddMember({ team, onDone }: { team: TeamDetail; onDone: (team: TeamDeta
       </div>
       {found.data && (
         <ul className="divide-y divide-line rounded-2xl bg-white ring-1 ring-line">
-          {found.data.length === 0 && <li className="px-4 py-3 text-sm text-muted">No student of this batch without a team matches.</li>}
-          {found.data.map((student) => (
+          {results.length === 0 && <li className="px-4 py-3 text-sm text-muted">No student of this batch matches.</li>}
+          {results.map((student) => (
             <li key={student.id}>
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 text-sm">
-                <input type="radio" name="student" className="size-4 accent-brand-600" checked={chosen?.id === student.id} onChange={() => setChosen({ id: student.id, name: student.name })} />
+              <label className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm">
+                <input
+                  type="radio"
+                  name="student"
+                  className="size-4 accent-brand-600"
+                  checked={chosen?.id === student.id}
+                  onChange={() => setChosen({ id: student.id, name: student.name, from: student.team_code ?? null })}
+                />
                 <span className="font-semibold text-ink">{student.name}</span>
                 <span className="text-muted">{[student.roll_no, student.department, student.section && `Section ${student.section}`].filter(Boolean).join(" · ")}</span>
+                {student.team_code ? <Pill tone="amber">In {student.team_code}</Pill> : <Pill tone="green">No team</Pill>}
               </label>
             </li>
           ))}
         </ul>
       )}
+      {chosen?.from && (
+        <Notice tone="warning">
+          {chosen.name} is in {chosen.from}. Adding them here moves them out of {chosen.from}; the reason below is logged on both teams.
+        </Notice>
+      )}
+      {team.can_add_student &&
+        (adding ? (
+          <NewStudent
+            team={team}
+            onCancel={() => setAdding(false)}
+            onMade={(student) => {
+              setChosen({ id: student.id, name: student.name, from: null });
+              setTyped(student.name);
+              setSearch(student.name);
+              setAdding(false);
+            }}
+          />
+        ) : (
+          <p className="text-sm text-muted">
+            Not in the portal yet?{" "}
+            <button type="button" className="font-semibold text-brand-700 underline underline-offset-2" onClick={() => setAdding(true)}>
+              Add a new student
+            </button>
+          </p>
+        ))}
       {needsSize && (
         <Field id="add-size" label="Why a larger team" hint={`Mini Project teams are ${team.team_preferred} students; more only in special cases.`}>
           <Input id="add-size" required minLength={10} value={sizeReason} onChange={(event) => setSizeReason(event.target.value)} aria-describedby="add-size-hint" />
@@ -409,13 +453,91 @@ function AddMember({ team, onDone }: { team: TeamDetail; onDone: (team: TeamDeta
       {error && <Notice tone="error">{error}</Notice>}
       <div className="flex gap-3">
         <Button type="submit" pending={pending} disabled={!chosen}>
-          Add to team
+          {chosen?.from ? `Move to ${team.code}` : "Add to team"}
         </Button>
         <Button variant="ghost" onClick={() => setOpen(false)}>
           Cancel
         </Button>
       </div>
     </form>
+  );
+}
+
+/** A student missing from the imported sheets, added by hand (12 Dec 2026). Not a nested form: the fields sit inside AddMember's. */
+function NewStudent({ team, onCancel, onMade }: { team: TeamDetail; onCancel: () => void; onMade: (student: { id: string; name: string }) => void }) {
+  const [name, setName] = useState("");
+  const [roll, setRoll] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [section, setSection] = useState("");
+  const [reason, setReason] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const sections = useQuery(`sections-${team.department_id}`, () => api.sections(team.department_id));
+  const choices = (sections.data ?? []).filter((item) => team.admission_year == null || item.admission_year === team.admission_year);
+  const ready = name.trim().length >= 2 && email.trim() && section && reason.trim().length >= 10;
+
+  async function make() {
+    setPending(true);
+    setError(null);
+    try {
+      const made = await api.createStudent({
+        name: name.trim(),
+        roll_no: roll.trim(),
+        email: email.trim(),
+        phone: phone.trim() || null,
+        section_id: section,
+        reason: reason.trim(),
+      });
+      onMade(made);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3 rounded-2xl bg-white p-4 ring-1 ring-line">
+      <p className="text-sm font-semibold text-ink">Add a student who is not in the portal</p>
+      <p className="text-sm text-muted">Search first: add a student here only when they are missing from the imported sheets.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field id="new-name" label="Full name">
+          <Input id="new-name" value={name} onChange={(event) => setName(event.target.value)} />
+        </Field>
+        <Field id="new-email" label="KIET email">
+          <Input id="new-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name.2428it1000@kiet.edu" />
+        </Field>
+        <Field id="new-roll" label="Roll number" hint="Leave blank if you don't have it; add it later with Edit details.">
+          <Input id="new-roll" value={roll} onChange={(event) => setRoll(event.target.value)} aria-describedby="new-roll-hint" />
+        </Field>
+        <Field id="new-phone" label="Phone (optional)">
+          <Input id="new-phone" type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} />
+        </Field>
+        <Field id="new-section" label="Section">
+          <Select id="new-section" value={section} onChange={(event) => setSection(event.target.value)}>
+            <option value="">Choose a section</option>
+            {choices.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field id="new-reason" label="Why they are added by hand" hint="Kept in the activity log. At least 10 characters.">
+          <Input id="new-reason" value={reason} onChange={(event) => setReason(event.target.value)} aria-describedby="new-reason-hint" />
+        </Field>
+      </div>
+      {error && <Notice tone="error">{error}</Notice>}
+      <div className="flex gap-3">
+        <Button variant="dark" pending={pending} disabled={!ready} onClick={make}>
+          Add to the portal
+        </Button>
+        <Button variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
   );
 }
 

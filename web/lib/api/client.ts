@@ -62,6 +62,7 @@ import type {
   NotificationPage,
   SectionGrid,
   EligibleStudent,
+  NewStudent,
   InterdisciplinaryType,
   TeamDetail,
   TeamFilters,
@@ -425,13 +426,20 @@ export const api = {
   readNotification: (id: string) => request<{ unread: number }>("POST", `/notifications/${encodeURIComponent(id)}/read`),
   readAllNotifications: () => request<{ unread: number }>("POST", "/notifications/read-all"),
   sectionGrid: (section: string) => request<SectionGrid>("GET", `/teams/sections/${encodeURIComponent(section)}`),
-  eligibleStudents: (run: string, q: string) => request<EligibleStudent[]>("GET", `/teams/eligible${query({ run, q })}`),
+  eligibleStudents: (run: string, q: string, includeTeamed = false) =>
+    request<EligibleStudent[]>("GET", `/teams/eligible${query({ run, q, ...(includeTeamed ? { include_teamed: "true" } : {}) })}`),
   createTeam: (input: { programme_run_id: string; members: string[]; leader_id?: string | null; committee_id?: string | null; size_exception_reason?: string | null }) =>
     request<TeamDetail>("POST", "/teams", input),
   changeTeam: (id: string, input: { title?: string; committee_id?: string | null; status?: string; size_exception_reason?: string; reason: string }) =>
     request<TeamDetail>("PATCH", `/teams/${encodeURIComponent(id)}`, input),
-  addMember: (id: string, person_id: string, reason: string, size_exception_reason?: string) =>
-    request<TeamDetail>("POST", `/teams/${encodeURIComponent(id)}/members`, { person_id, reason, ...(size_exception_reason ? { size_exception_reason } : {}) }),
+  addMember: (id: string, person_id: string, reason: string, size_exception_reason?: string, move = false) =>
+    request<TeamDetail>("POST", `/teams/${encodeURIComponent(id)}/members`, {
+      person_id,
+      reason,
+      move,
+      ...(size_exception_reason ? { size_exception_reason } : {}),
+    }),
+  createStudent: (input: NewStudent) => request<{ id: string; name: string; roll_no: string; section: string }>("POST", "/people/students", input),
   removeMember: (id: string, person: string, reason: string) =>
     request<TeamDetail>("POST", `/teams/${encodeURIComponent(id)}/members/${encodeURIComponent(person)}/remove`, { reason }),
   setLeader: (id: string, person: string, reason: string) =>

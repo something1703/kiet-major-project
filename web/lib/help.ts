@@ -164,6 +164,8 @@ export const STAFF_HELP: HelpTopic[] = [
       "A team belongs to its leader's department, so the leader is a student of the run's department. Students of other departments can be members.",
       "Allocation shows each team's ranked preferences. Allocate a bank idea and a supervisor to each team.",
       "Teams can also be imported from a spreadsheet under Imports. An import can be undone.",
+      "To add a student to a team, open the team and choose Add a student. A student already in another team is moved, with your reason logged on both teams.",
+      "A student missing from the imported sheets: Add a student, then Add a new student (super admins and department admins). Leave the roll number blank if you don't have it yet.",
       "Open a team and choose Marks to see every review's marks: who has marked, each student's total, and what is still waiting.",
     ],
   },

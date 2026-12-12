@@ -338,6 +338,9 @@ export type TeamDetail = Team & {
   can_edit_title?: boolean;
   /** The members' details (name, roll number, phone): the team's guide or a super admin (11 Dec 2026). */
   can_edit_students?: boolean;
+  /** Add a student missing from the imported sheets: a super admin or the department admin (12 Dec 2026). */
+  can_add_student?: boolean;
+  admission_year?: number | null;
   can_allocate: boolean;
   can_assign_mentor: boolean;
   can_confirm_interdisciplinary: boolean;
@@ -356,7 +359,11 @@ export type TeamFilters = {
   offset?: number;
 };
 
-export type EligibleStudent = { id: string; name: string; roll_no: string | null; department: string | null; section: string | null };
+/** team_code: the team they are in already (searching with include_teamed): adding them moves them (12 Dec 2026). */
+export type EligibleStudent = { id: string; name: string; roll_no: string | null; department: string | null; section: string | null; team_code?: string | null };
+
+/** One student added by hand, missing from the imported sheets (12 Dec 2026). */
+export type NewStudent = { name: string; roll_no: string; email: string; phone: string | null; section_id: string; reason: string };
 
 export type GridTeam = { id: string; code: string; title: string; status: TeamStatus; mentor: string | null; proposal: string | null; last_review: string | null; rejections: number };
 export type SectionGrid = {
