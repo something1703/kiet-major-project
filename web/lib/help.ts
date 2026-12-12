@@ -181,7 +181,7 @@ export const STAFF_HELP: HelpTopic[] = [
   },
   {
     id: "messages",
-    title: "Messages to students",
+    title: "Messages and reminders",
     roles: [...ADMINS, "class_coordinator", "mentor"],
     steps: [
       "Messages: choose who gets it (a run, the students of a run without a team, a section, a batch, the department, or chosen teams found by code, title or a member). A guide chooses among the teams they guide. The count shows before you send.",
@@ -189,7 +189,9 @@ export const STAFF_HELP: HelpTopic[] = [
       "Preview email shows the email exactly as students get it. Send a test to me emails it to you alone, so you can check it in your inbox first.",
       "Replies to the email come to your own address.",
       "Each student gets it under notifications and by email. Sent lists what was sent, by whom and to how many.",
-      "Absent students tab (super admin, department admin, project coordinator): choose the run and the review, check who was absent, add a note if you like, and email each absent student, their guides and the dean in one go. A student is emailed once per review.",
+      "Pending marking (super admin, dean, department admin, project coordinator): choose the run and the review (with one open review it is chosen for you). It lists every judge and guide whose marks are not all in, with the students they still have to mark. Untick anyone you do not want to remind, add a note such as the last day, and press Remind. Each person gets one email listing their teams and students; the dean and you get the whole list. You can remind again later; the list shows when each person was last reminded.",
+      "Absent students (super admin, department admin, project coordinator): choose the run and the review, check who was absent, add a note if you like, and email each absent student, their guides and the dean in one go. A student is emailed once per review.",
+      "Both are also on the staff home page (Emails and reminders) and in Assessment, on the review's Marking and results view (Send reminders).",
     ],
     note: "You can send up to 20 messages an hour.",
   },

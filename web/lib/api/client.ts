@@ -37,6 +37,8 @@ import type {
   MarkingProgress,
   PhaseAbsences,
   AbsenceEmailResult,
+  PendingMarks,
+  MarkingReminderResult,
   MarkingSheet,
   MyResults,
   PhasePlan,
@@ -308,6 +310,9 @@ export const api = {
   phaseAbsences: (phase: string) => request<PhaseAbsences>("GET", `/phases/${encodeURIComponent(phase)}/absences`),
   emailAbsences: (phase: string, include_leave: boolean, note: string | null) =>
     request<AbsenceEmailResult>("POST", `/phases/${encodeURIComponent(phase)}/absences/email`, { include_leave, note }),
+  pendingMarks: (phase: string) => request<PendingMarks>("GET", `/phases/${encodeURIComponent(phase)}/pending-marks`),
+  emailPendingMarks: (phase: string, people: string[] | null, note: string | null) =>
+    request<MarkingReminderResult>("POST", `/phases/${encodeURIComponent(phase)}/pending-marks/email`, { people, note }),
   markingProgress: (phase: string) => request<MarkingProgress>("GET", `/phases/${encodeURIComponent(phase)}/progress`),
   publish: (phase: string, confirm: string, reason?: string) =>
     request<{ students: number; awaiting_marks: number }>("POST", `/phases/${encodeURIComponent(phase)}/publish`, { confirm, reason: reason ?? null }),

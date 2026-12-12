@@ -743,6 +743,34 @@ export type PhaseAbsences = {
   sent: { at: string; by: string; students: number; recipients: number; include_leave: boolean }[];
 };
 
+/** Judges and guides who still have marks to give at a review, and when each was last reminded (12 Dec 2026). */
+export type PendingMarks = {
+  phase_id: string;
+  phase: string;
+  state: string;
+  email_on: boolean;
+  deans: string[];
+  people: {
+    person_id: string;
+    name: string;
+    email: string;
+    active: boolean;
+    reminded_at: string | null;
+    teams: {
+      team_id: string;
+      code: string;
+      title: string | null;
+      as: "guide" | "judge";
+      /** Students whose marks from this person are still missing; empty: every mark is in but the sheet is not submitted. */
+      students: { id: string; name: string; roll_no: string | null; absent: boolean }[];
+    }[];
+  }[];
+  teams_without_guide: string[];
+  sent: { at: string; by: string; people: number; recipients: number }[];
+};
+
+export type MarkingReminderResult = { people: number; deans: number; emails: number; email_on: boolean; teams_without_guide: string[] };
+
 export type AbsenceEmailResult = { students: number; guides: number; deans: number; emails: number; email_on: boolean; teams_without_guide: string[] };
 
 export type MarkingProgress = {
@@ -1108,4 +1136,4 @@ export type MessageAudience =
   | { kind: "section"; section_id: string }
   | { kind: "run_all" | "run_no_team"; run_id: string }
   | { kind: "teams"; team_ids: string[] };
-export type SentMessage = { id: string; kind: "message" | "absence"; to: string; title: string; body: string; link: string | null; recipients: number; sent_by: string; sent_at: string };
+export type SentMessage = { id: string; kind: "message" | "absence" | "marking"; to: string; title: string; body: string; link: string | null; recipients: number; sent_by: string; sent_at: string };

@@ -2,8 +2,9 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState } from "react";
-import { Bold, Eye, Italic, Link2, List, ListOrdered, MailCheck, PenLine, Search, Send, UserX, X, type LucideIcon } from "lucide-react";
+import { BellRing, Bold, Eye, Italic, Link2, List, ListOrdered, MailCheck, PenLine, Search, Send, UserX, X, type LucideIcon } from "lucide-react";
 import { AbsenceEmail } from "@/components/AbsenceEmail";
+import { PendingMarking } from "@/components/PendingMarking";
 import { AppShell } from "@/components/AppShell";
 import { SignedIn } from "@/components/SignedIn";
 import { Button } from "@/components/ui/Button";
@@ -18,7 +19,7 @@ import { count, formatDateTime } from "@/lib/format";
 import { plainText } from "@/lib/rich-text";
 import { useQuery } from "@/lib/use-query";
 
-type Tab = "students" | "absent";
+type Tab = "students" | "marking" | "absent";
 
 /** Keeps the tab and choices in the address (?tab=&run=&phase=), so Back and links return to the same place. */
 function remember(values: Record<string, string>) {
@@ -54,48 +55,70 @@ export default function MessagesPage() {
   );
 }
 
+/** Roles of attendance.notify and marking.remind (docs/plan/roles-and-permissions.md); the server checks the department. */
+const ABSENCE_SENDERS = ["super_admin", "dept_admin", "project_coordinator"];
+const REMINDER_SENDERS = ["super_admin", "dean", "dept_admin", "project_coordinator"];
+
 function Messages() {
   const me = useMe();
   const params = useSearchParams();
-  // Emailing absent students is for the roles of attendance.notify (docs/plan/roles-and-permissions.md).
-  const canEmailAbsent = me.person.roles.some((role) => ["super_admin", "dept_admin", "project_coordinator"].includes(role.role));
-  const [tab, setTab] = useState<Tab>(canEmailAbsent && params.get("tab") === "absent" ? "absent" : "students");
-  const history = useQuery("messages", api.messages);
-  const tabs: { key: Tab; label: string; detail: string }[] = [
-    { key: "students", label: "Message students", detail: "a run, section, batch or chosen teams" },
-    ...(canEmailAbsent ? [{ key: "absent" as const, label: "Absent students", detail: "students, their guides and the dean" }] : []),
+  const held = (roles: string[]) => me.person.roles.some((role) => roles.includes(role.role));
+  const canEmailAbsent = held(ABSENCE_SENDERS);
+  const canRemind = held(REMINDER_SENDERS);
+  const tabs: { key: Tab; label: string; detail: string; Icon: LucideIcon }[] = [
+    { key: "students", label: "Message students", detail: "A notice to a run, section, batch or chosen teams.", Icon: Send },
+    ...(canRemind
+      ? [{ key: "marking" as const, label: "Pending marking", detail: "Remind judges and guides who have not given marks; the dean gets the list.", Icon: BellRing }]
+      : []),
+    ...(canEmailAbsent ? [{ key: "absent" as const, label: "Absent students", detail: "Email the students absent at a review, their guides and the dean.", Icon: UserX }] : []),
   ];
+  const asked = params.get("tab");
+  const [tab, setTab] = useState<Tab>(tabs.find((item) => item.key === asked)?.key ?? "students");
+  const history = useQuery("messages", api.messages);
   return (
     <>
       <PageHeader
-        eyebrow="Students"
-        title="Messages"
-        description="Every email the portal sends for you starts here: notices to many students, and the absence emails after a review. Each person also gets it in their notifications on the portal."
+        eyebrow="Emails"
+        title="Messages and reminders"
+        description="Every email the portal sends for you starts here. Choose what to send. Each person also gets it in their notifications on the portal."
       />
       {tabs.length > 1 && (
-        <nav aria-label="Kind of message" className="mb-6 border-b border-line">
-          <ul className="flex flex-wrap gap-x-2">
-            {tabs.map((item) => (
-              <li key={item.key}>
-                <button
-                  type="button"
-                  aria-current={tab === item.key ? "page" : undefined}
-                  onClick={() => {
-                    setTab(item.key);
-                    remember({ tab: item.key === "absent" ? "absent" : "" });
-                  }}
-                  className={`-mb-px inline-flex min-h-11 items-end gap-2 border-b-2 px-3 pb-3 text-sm font-semibold transition-colors ${tab === item.key ? "border-brand-500 text-ink" : "border-transparent text-muted hover:text-ink"}`}
-                >
-                  {item.label} <span className="hidden font-normal text-muted sm:inline">· {item.detail}</span>
-                </button>
-              </li>
-            ))}
+        <nav aria-label="What to send" className="mb-6">
+          <ul className={`grid gap-3 ${tabs.length === 3 ? "md:grid-cols-3" : "sm:grid-cols-2"}`}>
+            {tabs.map(({ key, label, detail, Icon }) => {
+              const active = tab === key;
+              return (
+                <li key={key}>
+                  <button
+                    type="button"
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => {
+                      setTab(key);
+                      remember({ tab: key === "students" ? "" : key });
+                    }}
+                    className={`flex h-full w-full items-start gap-3 rounded-3xl p-4 text-left ring-1 transition ${active ? "bg-navy-900 text-white ring-navy-900" : "bg-white ring-line hover:-translate-y-0.5 hover:ring-navy-900/30"}`}
+                  >
+                    <span className={`flex size-10 shrink-0 items-center justify-center rounded-2xl ${active ? "bg-brand-500 text-white" : "bg-brand-50 text-brand-600"}`}>
+                      <Icon aria-hidden="true" className="size-5" />
+                    </span>
+                    <span>
+                      <span className="block font-display text-base font-bold">{label}</span>
+                      <span className={`mt-0.5 block text-sm ${active ? "text-white/75" : "text-muted"}`}>{detail}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </nav>
       )}
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[1.1fr_1fr]">
-        {tab === "absent" ? <AbsentStudents onSent={history.reload} /> : <Compose onSent={history.reload} />}
-        <Panel title="Sent" description="Messages and absence emails you and your department have sent.">
+        {tab === "students" ? (
+          <Compose onSent={history.reload} />
+        ) : (
+          <ReviewEmails key={tab} kind={tab} onSent={history.reload} />
+        )}
+        <Panel title="Sent" description="Messages, reminders and absence emails you and your department have sent.">
           {history.error && <Notice tone="error">{history.error}</Notice>}
           {!history.data && !history.error && <Loading />}
           {history.data && history.data.length === 0 && <EmptyState title="Nothing sent yet">Messages you send appear here.</EmptyState>}
@@ -112,9 +135,9 @@ function Messages() {
                 {history.data.map((message) => (
                   <tr key={message.id}>
                     <td className={tdClass}>
-                      {message.kind === "absence" && (
+                      {message.kind !== "message" && (
                         <span className="mb-1 block">
-                          <Pill tone="amber">Absence emails</Pill>
+                          <Pill tone={message.kind === "absence" ? "amber" : "sky"}>{message.kind === "absence" ? "Absence emails" : "Marking reminders"}</Pill>
                         </span>
                       )}
                       <span className="font-semibold text-navy-900">{message.title}</span>
@@ -122,7 +145,7 @@ function Messages() {
                     </td>
                     <td className={tdClass}>
                       {message.to}
-                      <span className="block text-xs text-muted">{count(message.recipients, message.kind === "absence" ? "email" : "student")}</span>
+                      <span className="block text-xs text-muted">{count(message.recipients, message.kind === "message" ? "student" : "email")}</span>
                     </td>
                     <td className={`${tdClass} whitespace-nowrap`}>
                       {formatDateTime(message.sent_at)}
@@ -139,23 +162,29 @@ function Messages() {
   );
 }
 
-/** Absence emails (11 Dec 2026): choose the run and the review, then email its absent students, their guides and the dean. */
-function AbsentStudents({ onSent }: { onSent: () => void }) {
+/**
+ * Emails about one review: the absent students (11 Dec 2026) or the faculty with marks still to give (12 Dec 2026).
+ * Choose the run and the review; with one run or one opened review, it is chosen for you.
+ */
+function ReviewEmails({ kind, onSent }: { kind: "absent" | "marking"; onSent: () => void }) {
   const params = useSearchParams();
   const runs = useQuery("programme-runs", () => api.programmeRuns());
-  const [runId, setRunId] = useState(params.get("run") ?? "");
-  const [phaseId, setPhaseId] = useState(params.get("phase") ?? "");
+  const [runChoice, setRunId] = useState(params.get("run") ?? "");
+  const runId = runChoice || (runs.data?.length === 1 ? runs.data[0].id : "");
+  const [phaseChoice, setPhaseId] = useState(params.get("phase") ?? "");
   const phases = useQuery(runId ? `phases-${runId}` : null, () => api.phases(runId));
   const opened = (phases.data ?? []).filter((phase) => phase.state !== "draft");
+  const phaseId = phaseChoice || (opened.length === 1 ? opened[0].id : "");
   const phase = opened.find((item) => item.id === phaseId);
+  const what = kind === "absent" ? "who was absent and email them" : "who still has marks to give and remind them";
   return (
     <div className="space-y-6">
-      <Panel title="Choose the review" description="Absence emails go out per review. Only reviews that have opened are listed.">
+      <Panel title="Choose the review" description={kind === "absent" ? "Absence emails go out per review. Only reviews that have opened are listed." : "Reminders go out per review. Only reviews that have opened are listed."}>
         {(runs.error || phases.error) && <Notice tone="error">{runs.error ?? phases.error}</Notice>}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field id="absent-run" label="Programme run">
+          <Field id={`${kind}-run`} label="Programme run">
             <Select
-              id="absent-run"
+              id={`${kind}-run`}
               value={runId}
               onChange={(event) => {
                 setRunId(event.target.value);
@@ -171,9 +200,9 @@ function AbsentStudents({ onSent }: { onSent: () => void }) {
               ))}
             </Select>
           </Field>
-          <Field id="absent-phase" label="Review">
+          <Field id={`${kind}-phase`} label="Review">
             <Select
-              id="absent-phase"
+              id={`${kind}-phase`}
               value={phase ? phaseId : ""}
               disabled={!phases.data}
               onChange={(event) => {
@@ -192,11 +221,15 @@ function AbsentStudents({ onSent }: { onSent: () => void }) {
         </div>
       </Panel>
       {phase ? (
-        <AbsenceEmail key={phase.id} phaseId={phase.id} state={phase.state} onSent={onSent} />
+        kind === "absent" ? (
+          <AbsenceEmail key={phase.id} phaseId={phase.id} state={phase.state} onSent={onSent} />
+        ) : (
+          <PendingMarking key={phase.id} phaseId={phase.id} state={phase.state} onSent={onSent} />
+        )
       ) : (
         <EmptyState title="No review chosen">
           <span className="inline-flex items-center gap-2">
-            <UserX aria-hidden="true" className="size-4" /> Choose a run and a review to see who was absent and email them.
+            {kind === "absent" ? <UserX aria-hidden="true" className="size-4" /> : <BellRing aria-hidden="true" className="size-4" />} Choose a run and a review to see {what}.
           </span>
         </EmptyState>
       )}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, ChartPie, ClipboardList, FileSpreadsheet, History, Lightbulb, Settings, Shuffle, Users, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowRight, BellRing, ChartPie, Send, UserX, ClipboardList, FileSpreadsheet, History, Lightbulb, Settings, Shuffle, Users, UsersRound, type LucideIcon } from "lucide-react";
 import { AppShell, useActiveRole } from "@/components/AppShell";
 import { Overview } from "@/components/insights/Overview";
 import { SignedIn } from "@/components/SignedIn";
@@ -129,6 +129,9 @@ function StaffHome() {
               </div>
             )}
           </Panel>
+          {person.roles.some((role) => REMINDER_ROLES.includes(role.role)) && (
+            <EmailShortcuts absent={person.roles.some((role) => ABSENCE_ROLES.includes(role.role))} />
+          )}
           {dashboard && (
             <section aria-labelledby="dashboard">
               <SectionTitle title={`${dashboard.scope} at a glance`} id="dashboard" meta="Click a number to open its page" />
@@ -159,6 +162,38 @@ function StaffHome() {
         </div>
       )}
     </>
+  );
+}
+
+// marking.remind and attendance.notify (docs/plan/roles-and-permissions.md).
+const REMINDER_ROLES: RoleName[] = ["super_admin", "dean", "dept_admin", "project_coordinator"];
+const ABSENCE_ROLES: RoleName[] = ["super_admin", "dept_admin", "project_coordinator"];
+
+/** The emails after a review, in plain sight on the home page (12 Dec 2026). */
+function EmailShortcuts({ absent }: { absent: boolean }) {
+  const links: { href: string; label: string; Icon: LucideIcon; primary?: boolean }[] = [
+    { href: "/staff/messages/?tab=marking", label: "Remind faculty with marks to give", Icon: BellRing, primary: true },
+    ...(absent ? [{ href: "/staff/messages/?tab=absent", label: "Email absent students", Icon: UserX }] : []),
+    { href: "/staff/messages/", label: "Message students", Icon: Send },
+  ];
+  return (
+    <section aria-labelledby="emails" className="rounded-3xl bg-brand-50 p-5 ring-1 ring-brand-100">
+      <h2 id="emails" className="font-display text-lg font-bold text-navy-900">
+        Emails and reminders
+      </h2>
+      <p className="mt-1 text-sm text-muted">Remind judges and guides who have not given their marks (the dean gets the list), email absent students, or message students.</p>
+      <div className="mt-4 flex flex-wrap gap-3">
+        {links.map(({ href, label, Icon, primary }) => (
+          <Link
+            key={href}
+            href={href}
+            className={`inline-flex min-h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold transition ${primary ? "bg-brand-600 text-white hover:bg-brand-700" : "bg-white text-navy-900 ring-1 ring-line hover:ring-navy-900/30"}`}
+          >
+            <Icon aria-hidden="true" className="size-4" /> {label}
+          </Link>
+        ))}
+      </div>
+    </section>
   );
 }
 

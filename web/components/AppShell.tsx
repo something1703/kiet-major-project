@@ -152,7 +152,12 @@ const NAV: { title: string; items: NavItem[] }[] = [
         Icon: UserPlus,
         roles: ["super_admin", "dean", "dept_admin", "project_coordinator", "class_coordinator"],
       },
-      { href: "/staff/messages/", label: "Messages", Icon: Mail, roles: ["super_admin", "dean", "dept_admin", "project_coordinator", "class_coordinator", "mentor"] },
+      {
+        href: "/staff/messages/",
+        label: "Send emails",
+        Icon: Mail,
+        roles: ["super_admin", "dean", "dept_admin", "project_coordinator", "class_coordinator", "mentor"],
+      },
       { href: "/staff/imports/", label: "Imports", Icon: FileSpreadsheet, roles: ["super_admin", "dean", "dept_admin", "project_coordinator"] },
     ],
   },

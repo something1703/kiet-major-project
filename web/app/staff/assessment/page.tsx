@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Clock, Download, Eye, EyeOff, Megaphone, Plus, Search, Shuffle, UserRound, X } from "lucide-react";
+import { BellRing, Clock, Download, Eye, EyeOff, Megaphone, Plus, Search, Shuffle, UserRound, UserX, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SignedIn } from "@/components/SignedIn";
 import { useReason } from "@/components/useReason";
@@ -104,6 +104,8 @@ function PhaseView({ phaseId, runId }: { phaseId: string; runId: string }) {
   const superAdmin = me.person.roles.some((role) => role.role === "super_admin");
   // attendance.notify: who may email absent students, their guides and the dean (the server checks the department).
   const canEmailAbsent = me.person.roles.some((role) => ["super_admin", "dept_admin", "project_coordinator"].includes(role.role));
+  // marking.remind: who may remind the judges and guides who still have marks to give (12 Dec 2026).
+  const canRemind = me.person.roles.some((role) => ["super_admin", "dean", "dept_admin", "project_coordinator"].includes(role.role));
   const plan = useQuery(`plan-${phaseId}`, () => api.phasePlan(phaseId));
   const [error, setError] = useState<string | null>(null);
   const { ask, dialog } = useReason(plan.reload);
@@ -177,15 +179,13 @@ function PhaseView({ phaseId, runId }: { phaseId: string; runId: string }) {
       </nav>
       {tab === "marking" && (
         <>
-          <Progress phaseId={phaseId} state={p.phase.state} canCorrect={superAdmin && p.phase.state !== "draft"} panels={p.panels.map((panel) => panel.name)} />
-          {canEmailAbsent && p.phase.state !== "draft" && (
-            <Notice tone="info" title="Emailing absent students">
-              Absence emails to students, their guides and the dean are sent from Messages.{" "}
-              <Link href={`/staff/messages/?tab=absent&run=${encodeURIComponent(runId)}&phase=${encodeURIComponent(phaseId)}`} className="font-semibold text-brand-700 underline">
-                Open absent students in Messages
-              </Link>
-            </Notice>
-          )}
+          <Progress
+            phaseId={phaseId}
+            state={p.phase.state}
+            canCorrect={superAdmin && p.phase.state !== "draft"}
+            panels={p.panels.map((panel) => panel.name)}
+            reminders={p.phase.state !== "draft" && p.phase.state !== "published" ? { runId, absent: canEmailAbsent, marking: canRemind } : null}
+          />
           <Notice tone="info" title="Who sees marks">
             Students see nothing of this phase until a super admin closes marking and publishes it. To hide published marks again, use
             Reopen (with a reason): students stop seeing them until you publish again.
@@ -779,7 +779,21 @@ function Judges({ panel, onChange }: { panel: PlanPanel; onChange: (plan: PhaseP
   );
 }
 
-function Progress({ phaseId, state, canCorrect, panels }: { phaseId: string; state: string; canCorrect: boolean; panels: string[] }) {
+type Reminders = { runId: string; absent: boolean; marking: boolean };
+
+function Progress({
+  phaseId,
+  state,
+  canCorrect,
+  panels,
+  reminders,
+}: {
+  phaseId: string;
+  state: string;
+  canCorrect: boolean;
+  panels: string[];
+  reminders: Reminders | null;
+}) {
   const progress = useQuery(`progress-${phaseId}-${state}`, () => api.markingProgress(phaseId));
   if (!progress.data) return progress.error ? <Notice tone="error">{progress.error}</Notice> : null;
   const tone = { complete: "green", partial: "orange", missing: "red" } as const;
@@ -798,6 +812,7 @@ function Progress({ phaseId, state, canCorrect, panels }: { phaseId: string; sta
         </div>
       ))}
     </section>
+    {reminders && (reminders.absent || reminders.marking) && <SendReminders phaseId={phaseId} teams={teams} reminders={reminders} />}
     <Panel
       title="Download results"
       id="downloads"
@@ -1046,5 +1061,48 @@ function Publish({ phaseId, name, onDone }: { phaseId: string; name: string; onD
         </Button>
       </form>
     </Panel>
+  );
+}
+
+/**
+ * Where the emails after a review start, in plain sight on the marking view (12 Dec 2026): remind the faculty who still
+ * have marks to give, and email the absent students. Both are sent from Messages.
+ */
+function SendReminders({ phaseId, teams, reminders }: { phaseId: string; teams: MarkingProgress["teams"]; reminders: Reminders }) {
+  const owing = new Set<string>();
+  let absent = 0;
+  for (const team of teams) {
+    for (const name of team.waiting_for ?? []) owing.add(name);
+    if (team.guide_state === "waiting" || team.guide_state === "marking") for (const name of team.guide ?? []) owing.add(name);
+    absent += team.absent ?? 0;
+  }
+  const link = (tab: string) => `/staff/messages/?tab=${tab}&run=${encodeURIComponent(reminders.runId)}&phase=${encodeURIComponent(phaseId)}`;
+  return (
+    <section aria-labelledby="send-reminders" className="rounded-3xl bg-brand-50 p-5 ring-1 ring-brand-100">
+      <h2 id="send-reminders" className="flex items-center gap-2 font-display text-lg font-bold text-navy-900">
+        <BellRing aria-hidden="true" className="size-5 text-brand-600" /> Send reminders
+      </h2>
+      <p className="mt-1 text-sm text-muted">Emails go out from Messages; each person also gets them in their notifications.</p>
+      <div className="mt-4 flex flex-wrap gap-3">
+        {reminders.marking && (
+          <Link
+            href={link("marking")}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-600 px-5 text-sm font-semibold text-white transition hover:bg-brand-700"
+          >
+            <BellRing aria-hidden="true" className="size-4" />
+            {owing.size ? `Remind ${owing.size} ${owing.size === 1 ? "faculty member" : "faculty members"} with marks to give` : "Everyone has given marks"}
+          </Link>
+        )}
+        {reminders.absent && (
+          <Link
+            href={link("absent")}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-navy-900 ring-1 ring-line transition hover:ring-navy-900/30"
+          >
+            <UserX aria-hidden="true" className="size-4" />
+            {absent ? `Email ${absent} absent ${absent === 1 ? "student" : "students"}, their guides and the dean` : "Absent students"}
+          </Link>
+        )}
+      </div>
+    </section>
   );
 }
