@@ -101,6 +101,17 @@ class StudentDetailsInput(Input):
     reason: str = Field(min_length=10, max_length=2000)
 
 
+class NewStudentInput(Input):
+    """One student added by hand (12 Dec 2026), checked as the student import checks a row."""
+
+    name: str = Field(min_length=2, max_length=200)
+    roll_no: str | None = Field(default=None, max_length=32)  # left blank when not known yet; added later with "Edit details"
+    email: str = Field(max_length=254)
+    phone: str | None = Field(default=None, max_length=20)
+    section_id: uuid.UUID
+    reason: str = Field(min_length=10, max_length=2000)
+
+
 class ReasonInput(Input):
     """Every change that needs a reason (CLAUDE.md, ui-ux ReasonDialog: at least 10 characters)."""
 

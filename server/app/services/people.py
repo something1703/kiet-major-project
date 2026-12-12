@@ -4,13 +4,16 @@ import uuid
 from datetime import UTC, datetime, time
 from typing import Any
 
-from sqlalchemy import Select, String, cast, func, or_, select
+from sqlalchemy import Select, String, cast, false, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import permissions
+from ..config import get_settings
 from ..db import violated_constraint
 from ..errors import ApiError
+from ..ids import uuid7
+from ..imports import sheet
 from ..models import AppSetting, AuditLog, Batch, Committee, Department, Panel, Person, Phase, RoleAssignment, Section, Team, TeamMember
 from ..permissions import Principal, Target
 from ..schemas.people import ConsentOut, PersonDetailOut, PersonOut, RoleAssignInput, RoleOut
@@ -414,3 +417,49 @@ def edit_student(db: Session, principal: Principal, person_id: uuid.UUID, change
     db.commit()
     # What the editor just set: they may change these details, so they see them back (a guide may not browse People).
     return {"id": person.id, "name": person.name, "roll_no": person.roll_no, "phone": person.phone, "email": person.email}
+
+
+def create_student(db: Session, principal: Principal, data: dict[str, Any], reason: str) -> dict[str, Any]:
+    """One student added by hand (12 Dec 2026): what the student import does for one row, for a student missing from the
+    sheets. The section names the batch and department. people.import, in the section's department; logged with a reason."""
+    found = db.execute(select(Section, Batch).join(Batch, Batch.id == Section.batch_id).where(Section.id == data["section_id"])).first()
+    if found is None:
+        raise ApiError("This section was not found.", 422)
+    section, batch = found
+    grant = permissions.require(principal, "people.import", Target(department_id=batch.department_id), entity="person")
+    try:
+        values = {
+            "name": sheet.person_name(data["name"]),
+            "roll_no": sheet.identifier(data["roll_no"], "roll number") if (data.get("roll_no") or "").strip() else None,
+            "email": sheet.email(data["email"], get_settings().kiet_google_domain),
+            "phone": sheet.phone(data.get("phone")),
+        }
+    except sheet.CellError as error:
+        raise ApiError(str(error), 422) from error
+    same_roll = Person.roll_no == values["roll_no"] if values["roll_no"] else false()
+    clash = db.scalar(select(Person).where(or_(Person.email == values["email"], same_roll)))
+    if clash is not None:
+        same = "email" if clash.email == values["email"] else "roll number"
+        raise ApiError(f"{clash.name} already has this {same} in the portal. Find them instead of adding them again.", 409, code="exists")
+    person = Person(
+        id=uuid7(),
+        kind="student",
+        department_id=batch.department_id,
+        batch_id=batch.id,
+        section_id=section.id,
+        **values,
+    )
+    db.add(person)
+    db.flush()
+    audit.record(
+        db,
+        principal.audit_actor(grant),
+        "people.create",
+        "person",
+        person.id,
+        after={**values, "kind": "student", "batch": batch.name, "section": section.name},
+        reason=reason,
+        department_id=batch.department_id,
+    )
+    db.commit()
+    return {"id": person.id, "name": person.name, "roll_no": person.roll_no, "section": section.name}

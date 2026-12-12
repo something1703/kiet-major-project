@@ -325,3 +325,67 @@ def test_preferences_open_with_the_switch_and_suggestions_respect_capacity(clien
     finally:
         flag.enabled = False
         make._save(flag)
+
+
+def test_a_student_already_in_a_team_is_moved_with_a_reason(client, make, school, db):
+    """12 Dec 2026: every student is in a team, so adding one to a team moves them from theirs, when the reader may change
+    both teams and the old team keeps a student."""
+    _, _, run, coordinator, students = school
+    first = form(client, coordinator, run, students[:3]).json()
+    second = form(client, coordinator, run, students[3:5]).json()
+    lone = form(client, coordinator, run, students[5:6]).json()
+    found = client.get(
+        "/api/teams/eligible", params={"run": str(run.id), "q": "Test", "include_teamed": "true"}, headers=bearer(coordinator)
+    ).json()
+    assert {row["id"]: row["team_code"] for row in found}[str(students[0].id)] == first["code"]
+
+    body = {"person_id": str(students[0].id), "reason": "Asked to join the other group."}
+    url = f"/api/teams/{second['id']}/members"
+    # Without move, it is refused as before.
+    assert client.post(url, json=body, headers=bearer(coordinator)).json()["code"] == "in_another_team"
+    moved = client.post(url, json={**body, "move": True}, headers=bearer(coordinator))
+    assert moved.status_code == 200 and len(moved.json()["member_details"]) == 3
+    old = client.get(f"/api/teams/{first['id']}", headers=bearer(coordinator)).json()
+    assert len(old["member_details"]) == 2 and [m["name"] for m in old["past_members"]] == [students[0].name]
+    reason = db.scalar(select(AuditLog.reason).where(AuditLog.action == "team.member.remove", AuditLog.team_id == uuid.UUID(first["id"])))
+    assert reason == f"Moved to {second['code']}: Asked to join the other group."
+    # A team is never left empty this way.
+    last = client.post(
+        url, json={"person_id": str(students[5].id), "reason": "Asked to join the other group.", "move": True}, headers=bearer(coordinator)
+    )
+    assert last.status_code == 409 and last.json()["code"] == "last_member"
+    assert len(client.get(f"/api/teams/{lone['id']}", headers=bearer(coordinator)).json()["member_details"]) == 1
+
+
+def test_a_student_missing_from_the_sheets_is_added_by_hand(client, make, school, db):
+    """12 Dec 2026: a super admin (or the department admin) adds one student, checked as the import checks a row."""
+    _, section, run, coordinator, students = school
+    admin = make.super_admin()
+    body = {
+        "name": "NEHA VERMA",
+        "roll_no": "2400 2901 999",
+        "email": f"neha.{uuid.uuid4().hex[:6]}@kiet.edu",
+        "phone": "98765 43210",
+        "section_id": str(section.id),
+        "reason": "Missing from the student sheet.",
+    }
+    # Not a coordinator's or a student's to do.
+    assert client.post("/api/people/students", json=body, headers=bearer(coordinator)).status_code == 403
+    bad = client.post("/api/people/students", json={**body, "email": "neha@gmail.com"}, headers=bearer(admin))
+    assert bad.status_code == 422 and "kiet.edu" in bad.json()["detail"]
+    made = client.post("/api/people/students", json=body, headers=bearer(admin))
+    assert made.status_code == 201, made.json()
+    student = made.json()
+    assert student["name"] == "Neha Verma" and student["roll_no"] == "240029019" + "99"
+    assert client.post("/api/people/students", json=body, headers=bearer(admin)).json()["code"] == "exists"
+    entry = db.scalars(select(AuditLog).where(AuditLog.action == "people.create", AuditLog.entity_id == student["id"])).one()
+    assert entry.reason == "Missing from the student sheet."
+    # The roll number may be left blank until it is known.
+    blank = {**body, "name": "Kavya Rao", "email": "kavya.rao@kiet.edu", "roll_no": ""}
+    later = client.post("/api/people/students", json=blank, headers=bearer(admin))
+    assert later.status_code == 201 and later.json()["roll_no"] is None
+    # Then they join a team like anyone else.
+    team = form(client, coordinator, run, students[:2]).json()
+    join = {"person_id": student["id"], "reason": "Missing from the sheet."}
+    added = client.post(f"/api/teams/{team['id']}/members", json=join, headers=bearer(coordinator))
+    assert added.status_code == 200

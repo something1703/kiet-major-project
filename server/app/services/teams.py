@@ -14,7 +14,7 @@ import uuid
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import ColumnElement, Integer, and_, cast, delete, exists, func, or_, select
+from sqlalchemy import ColumnElement, Integer, and_, cast, delete, exists, func, or_, select, true
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -435,10 +435,31 @@ def add_member(
     reason: str,
     size_exception_reason: str | None = None,
     commit: bool = True,
+    move: bool = False,
 ) -> Team:
+    """Adds a student. `move` (12 Dec 2026): a student already in another team of the programme leaves it first, with the
+    same reason, when the reader may change that team too and it keeps at least one student."""
     team = get_visible(db, principal, team_id, lock=True)
     grant = require(db, principal, "teams.edit", team)
     run, batch = _run(db, team.programme_run_id)
+    if move:
+        old = db.scalar(
+            select(Team)
+            .join(TeamMember, TeamMember.team_id == Team.id)
+            .where(
+                TeamMember.person_id == person_id,
+                TeamMember.programme == team.programme,
+                TeamMember.left_at.is_(None),
+                Team.id != team.id,
+            )
+        )
+        if old is not None:
+            if _size(db, old.id) == 1:
+                raise ApiError(
+                    f"This student is the only one in {old.code}. Withdraw that team first, then add them here.", 409, code="last_member"
+                )
+            remove_member(db, principal, old.id, person_id, f"Moved to {team.code}: {reason}", commit=False)
+            db.flush()
     (person,) = check_students(db, run, batch, [person_id], team.id)
     if size_exception_reason:
         team.size_exception_reason = size_exception_reason
@@ -851,6 +872,8 @@ def detail(db: Session, principal: Principal, team: Team) -> dict[str, Any]:
         "team_min": run.team_min,
         "team_max": run.team_max,
         "team_preferred": run.team_preferred,
+        # The batch's year: whose students can join (a student added by hand picks a section of it).
+        "admission_year": db.scalar(select(Batch.admission_year).where(Batch.id == run.batch_id)),
         "size_exception_reason": team.size_exception_reason,
         "bank_entry": {"id": entry.id, "code": entry.code, "title": entry.title, "domain": entry.domain, "sdgs": list(entry.sdgs)}
         if entry
@@ -869,6 +892,8 @@ def detail(db: Session, principal: Principal, team: Team) -> dict[str, Any]:
         "can_edit_title": staff and granting(db, principal, "teams.title", team) is not None,
         # The members' details (name, roll number, phone): the team's guide or a super admin (11 Dec 2026).
         "can_edit_students": staff and granting(db, principal, "people.edit", team) is not None,
+        # Add a student missing from the imported sheets (12 Dec 2026).
+        "can_add_student": staff and permissions.can(principal, "people.import", Target(department_id=team.department_id)),
         "can_allocate": staff and granting(db, principal, "teams.allocate", team) is not None,
         "can_assign_mentor": staff and granting(db, principal, "teams.assign_mentor", team) is not None,
         "can_confirm_interdisciplinary": staff and granting(db, principal, "teams.confirm_interdisciplinary", team) is not None,
@@ -1000,9 +1025,10 @@ def _derive_adoption(db: Session, team: Team, entry: BankEntry) -> None:
         )
 
 
-def eligible_students(db: Session, principal: Principal, run_id: uuid.UUID, q: str) -> list[dict[str, Any]]:
+def eligible_students(db: Session, principal: Principal, run_id: uuid.UUID, q: str, include_teamed: bool = False) -> list[dict[str, Any]]:
     """Students who can join a team of this run: its admission year, active, not in a live team of the programme. From any
-    department (inter-departmental teams); names, roll numbers and sections only."""
+    department (inter-departmental teams); names, roll numbers and sections only. `include_teamed` (adding to a team, 12
+    Dec 2026): also those already in a team, with its code, to move them."""
     run = db.get(ProgrammeRun, run_id)
     if run is None:
         raise ApiError("This programme run was not found.", 404)
@@ -1010,8 +1036,15 @@ def eligible_students(db: Session, principal: Principal, run_id: uuid.UUID, q: s
     permissions.require(principal, "teams.edit", Target(department_id=batch.department_id, programme=run.programme), entity="team")
     pattern = f"%{q.strip().replace('%', '').replace('_', '')}%"
     in_team = exists().where(TeamMember.person_id == Person.id, TeamMember.programme == run.programme, TeamMember.left_at.is_(None))
+    current = (
+        select(Team.code)
+        .join(TeamMember, TeamMember.team_id == Team.id)
+        .where(TeamMember.person_id == Person.id, TeamMember.programme == run.programme, TeamMember.left_at.is_(None))
+        .limit(1)
+        .scalar_subquery()
+    )
     rows = db.execute(
-        select(Person.id, Person.name, Person.roll_no, Department.code, Section.name)
+        select(Person.id, Person.name, Person.roll_no, Department.code, Section.name, current)
         .join(Batch, Batch.id == Person.batch_id)
         .outerjoin(Department, Department.id == Person.department_id)
         .outerjoin(Section, Section.id == Person.section_id)
@@ -1019,13 +1052,13 @@ def eligible_students(db: Session, principal: Principal, run_id: uuid.UUID, q: s
             Person.kind == "student",
             Person.active,
             Batch.admission_year == batch.admission_year,
-            ~in_team,
+            true() if include_teamed else ~in_team,
             or_(Person.name.ilike(pattern), Person.roll_no.ilike(pattern)),
         )
         .order_by(Department.code != db.scalar(select(Department.code).where(Department.id == batch.department_id)), Person.name)
         .limit(25)
     )
-    return [{"id": r[0], "name": r[1], "roll_no": r[2], "department": r[3], "section": r[4]} for r in rows]
+    return [{"id": r[0], "name": r[1], "roll_no": r[2], "department": r[3], "section": r[4], "team_code": r[5]} for r in rows]
 
 
 # ---------- Class coordinator grid (Phase 2 step 6) ----------

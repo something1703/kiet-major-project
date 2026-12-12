@@ -68,10 +68,15 @@ def list_teams(
 
 @router.get("/eligible")
 def eligible(
-    principal: CurrentPrincipal, db: DB, run: uuid.UUID, q: Annotated[str, Query(min_length=2, max_length=100)]
+    principal: CurrentPrincipal,
+    db: DB,
+    run: uuid.UUID,
+    q: Annotated[str, Query(min_length=2, max_length=100)],
+    include_teamed: bool = False,
 ) -> list[EligibleStudent]:
-    """For forming teams: students of the run's batch year who are not in a team of this programme yet."""
-    return [EligibleStudent(**row) for row in teams.eligible_students(db, principal, run, q)]
+    """For forming teams: students of the run's batch year who are not in a team of this programme yet; with include_teamed,
+    also those in a team (with its code), to move them."""
+    return [EligibleStudent(**row) for row in teams.eligible_students(db, principal, run, q, include_teamed)]
 
 
 @router.get("/suggestions")
@@ -113,7 +118,9 @@ def change(team_id: uuid.UUID, data: TeamChangeInput, principal: CurrentPrincipa
 
 @router.post("/{team_id}/members")
 def add_member(team_id: uuid.UUID, data: MemberInput, principal: CurrentPrincipal, db: DB) -> TeamDetailOut:
-    return _out(db, principal, teams.add_member(db, principal, team_id, data.person_id, data.reason, data.size_exception_reason))
+    return _out(
+        db, principal, teams.add_member(db, principal, team_id, data.person_id, data.reason, data.size_exception_reason, move=data.move)
+    )
 
 
 @router.post("/{team_id}/members/{person_id}/remove")

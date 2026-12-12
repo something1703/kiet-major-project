@@ -33,7 +33,7 @@ exempt the change from its penalty.
 | Sign in | `auth.sign_in` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ | invite | ✔ |
 | View people list | `people.view` | ✔ | S | S | S | S | S (their teams) | | | |
 | See student phone/email | `people.contacts` | ✔ | S | S | S | S | S | | | own team + mentor |
-| Import people, sections | `people.import` | ✔ | | S | | | | | | |
+| Import people, sections; add one student by hand (added 12 Dec 2026) | `people.import` | ✔ | | S | | | | | | |
 | Assign roles | `roles.assign` | ✔ | S (judges, committee members) | S (not super admin, not dean) | S (mentors, judges) | | | | | |
 | Settings: departments, terms, flags | `settings.edit` | ✔ | | | | | | | | |
 | Edit programme runs, phases, rubrics, bands | `settings.rubrics` | ✔ | | | | | | | | |

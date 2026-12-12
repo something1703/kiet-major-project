@@ -105,6 +105,14 @@ in the form. Student topics are refused after `mini.topic_deadline`. The committ
 API: `GET/POST /api/teams`, `GET/PATCH /api/teams/{id}` (admin), `POST /api/teams/{id}/members` (admin, reason after
 allocation), `POST /api/teams/{id}/mentors`, `POST /api/teams/{id}/interdisciplinary/confirm`.
 
+Added 12 Dec 2026, once every student of a batch was in a team and "Add a student" found nobody:
+- `POST /api/teams/{id}/members` with `move: true` takes a student out of their current team of the same run and into
+  this one, with one reason logged on both. A team's only student is not moved; withdraw that team first.
+  `GET /api/teams/eligible?include_teamed=true` lists those students with their `team_code`.
+- `POST /api/people/students` (`people.import`, so super admin and department admin) adds one student missing from the
+  imported sheets: name, KIET email, section, optional roll number and phone, reason. The same checks as an import row.
+- A full team says so instead of hiding "Add a student".
+
 ## Step 5 — Allocation
 - Allocation board ([ui-ux §5.6](ui-ux.md#56-department-admin-allocation-board)): assign approved bank entries to teams;
   capacity, similarity, size and department checks inline.

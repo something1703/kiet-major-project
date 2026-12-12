@@ -33,6 +33,8 @@ class MemberInput(Input):
     person_id: uuid.UUID
     reason: str = Reason
     size_exception_reason: str | None = Field(default=None, min_length=10, max_length=2000)
+    # Move a student who is in another team of the programme (12 Dec 2026).
+    move: bool = False
 
 
 class ReasonOnly(Input):
@@ -151,6 +153,8 @@ class TeamDetailOut(TeamOut):
     can_edit: bool
     can_edit_title: bool = False
     can_edit_students: bool = False
+    can_add_student: bool = False
+    admission_year: int | None = None
     can_allocate: bool
     can_assign_mentor: bool
     can_confirm_interdisciplinary: bool
@@ -162,6 +166,8 @@ class EligibleStudent(Output):
     roll_no: str | None
     department: str | None
     section: str | None
+    # The team they are in already (searching with include_teamed): adding them moves them.
+    team_code: str | None = None
 
 
 class GridTeam(Output):
