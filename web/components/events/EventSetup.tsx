@@ -92,6 +92,7 @@ export function AssessorsPanel({ event, onChange, reload }: { event: EventDetail
                       <span>
                         <span className="font-semibold text-ink">{person.name}</span>
                         {person.department && <span className="ml-2 text-muted">{person.department}</span>}
+                        {person.employee_no && <span className="ml-2 text-muted">staff no. {person.employee_no}</span>}
                       </span>
                       <span className="inline-flex items-center gap-1 font-semibold text-brand-600">
                         <UserPlus aria-hidden="true" className="size-4" /> Add

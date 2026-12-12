@@ -242,6 +242,7 @@ function Allocate({ team, entry }: { team: Team; entry: BankEntry }) {
                   {faculty.data.map((person) => (
                     <option key={person.id} value={person.id}>
                       {person.name} {person.department ? `(${person.department})` : ""}
+                      {person.employee_no ? ` · staff no. ${person.employee_no}` : ""}
                     </option>
                   ))}
                 </Select>

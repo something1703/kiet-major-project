@@ -631,13 +631,13 @@ def retire(db: Session, principal: Principal, entry_id: uuid.UUID, reason: str) 
 
 
 def faculty_choices(db: Session, principal: Principal, q: str) -> list[dict[str, Any]]:
-    """Active faculty by name or employee number, for the expert-faculty field: names and departments only, no contacts,
-    so anyone who may propose an entry may search."""
+    """Active faculty by name or employee number, for the expert-faculty field: names, departments and staff numbers only
+    (the number tells apart two people of the same name), no contacts, so anyone who may propose an entry may search."""
     if not permissions.has_any(principal, "bank.create"):
         permissions.require_any(principal, "bank.review")
     pattern = f"%{_escape_like(q.strip())}%"
     rows = db.execute(
-        select(Person.id, Person.name, Department.code)
+        select(Person.id, Person.name, Department.code, Person.employee_no)
         .outerjoin(Department, Department.id == Person.department_id)
         .where(
             Person.kind == "faculty",
@@ -647,7 +647,7 @@ def faculty_choices(db: Session, principal: Principal, q: str) -> list[dict[str,
         .order_by(Person.name, Person.id)
         .limit(20)
     )
-    return [{"id": row.id, "name": row.name, "department": row.code} for row in rows]
+    return [{"id": row.id, "name": row.name, "department": row.code, "employee_no": row.employee_no} for row in rows]
 
 
 def list_entries(

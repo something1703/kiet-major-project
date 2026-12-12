@@ -758,6 +758,7 @@ function Judges({ panel, onChange }: { panel: PlanPanel; onChange: (plan: PhaseP
                     <Plus aria-hidden="true" className="size-4 text-brand-500" />
                     <span className="font-semibold text-navy-900">{person.name}</span>
                     {person.department && <span className="text-muted">({person.department})</span>}
+                    {person.employee_no && <span className="text-muted">staff no. {person.employee_no}</span>}
                   </button>
                 </li>
               ))}

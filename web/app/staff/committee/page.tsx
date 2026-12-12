@@ -205,7 +205,8 @@ function AddMember({ committee, onAdded }: { committee: Committee; onAdded: (nam
                 <button type="button" onClick={() => void add(person.id, person.name)} className="flex min-h-11 w-full items-center justify-between px-4 py-2 text-left text-sm hover:bg-surface">
                   <span className="font-semibold text-ink">{person.name}</span>
                   <span className="inline-flex items-center gap-1 text-brand-600">
-                    {person.department} <Plus aria-hidden="true" className="size-4" /> Add
+                    {person.department}
+                    {person.employee_no && ` · staff no. ${person.employee_no}`} <Plus aria-hidden="true" className="size-4" /> Add
                   </span>
                 </button>
               </li>

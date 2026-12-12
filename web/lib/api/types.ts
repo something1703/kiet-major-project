@@ -221,7 +221,8 @@ export type BankInput = {
 /** status "team" marks a team title (earlier batches) rather than a bank entry. */
 export type SimilarTitle = { ref: string; code: string; title: string; department: string; status: BankStatus | "team"; score: number };
 
-export type FacultyChoice = { id: string; name: string; department: string | null };
+/** employee_no: the staff number, which tells apart two faculty of the same name. */
+export type FacultyChoice = { id: string; name: string; department: string | null; employee_no?: string | null };
 
 // ---------- Programmes and committees (Phase 2 step 1) ----------
 

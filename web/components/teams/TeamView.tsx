@@ -495,7 +495,10 @@ function AssignMentor({ team, hasSupervisor, onDone }: { team: TeamDetail; hasSu
               <label className="flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2 text-sm">
                 <input type="radio" name="mentor" className="size-4 accent-brand-600" checked={chosen?.id === person.id} onChange={() => setChosen({ id: person.id, name: person.name })} />
                 <span className="font-semibold text-ink">{person.name}</span>
-                <span className="text-muted">{person.department}</span>
+                <span className="text-muted">
+                  {person.department}
+                  {person.employee_no && ` · staff no. ${person.employee_no}`}
+                </span>
               </label>
             </li>
           ))}

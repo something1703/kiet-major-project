@@ -366,6 +366,7 @@ function AskForm({ team, changes, onCancel, onSent }: { team: TeamDetail; change
                 {faculty.data.map((person) => (
                   <option key={person.id} value={person.id}>
                     {person.name} {person.department ? `(${person.department})` : ""}
+                    {person.employee_no ? ` · staff no. ${person.employee_no}` : ""}
                   </option>
                 ))}
               </Select>
