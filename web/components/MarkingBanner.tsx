@@ -78,7 +78,7 @@ export function MarkingBanner() {
           {guiding.length > 0 && (
             <li className="min-w-0">
               <span className="font-semibold">Guide marks</span>
-              <span className="text-white/85">{` · ${guiding.filter((team) => team.submitted).length} of ${guiding.length} of your teams submitted`}</span>
+              <span className="text-white/85">{` · ${guiding.filter((team) => team.submitted || team.given_for_you?.length).length} of ${guiding.length} of your teams done`}</span>
             </li>
           )}
         </ul>

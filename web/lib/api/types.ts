@@ -625,6 +625,8 @@ export type GuideTeam = {
   code: string;
   title: string | null;
   submitted: boolean;
+  /** 17 Dec 2026: who gave every mark of the guide's part in the guide's place; the guide has nothing left to do. */
+  given_for_you?: string[];
   /** Students absent or on leave at the review: their guide gives their marks. */
   absent?: number;
 };
@@ -674,6 +676,8 @@ export type MarkingSheet = {
   you_guide?: boolean;
   /** On the panel that judges this team (12 Dec 2026): a judge who also guides it gives both parts, kept apart. */
   you_judge?: boolean;
+  /** 17 Dec 2026: the guide's part was given in full by a super admin in the guide's place (their names). */
+  given_for_you?: string[];
   /** The reader gives the marks of students absent at the review: their guide, or a super admin. */
   marks_absent?: boolean;
   /** For a super admin: cells where every judge has marked, changed one judge at a time on the team's marks page. */
@@ -814,7 +818,9 @@ export type MarkingProgress = {
     absent_marked?: number;
     guide?: string[];
     /** The guide's own part, apart from the judges: none (no such part), no_guide, waiting, marking or submitted. */
-    guide_state?: "none" | "no_guide" | "waiting" | "marking" | "submitted";
+    /** given_for_guide (17 Dec 2026): a super admin gave every mark of the guide's part; guide_given_by names them. */
+    guide_state?: "none" | "no_guide" | "waiting" | "marking" | "submitted" | "given_for_guide";
+    guide_given_by?: string[];
     /** [marks given, marks needed] by the guide: their part for the students who presented, every part for those absent. */
     guide_marks?: [number, number];
   }[];

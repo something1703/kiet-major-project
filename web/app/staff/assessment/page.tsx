@@ -913,6 +913,9 @@ function GuideCell({ team }: { team: MarkingProgress["teams"][number] }) {
     waiting: <span className="font-semibold text-orange-700">Waiting for marks</span>,
     marking: <span className="font-semibold text-orange-700">{`Marked ${given} of ${needed}, not submitted`}</span>,
     submitted: <span className="font-semibold text-emerald-800">Submitted</span>,
+    given_for_guide: (
+      <span className="font-semibold text-emerald-800">{`Every mark given by ${team.guide_given_by?.join(", ") || "a super admin"}`}</span>
+    ),
   }[state];
   return (
     <>

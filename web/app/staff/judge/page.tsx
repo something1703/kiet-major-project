@@ -38,9 +38,9 @@ function Judge() {
             <a href="#guide" className="rounded-3xl bg-white p-4 ring-1 ring-line transition hover:ring-navy-900/30">
               <Pill tone="sky">As guide</Pill>
               <p className="mt-2 font-display text-2xl font-bold tabular text-navy-900">
-                {guiding.filter((t) => t.submitted).length} of {guiding.length}
+                {guiding.filter((t) => t.submitted || t.given_for_you?.length).length} of {guiding.length}
               </p>
-              <p className="text-sm text-muted">of your own teams submitted: your guide&apos;s part, and every mark of an absent student</p>
+              <p className="text-sm text-muted">of your own teams done: your guide&apos;s part, and every mark of an absent student</p>
             </a>
           )}
           {panels.data.map((panel) => (
@@ -96,7 +96,13 @@ function Judge() {
                       </span>
                     </span>
                     <span className="flex shrink-0 flex-col items-end gap-1">
-                      {team.submitted ? <Pill tone="green">Submitted</Pill> : <Pill>To mark</Pill>}
+                      {team.submitted ? (
+                        <Pill tone="green">Submitted</Pill>
+                      ) : team.given_for_you?.length ? (
+                        <Pill tone="green">{`Marks given by ${team.given_for_you.join(", ")}`}</Pill>
+                      ) : (
+                        <Pill>To mark</Pill>
+                      )}
                       {team.absent ? <Pill tone="red">{team.absent === 1 ? "1 absent: you give their marks" : `${team.absent} absent: you give their marks`}</Pill> : null}
                     </span>
                   </Link>

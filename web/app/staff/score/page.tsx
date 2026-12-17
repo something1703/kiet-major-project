@@ -310,7 +310,9 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
       }
     }
     if (guiding.status === "fulfilled") {
-      const next = guiding.value.find((t) => !t.submitted && !(t.team_id === sheet.team.id && t.phase_id === sheet.phase.id));
+      const next = guiding.value.find(
+        (t) => !t.submitted && !t.given_for_you?.length && !(t.team_id === sheet.team.id && t.phase_id === sheet.phase.id),
+      );
       if (next)
         return {
           href: `/staff/score/?phase=${next.phase_id}&team=${next.team_id}`,
@@ -427,6 +429,12 @@ function Sheet({ sheet, reload, onChange }: { sheet: MarkingSheet; reload: () =>
         {submitted && (
           <Notice tone="success" title={`You submitted this team on ${formatDateTime(sheet.submitted_at as string)}`}>
             Your marks are saved. You can still change a mark: the portal asks for a reason, which is kept in the activity log.
+          </Notice>
+        )}
+        {!submitted && sheet.given_for_you && sheet.given_for_you.length > 0 && (
+          <Notice tone="success" title="Nothing left for you to do here">
+            {sheet.given_for_you.join(", ")} gave every mark of your guide&apos;s part for this team in your place, so you do not need to submit
+            this sheet. If a mark should be different, tell them.
           </Notice>
         )}
         <MarkingAs sheet={sheet} absentees={absentees.length} />
