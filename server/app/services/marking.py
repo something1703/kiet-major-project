@@ -299,6 +299,7 @@ def my_guide_teams(db: Session, principal: Principal) -> list[dict[str, Any]]:
             )
             or 0
         )
+        given_for = [] if (phase.id, team.id) in submitted else results.given_for_guide(db, phase, team)
         out.append(
             {
                 "phase_id": phase.id,
@@ -308,6 +309,8 @@ def my_guide_teams(db: Session, principal: Principal) -> list[dict[str, Any]]:
                 "code": team.code,
                 "title": team.title,
                 "submitted": (phase.id, team.id) in submitted,
+                # 17 Dec 2026: who gave every mark of the guide's part in their place; the guide has nothing left to do.
+                "given_for_you": given_for,
                 # Students absent or on leave at the review: their guide gives their marks.
                 "absent": absent,
             }
@@ -408,6 +411,8 @@ def sheet(db: Session, principal: Principal, phase_id: uuid.UUID, team_id: uuid.
         ],
         "remarks": [{"component_id": r.component_id, "student_id": r.student_id, "remark": r.remark} for r in remarks],
         "submitted_at": own_sheet.submitted_at if own_sheet else None,
+        # 17 Dec 2026: the guide's part was given in full by a super admin in their place (their names); nothing left to do.
+        "given_for_you": results.given_for_guide(db, phase, team) if guide and not (own_sheet and own_sheet.submitted_at) else [],
         "demo_shown": own_sheet.demo_shown if own_sheet else None,
         "can_attendance": permissions.can(principal, "attendance.mark", marking_target(db, phase, team)),
         "marks_until": judge_deadline(db, phase, team, principal.person_id),

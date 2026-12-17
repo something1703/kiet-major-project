@@ -83,6 +83,38 @@ def _admins(db: Session) -> set[uuid.UUID]:
     )
 
 
+def given_for_guide(db: Session, phase: Phase, team: Team, rows: list[dict[str, Any]] | None = None) -> list[str]:
+    """17 Dec 2026: when every mark of the guide's part is in and the team's guide gave none of them (a super admin gave
+    them in the guide's place), the names of those who gave them; else an empty list. Then the guide has nothing left to
+    do: no sheet to submit, and no reminder. A guide who gave any of the marks still submits their own sheet."""
+    guides = _guides(db, team)
+    if not guides:
+        return []
+    rows = rows if rows is not None else team_results(db, phase, team)
+    present = {r["student_id"] for r in rows if not r["absent"]}
+    away = {r["student_id"] for r in rows if r["absent"]}
+    supervisor_part = set(_supervisor_criteria(db, phase.id))
+    cells = {(k, s) for k in supervisor_part for s in present} | {(k, s) for k in _criteria(db, phase.id) for s in away}
+    if not cells:
+        return []
+    admins = _admins(db)
+    by_cell: dict[tuple[uuid.UUID, uuid.UUID], set[uuid.UUID]] = {}
+    for criterion_id, student_id, assessor_id in db.execute(
+        select(Mark.criterion_id, Mark.student_id, Mark.assessor_id).where(
+            Mark.team_id == team.id, Mark.student_id.in_(present | away), Mark.criterion_id.in_({k for k, _ in cells})
+        )
+    ).all():
+        if (criterion_id, student_id) in cells:
+            by_cell.setdefault((criterion_id, student_id), set()).add(assessor_id)
+    if any(guides & who for who in by_cell.values()):
+        return []
+    # Every cell has a super admin's mark: the guide's part, or any part of a student who was absent.
+    if any(not (by_cell.get(cell, set()) & admins) for cell in cells):
+        return []
+    gave = set().union(*by_cell.values()) & admins
+    return sorted(db.scalars(select(Person.name).where(Person.id.in_(gave))).all())
+
+
 def team_results(db: Session, phase: Phase, team: Team) -> list[dict[str, Any]]:
     """Each current student's breakdown for the phase. Pure reading; permissions are the caller's."""
     rubric = assessment.rubric(db, phase.id)
@@ -369,6 +401,7 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
             )
         )
         guide_needed = len(supervisor_part) * len(present) + len(every_part) * len(away)
+        given_for = given_for_guide(db, phase, team, results) if guide_ids and not guide_ids & submitted_ids else []
         if not guide_needed:
             guide_state = "none"
         elif not guide_ids:
@@ -376,6 +409,9 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
         elif guide_given >= guide_needed and (guide_ids & submitted_ids or (not present and admin_gave)):
             # A team absent as a whole has no sheet to submit for a super admin who gave its marks.
             guide_state = "submitted"
+        elif given_for:
+            # 17 Dec 2026: a super admin gave every mark of the guide's part; the guide has nothing left to do.
+            guide_state = "given_for_guide"
         elif guide_given:
             guide_state = "marking"
         else:
@@ -393,8 +429,10 @@ def progress(db: Session, principal: Principal, phase_id: uuid.UUID) -> dict[str
                 # The same people by id, for reminders (services/pending_marks).
                 "waiting_ids": sorted(str(j) for j in counted if j not in submitted_ids or given.get(j, 0) < needed),
                 "guide_ids": sorted(str(g) for g in guide_ids),
-                # The guide's part: none (the rubric has no supervisor part), no_guide, waiting, marking or submitted.
+                # The guide's part: none (the rubric has no supervisor part), no_guide, waiting, marking, submitted, or
+                # given_for_guide (a super admin gave every mark in the guide's place; guide_given_by names them).
                 "guide_state": guide_state,
+                "guide_given_by": given_for,
                 "guide_marks": [min(guide_given, guide_needed), guide_needed],
                 # Absent or on leave: not judged; their guide gives their marks.
                 "absent": len(away),

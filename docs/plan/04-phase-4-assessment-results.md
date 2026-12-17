@@ -173,6 +173,11 @@ API: `GET /api/judge/panels`, `GET /api/judge/teams/{id}?phase=`, `PUT /api/mark
   admin, the department's project coordinators for the programme (its dean and department admin when it has none) get
   a notification and email with the student, criterion, old and new mark and the reason. Marks saved while still
   scoring, before submitting, are not changes and send nothing.
+- A guide whose part a super admin gave in full is done (17 Dec 2026, Group 56: the coordinator gave the dean's guide
+  marks and he still showed as pending). When every mark of the guide's part is in (and every mark of an absent
+  student) and the guide gave none of them, Progress shows "Every mark given by <name>" (`given_for_guide`), the guide
+  is left out of reminders and the staff home, Marking counts the team as done, and the guide's sheet says there is
+  nothing left to do. A guide who gave any of the marks still submits their own sheet.
 - Results: `app/policy/marks.py`; live results for staff with `marks.view_unpublished`; marking progress per phase;
   publishing freezes `published_result` per student (new version on republish, with a reason); `/results/` for students
   shows published phases only, each part with remarks, and the Phase I and Phase II totals, with a PDF download; staff

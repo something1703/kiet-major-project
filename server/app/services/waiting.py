@@ -24,7 +24,7 @@ def for_staff(db: Session, principal: Principal) -> list[dict[str, Any]]:
             items.append({"key": key, "count": count, "title": title, "link": link})
 
     # Marking open now (12 Dec 2026): the teams the reader still has to mark, as guide and as judge, apart.
-    guiding = [t for t in marking.my_guide_teams(db, principal) if not t["submitted"]]
+    guiding = [t for t in marking.my_guide_teams(db, principal) if not t["submitted"] and not t["given_for_you"]]
     add("marking_guide", len(guiding), "teams to mark as guide", "/staff/judge/#guide")
     judging = [t for p in marking.my_panels(db, principal) if p["state"] == "open" for t in p["teams"] if not t["submitted"]]
     add("marking_judge", len(judging), "teams to mark as judge", "/staff/judge/")

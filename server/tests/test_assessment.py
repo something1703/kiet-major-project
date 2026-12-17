@@ -554,6 +554,35 @@ def test_a_guide_sees_each_judges_marks_and_remarks_and_their_changes_are_told_t
     assert "5 -> 8" in notice.body and "Recounted the logbook." in notice.body and day["team"]["code"] in notice.title
 
 
+def test_a_guide_whose_part_a_super_admin_gave_in_full_is_no_longer_pending(client, day, db):
+    """17 Dec 2026 (Group 56): a super admin gave every mark of the guide's part and the guide gave none, so the guide has
+    nothing left to do: not waiting in Progress, not in the reminder list, and told so on their own sheet."""
+    phase_id, team_id = day["phase"]["id"], day["team"]["id"]
+    guide, admin = day["supervisor"], day["admin"]
+    client.post(f"/api/phases/{phase_id}/state", json={"action": "open"}, headers=bearer(day["dept_admin"]))
+    sheet_url = f"/api/phases/{phase_id}/teams/{team_id}/sheet"
+    sheet = client.get(sheet_url, headers=bearer(admin)).json()
+    guide_part = [c for c in sheet["components"] if c["name"] == "Supervisor"]
+    assert guide_part
+    before = team_row(client, day["coordinator"], day)
+    assert before["guide_state"] == "waiting"
+    mark_all(client, admin, day, {**sheet, "components": guide_part}, lambda c: 6)
+
+    row = team_row(client, day["coordinator"], day)
+    assert row["guide_state"] == "given_for_guide" and row["guide_given_by"] == [admin.name]
+    pending = client.get(f"/api/phases/{phase_id}/pending-marks", headers=bearer(day["coordinator"])).json()
+    assert guide.name not in {p["name"] for p in pending["people"]}
+    (mine,) = [t for t in client.get("/api/judge/guide-teams", headers=bearer(guide)).json() if t["team_id"] == team_id]
+    assert mine["submitted"] is False and mine["given_for_you"] == [admin.name]
+    assert client.get(sheet_url, headers=bearer(guide)).json()["given_for_you"] == [admin.name]
+
+    # A guide who gave any mark of their part still submits their own sheet.
+    student = sheet["students"][0]["id"]
+    cell = {"phase_id": phase_id, "team_id": team_id, "criterion_id": guide_part[0]["criteria"][0]["id"], "student_id": student}
+    assert client.put("/api/marks", json={**cell, "value": "7"}, headers=bearer(guide)).status_code == 200
+    assert team_row(client, day["coordinator"], day)["guide_state"] == "marking"
+
+
 def test_the_database_refuses_marks_out_of_range_or_outside_an_open_phase(client, day, db):
     phase_id = day["phase"]["id"]
     sheet = client.get(f"/api/phases/{phase_id}/teams/{day['team']['id']}/sheet", headers=bearer(day["judges"][0])).json()
